@@ -263,7 +263,7 @@ export class Skier {
     this.cut = clamp((Math.abs(turn) * speed) / 14 + this.skid / 5, 0, 1) * smooth(1, 5, speed);
     // too fast and turned too hard: the skis start to slap and let go
     if (speed > S.wild && Math.abs(c.steer) > 0.92 && F.grip > 0.5 && carve * speed > hold * 1.6) this.wobble += dt * (speed - S.wild) * 0.5; else this.wobble = Math.max(0, this.wobble - dt);
-    if (this.wobble > 1) { this.crash(0.7); return; }
+    if (this.wobble > 2.2) { this.crash(0.7); return; }
 
     // ---- move, and stay on the snow unless it drops away
     this.p.addScaledVector(v, dt);
@@ -331,7 +331,7 @@ export class Skier {
     this.events.push({ type: 'land', force: Math.min(1, hit / 7) });
     this.heading = point;
     if (Math.abs(off) > PI / 2) { this.heading += PI; this.switched = !this.switched; }
-    if (over > 0.95 || side > 1.0 || hit > 11.5) { this.spin = this.flip = 0; return this.crash(Math.min(1, 0.5 + hit / 12)); }
+    if (over > 1.2 || side > 1.25 || hit > 13) { this.spin = this.flip = 0; return this.crash(Math.min(1, 0.5 + hit / 12)); }
     const clean = over < 0.4 && side < 0.35 && hit < 8.5;
     if (!clean) v.multiplyScalar(0.82);
     this.trick(turns, flips, grabbed, air, clean);
@@ -439,7 +439,7 @@ export class Skier {
     p.x += nx * depth; p.z += nz * depth;
     const vn = this.v.x * nx + this.v.z * nz;
     if (vn >= 0) return;
-    const hard = -vn > 4 && this.down < 0;
+    const hard = -vn > 6 && this.down < 0;
     this.v.x -= nx * vn * (hard ? 1.35 : 1); this.v.z -= nz * vn * (hard ? 1.35 : 1);
     if (hard) this.crash(Math.min(1, -vn / 14)); else if (-vn > 1) this.events.push({ type: 'bump', force: -vn / 6 });
   }

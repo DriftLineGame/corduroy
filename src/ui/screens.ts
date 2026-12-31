@@ -1,6 +1,7 @@
 import type { Game } from '../game/game';
 import { SLOTS, store, type SlotId, type SlotInfo } from '../game/save';
 import { SPEEDS, dateText, timeText } from '../game/clock';
+import { BlackBox } from '../game/blackbox';
 import { JOBS, LATER, type Job } from '../game/jobs';
 import { RUNS } from '../world/layout';
 import { h } from './dom';
@@ -146,7 +147,8 @@ function settingsPage(g: Game): HTMLElement {
     h('h3', null, 'Reading'),
     slider('Text size', s.textScale, 0.8, 1.4, 0.05, pct, on('textScale')),
     choice('On-screen readings', [['quiet', 'Fade when calm'], ['always', 'Always shown']], s.hud, on('hud')),
-    toggle('Reduce camera motion', s.reduceMotion, on('reduceMotion')));
+    toggle('Reduce camera motion', s.reduceMotion, on('reduceMotion')),
+    ...(BlackBox.past().length ? [h('h3', null, 'If the game closed by itself'), h('p.quiet', { style: 'line-height:1.5' }, 'Send this to whoever looks after the game:'), ...BlackBox.past().slice(0, 3).map((c) => h('p.quiet', { style: 'line-height:1.5' }, BlackBox.text(c)))] : []));
 }
 
 function controlsPage(g: Game): HTMLElement {
