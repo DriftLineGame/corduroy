@@ -31,7 +31,7 @@ export class SnowSurface implements Surface {
     const d = this.snow.sample(this.snow.depth, x, z);
     if (d < 0.02) return 0;
     const den = this.snow.sample(this.snow.density, x, z);
-    return Math.min(d - 0.01, d * Math.max(0, 1 - den / this.ref) * this.soft);
+    return Math.min(d - 0.01, 0.2, d * Math.max(0, 1 - den / this.ref) * this.soft);
   }
   /** How much further the snow here will give under this machine. Pressed and scraped snow holds. */
   give(x: number, z: number): number {
@@ -305,12 +305,20 @@ export class Snowcat extends Machine {
 
   protected control(dt: number): void {
     const c = this.controls;
-    const want = (c.throttle * Snowcat.TOP - c.brake * 3.2) * (this.hand ? 0 : 1);
-    const rate = (Math.abs(want) > Math.abs(this.cmd) ? 2.4 : 4.5) * dt;
+    const v = this.body.speed, speed = Math.abs(v);
+    // the brake stops it first, and only then backs up; the throttle does the same the other way
+    const rolling = c.brake > 0.05 && v > 0.35 ? 1 : c.throttle > 0.05 && v < -0.35 ? -1 : 0;
+    const want = this.hand || rolling ? 0 : c.throttle * Snowcat.TOP - c.brake * 3.4;
+    const rate = (Math.abs(want) > Math.abs(this.cmd) ? 3.2 : rolling ? 7 * Math.max(0.35, c.brake, c.throttle) : 3.6) * dt;
     this.cmd += Math.max(-rate, Math.min(rate, want - this.cmd));
-    const turn = this.hand ? 0 : c.steer * (0.95 - 0.25 * Math.min(1, Math.abs(this.cmd) / Snowcat.TOP));
-    this.turn += (turn - this.turn) * Math.min(1, dt * 5);
-    const speed = Math.abs(this.body.speed);
+    // backing up, the stick swings the tail the way you push it, the same as the truck
+    const back = v < -0.3 || (this.cmd < -0.3 && v < 0.3) ? -1 : 1;
+    const turn = this.hand ? 0 : c.steer * back * (0.84 - 0.24 * Math.min(1, speed / Snowcat.TOP));
+    this.turn += (turn - this.turn) * Math.min(1, dt * 9);
+    // tracks scrub sideways and eat most of a turn, so the machine is swung to the rate that was asked for.
+    // With the stick let go it holds its line
+    const b = this.body, spin = b.w.dot(b.up), T = Math.max(-90000, Math.min(90000, (-this.turn - spin) * 170000)) * b.grounded * Math.min(1, speed + Math.abs(this.turn) * 4);
+    if (!this.hand) b.torque.addScaledVector(b.up, T);
     const still = this.cmd === 0 && Math.abs(this.turn) < 0.02;
     for (let u = 0; u < 2; u++) this.body.locked[u] = still && Math.abs(this.body.unitV[u]) < 0.35 ? 1 : 0;
     const push = Math.abs(this.body.unitF[0]) + Math.abs(this.body.unitF[1]);
@@ -323,7 +331,7 @@ export class Snowcat extends Machine {
   }
 
   protected drive(unit: number, v: number): number {
-    const want = this.cmd + (unit ? -this.turn : this.turn) * 1.15;
+    const want = this.cmd + (unit ? -this.turn : this.turn) * 1.36;
     // the tiller takes its share of the engine
     const power = 68000 * (1 - (this.tiller!.on ? 0.2 * this.tiller!.effort : 0));
     // the inner track feeds power to the outer one, so turning does not stall the machine
@@ -361,7 +369,7 @@ export class Truck extends Machine {
     { x0: 0, z0: 1.7, x1: 0, z1: -1.7, r: 1.0 }, { x0: -0.72, z0: 2.1, x1: 0.72, z1: 2.1, r: 0.3 }, { x0: -0.72, z0: -2.55, x1: 0.72, z1: -2.55, r: 0.3 },
     { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.25 }];
   protected shape(): void { this.bladeBar(this.bars[3]); }
-  static readonly TOP = 16;
+  static readonly TOP = 23;
   wheelAngle = 0;
   gear = 1;
   private readonly tl = new Trail(0.6); private readonly tr = new Trail(0.6);
@@ -381,13 +389,14 @@ export class Truck extends Machine {
 
   protected control(dt: number): void {
     const c = this.controls, v = this.body.speed;
-    const max = 0.60 / (1 + Math.max(0, Math.abs(v) - 2) * 0.16);
-    const want = -c.steer * max, r = dt * 1.7;
+    // full stick asks for about as much turn as the tyres can hold at this speed
+    const max = Math.min(0.62, 1.2 * Math.atan((0.5 * 9.81 * 3.34) / Math.max(1, v * v)));
+    const want = -c.steer * max, r = dt * 2.2;
     this.wheelAngle += Math.max(-r, Math.min(r, want - this.wheelAngle));
     this.body.steer = this.wheelAngle;
     const stop = this.hand || (c.throttle === 0 && c.brake === 0);
     for (let u = 0; u < 4; u++) this.body.locked[u] = (this.hand && u >= 2) || (stop && Math.abs(v) < 0.25 && Math.abs(this.body.unitV[u]) < 0.3) ? 1 : 0;
-    const av = Math.abs(v), tops = [0, 4.2, 7.6, 11.6, 17];
+    const av = Math.abs(v), tops = [0, 5, 9.5, 15, 23];
     if (this.gear < 4 && av > tops[this.gear] * 0.93) this.gear++;
     else if (this.gear > 1 && av < tops[this.gear - 1] * 0.72) this.gear--;
     const wheel = (Math.abs(this.body.unitV[2]) + Math.abs(this.body.unitV[3])) / 2;
@@ -402,10 +411,10 @@ export class Truck extends Machine {
     const c = this.controls, sp = this.body.speed;
     if (this.hand) return clampF(-v * 9000, unit >= 2 ? 7000 : 2500);
     const fwd = c.throttle, back = c.brake;
-    const F = Math.min(3300, 21000 / Math.max(1, Math.abs(v)));
+    const F = Math.min(4300, 42000 / Math.max(1, Math.abs(v)));
     let f = 0;
-    if (fwd > 0) f += sp < -0.6 ? clampF(-v * 6000, 4200 * fwd) : F * fwd * Math.max(0, 1 - Math.abs(v) / Truck.TOP);
-    if (back > 0) f += sp > 0.6 ? clampF(-v * 6000, 4600 * back) : -F * 0.8 * back * Math.max(0, 1 - Math.abs(v) / 5);
+    if (fwd > 0) f += sp < -0.6 ? clampF(-v * 6000, 4200 * fwd) : F * fwd * Math.max(0, 1 - (v / Truck.TOP) ** 2);
+    if (back > 0) f += sp > 0.6 ? clampF(-v * 6000, 4800 * back) : -F * 0.8 * back * Math.max(0, 1 - Math.abs(v) / 7.5);
     if (fwd === 0 && back === 0) f -= clampF(v * 90, 350) + (Math.abs(sp) < 0.4 ? clampF(v * 3000, 1500) : 0);
     return f;
   }

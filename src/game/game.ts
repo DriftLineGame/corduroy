@@ -29,6 +29,7 @@ import { TruckModel } from '../vehicles/truckmodel';
 import { LampRig, glow } from '../vehicles/lamprig';
 import type { MachineView } from '../vehicles/view';
 import { Spray } from '../render/spray';
+import { SnowRoll } from '../render/roll';
 import { Sound, type MachineSound } from '../audio/sound';
 
 const AUTOSAVE = 180;
@@ -61,6 +62,7 @@ export class Game {
   private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0 };
   private rig!: LampRig;
   private spray!: Spray;
+  private rolls: SnowRoll[] = [];
   private scoreWait = 0;
   private gearWait = 0;
   private scored: { id: string; percent: number; grade: string } = { id: '', percent: 0, grade: '-' };
@@ -123,7 +125,8 @@ export class Game {
     this.views = [await SnowcatModel.create(), await TruckModel.create()];
     this.rig = new LampRig(this.q);
     this.spray = new Spray(w.sky);
-    w.scene.add(...this.views.map((v) => v.root), this.spray.mesh);
+    this.rolls = this.machines.map(() => new SnowRoll(w.sky, w.detail));
+    w.scene.add(...this.views.map((v) => v.root), ...this.rolls.map((r) => r.mesh), this.spray.mesh);
     this.parkAll();
     this.rig.attach(this.views[0]);
     this.sync(0.016);
@@ -632,7 +635,9 @@ export class Game {
     if (this.playing && dark < 1 !== this.wasDark) { this.wasDark = dark < 1; if (this.me) this.me.lights = this.wasDark; }
     this.machines.forEach((m, k) => {
       const v = this.views[k], b = m.blade, s = this.world.snow;
-      v.sync(m, dt, b.shown(m.body, s));
+      const edge = b.shown(m.body, s);
+      v.sync(m, dt, edge);
+      this.rolls[k].update(dt, b, m.body, edge);
       glow(v, k === this.at && m.lights);
       this.world.trees.part(k, m);
       if (k === this.at || (this.at < 0 && !k)) {

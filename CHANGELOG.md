@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9 – Snow that flows
+- Snow rolls in front of the plow and blade: it climbs the blade, folds over in soft sheets and tumbles forward as you drive. The size of the roll is the real snow standing there.
+- Heaps are smooth and move like a thick liquid. They used to look like piles of gravel. Wet snow is thicker, dry snow runs more.
+- The truck is much quicker: about 55 km/h after nine seconds instead of 37, and about 50 with the plow down instead of 18.
+- The snowcat turns nearly twice as fast, answers the stick sooner, holds its line when you let go, and the brake stops it before it backs up. Backing up steers the same way as the truck.
+- A raised plow no longer scoops holes in the run when the truck bounces, and machines sink at most 20 cm into deep powder.
+
 ## 2.8 – Graphics that repair themselves
 - If the snow surface fails to start, which left a see-through ground on one iPad, the game notices and builds it again.
 - If that does not help, or the graphics chip resets, the game saves, restarts and carries on where you were. After two restarts it uses WebGL 2.
