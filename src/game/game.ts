@@ -31,6 +31,7 @@ import type { DayReport, Gun, Season } from '../resort/resort';
 import { JobList, type Facts } from './jobs';
 import { Snowcat, lotCleared, type Machine } from '../sim/machines';
 import { LampRig, glow } from '../vehicles/lamprig';
+import { Shell } from '../vehicles/shell';
 import type { MachineView } from '../vehicles/view';
 import { Spray } from '../render/spray';
 import { SnowRoll } from '../render/roll';
@@ -60,6 +61,7 @@ export class Game {
   map!: HillMap;
   machines: Machine[] = [];
   views: MachineView[] = [];
+  private readonly shells = new Map<MachineView, Shell>();
   /** What is being controlled: 0 and up is a machine, -1 the fly camera, -2 to -4 a person (on foot, skis, snowboard). */
   at = -1;
   readonly folk = new Folk(this.world);
@@ -999,12 +1001,22 @@ export class Game {
     const eye = this.camera.position;
     let other = -1, close = 900;
     this.rolls.forEach((r) => { r.mesh.visible = false; });
+    let merged = false;
     this.machines.forEach((m, k) => {
       const v = this.views[k], b = m.blade, s = this.world.snow, d = m.body.p.distanceToSquared(eye);
       v.root.visible = k === this.at || d < 480 * 480;
       if (!v.root.visible) return;
       const edge = b.shown(m.body, s);
       v.sync(m, dt, edge);
+      // nobody is using it and it is not right beside the camera: draw the merged copy
+      let c = this.shells.get(v);
+      if (!c) this.shells.set(v, (c = new Shell(v)));
+      const pose = b.set * 7 + b.yaw * 3 + (m.tiller?.drop ?? 0) + edge * 0.01;
+      const busy = k === this.at || !!this.hill.taken(k) || Math.abs(m.speed) > 0.05 || Math.abs(pose - c.pose) > 0.004;
+      if (busy) { c.still = 0; c.pose = pose; c.touch(); } else c.still += dt;
+      const far = !busy && c.still > 0.7 && d > (c.on ? 100 : 144);
+      if (!far) c.show(false);
+      else if (!c.cold || !merged) { merged ||= c.cold; c.show(true); }
       const roll = k === this.at ? this.rolls[0] : k === this.before ? this.rolls[1] : null;
       if (roll && m.kind !== 'sled' && m.kind !== 'mulcher') { roll.mesh.visible = true; roll.update(dt, b, m.body, edge); }
       glow(v, m.lights && (k === this.at || !!this.hill.taken(k)));

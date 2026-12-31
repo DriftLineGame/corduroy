@@ -232,12 +232,19 @@ export class Hill {
     w.trees.recut(cut);
     return true;
   }
+  private warned = -1;
+  /** Warm snow never sets into good corduroy. Say so once a night, while someone is trying. */
+  private warmth(): void {
+    const m = this.g.at >= 0 ? this.g.machines[this.g.at] : null, night = Math.floor(this.resort.s.t / 24 - 0.5);
+    if (!m?.tiller?.on || Math.abs(m.speed) < 1 || this.resort.now.temp < 1.5 || this.warned === night) return;
+    this.warned = night; this.g.news(`It is ${Math.round(this.resort.now.temp)} °C. Snow this warm grooms badly. Wait for a colder hour if you can`);
+  }
   private nag(k: string, t: string): void { if (!this.nags.has(k)) { this.nags.add(k); this.g.news(t); setTimeout(() => this.nags.delete(k), 20000); } }
 
   // ------------------------------------------------------------------ every frame
   update(dt: number): void {
     const g = this.g, w = g.world, R = this.resort, s = R.s, eye = g.camera.position;
-    if ((this.tick -= dt) <= 0) { this.weather(); this.tick = 0.5; }
+    if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); this.tick = 0.5; }
     if (this.live) { R.sky.step(g.q.preset === 'low' ? 24 : 40); this.work(dt); this.home(); }
     // ---- the lift
     const L = LIFTMODEL[s.lift.model], h = R.hour, near = this.live && g.who && (this.ride || Math.hypot(g.who.sim.p.x - LIFT.bottom[0], g.who.sim.p.z - LIFT.bottom[1]) < 45), shift = s.phase === 'season' && ((h > 8.6 && h < 15.75) || R.lit(h));

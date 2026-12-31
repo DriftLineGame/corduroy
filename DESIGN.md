@@ -81,10 +81,11 @@ Models face +Z, and their +X is the machine's **left**.
 - **Machines are data** (`MODEL` in `data.ts`). `Hill.match()` makes or removes the real machines to fit `resort.s.rigs`.
 - **`hill.ts`** joins the resort to the world: weather to sky, gear, the lift, Triangle, carrying things and crew machines. `life.ts` moves the visible guests and cars. Their number depends on the graphics preset, never on the money.
 - **Guests are baked** into textures of poses (`crowd.ts`), so a hundred cost a few draw calls.
-- **Balance** was set with `npm run winters`, 50 winters a level with a sensible automatic player. On Normal the first winter ends with $90,000 to $177,000 and no hill lost. On Hard 2 hills of 10 went under in the first winter. Doing nothing loses money on Normal and Hard.
+- **Balance** was set with `npm run winters`, 50 winters a level with a sensible automatic player. On Normal the first winter ended with about $80,000 to $190,000 and no hill lost. On Hard 2 hills of 10 went under in the first winter. Doing nothing loses money on Normal and Hard.
 - **Skiing is a side activity**: its jobs are all marked extra.
 - **The second mountain** (`PEAK` in `layout.ts`) is always in the terrain. Buying it cuts its runs and makes a second `BaseArea` with only a lift.
 - **The terrain park** (`park.ts`): a jump is only a marked place, and `shapeOf` compares the snow that is really there with the shape it should be. `shape` moves snow from beside it and makes none. Skiers leave the snow when the ground curves away faster than they fall (`free` and `reach` in `skier.ts`).
+- **Parked machines** are drawn as one merged copy a few steps away (`shell.ts`). Nine machines in one view went from 592 draw calls to 235.
 - **Bake loose things apart.** Models that share one file stand on the same spot, and shaded each other black until `bake(..., apart=True)`.
 - **Textures** are packed as KTX2, which stays compressed on the graphics chip. `pack-models.mjs` needs `toktx` (set `TOKTX`).
 - **After a crash** `blackbox.ts` offers the autosave and lists what happened at the bottom of Settings.

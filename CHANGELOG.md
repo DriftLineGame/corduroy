@@ -6,6 +6,8 @@
 - The map can show either mountain, and you can draw new runs on both.
 - Guns, cars, hydrants, the lift, the lodge's ski racks and other props are no longer much too dark: their baked shading was wrong.
 - The lights in front of the plow and blade no longer burn out at night, the tiller throws fine spray instead of blobs, and guests' snowboards ride on the snow instead of just under it.
+- A yard full of machines takes less than half the drawing work it did, and looks the same.
+- The game says so when a night is too warm to groom well.
 
 ## 11.0 – Terrain park
 - Mark out a park on any cleared run, then carry jumps, boxes and rails to their places. Each has a price.

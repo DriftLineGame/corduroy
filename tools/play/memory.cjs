@@ -12,7 +12,7 @@
     GPUDevice.prototype.createBuffer = function (d) { const t = B.call(this, d), k = id++; live.set(k, ['buffer', d.size]); const x = t.destroy; t.destroy = function () { live.delete(k); x.call(t); }; return t; };
   } });
   const sum = () => g.ev(() => { const by = {}; let n = 0; for (const [k, b] of gpuLive.values()) { by[k] = by[k] || [0, 0]; by[k][0]++; by[k][1] += b; n += b; } return { mb: Math.round(n / 1e6), top: Object.entries(by).sort((a, b) => b[1][1] - a[1][1]).slice(0, 26).map(([k, v]) => `${(v[1] / 1e6).toFixed(0).padStart(5)} MB  ${v[0]}x ${k}`), heap: Math.round(performance.memory.usedJSHeapSize / 1e6) }; });
-  await g.toTitle(); await g.tap('cross'); await g.p.waitForFunction('game.playing'); await g.lite(1); await g.frames(2); await g.lite();
+  await g.toTitle(); await g.start(); await g.lite(1); await g.frames(2); await g.lite();
   const a = await sum(); console.log(preset, 'graphics', a.mb, 'MB, script heap', a.heap, 'MB'); console.log(a.top.join('\n')); console.log('logs', g.logs.slice(0, 5).join(' ') || 'clean');
   await g.close();
 })().catch((e) => { console.log('ERR', String(e.stack).slice(0, 500)); process.exit(1); });

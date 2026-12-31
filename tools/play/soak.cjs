@@ -2,7 +2,7 @@
 (async () => {
   const seed = Number(process.argv[2] || 1), mins = Number(process.argv[3] || 12);
   const g = await require('./pad.cjs')({ query: 'webgl&test&lite', preset: 'low' });
-  await g.toTitle(); await g.tap('cross'); await g.p.waitForFunction('game.playing');
+  await g.toTitle(); await g.start();
   const r = await g.ev(async ([seed, mins]) => {
     let s = seed; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, out = [], bad = {}, B = pad.buttons, set = (i, v) => { B[i].pressed = v > 0.1; B[i].value = v; };
     window.requestAnimationFrame = () => 0; // the test takes over the clock
