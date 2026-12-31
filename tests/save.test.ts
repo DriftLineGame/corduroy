@@ -36,7 +36,10 @@ describe('saves', () => {
     expect(back.data[0]).toBeCloseTo(-10.5, 1);
     expect(back.data[9]).toBeCloseTo(-0.9, 3);
     // saving a loaded game again must not drift
-    expect(packSnow(b)).toEqual(s.blocks.marks && Object.fromEntries(Object.entries(s.blocks).filter(([k]) => k !== 'marks')));
+    const again = packSnow(b) as Record<string, Uint8Array>, { marks: _, ...first } = s.blocks;
+    expect(Object.keys(again).sort()).toEqual(Object.keys(first).sort());
+    // byte for byte; comparing megabytes with toEqual takes seconds
+    for (const n in first) { expect(again[n].length, n).toBe(first[n].length); expect(again[n].findIndex((v, i) => v !== first[n][i]), n).toBe(-1); }
   });
 
   it('keeps piles, ruts and scraped ground, and loads a version 2.0 save without them', async () => {
