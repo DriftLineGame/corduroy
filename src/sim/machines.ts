@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { CELL, GARAGE, HALF, LIFT, N, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import type { SnowGrid } from '../world/snow';
-import { BARE, FineSnow } from '../world/finesnow';
+import { BARE, FineSnow, WORKED } from '../world/finesnow';
 import { Ground } from '../world/terrain';
 import { Stroke } from '../render/strokes';
 import { Body, type BodySpec, type Surface } from './body';
@@ -15,6 +15,9 @@ export interface Controls {
   lift: number; angle: number;
 }
 export const IDLE: Controls = { throttle: 0, brake: 0, steer: 0, lift: 0, angle: 0 };
+
+/** Snow under tracks or tyres packs no denser than this, kg per cubic metre. */
+const PACKED = 540;
 
 /** The snow grid as something to drive on. soft is how far this machine sinks into loose snow. */
 export class SnowSurface implements Surface {
@@ -48,7 +51,10 @@ export class SnowSurface implements Surface {
     const surface = this.snow.sample(this.snow.surface, px, pz) + h, depth = this.snow.sample(this.snow.depth, px, pz) + h;
     let by = this.give(px, pz);
     // lumps that stick up through the belt or tyre are crushed as well
-    by = Math.min(Math.max(by, Math.min(this.crush, surface - top)), depth - 0.012);
+    // Pressing packs snow, it never takes any away: it stops where this much snow is as dense as a machine can make it.
+    // Without that stop, every pass digs the bed a little deeper until the tracks run on bare ground.
+    const den = this.snow.sample(this.snow.density, px, pz), mass = s > 0 ? den * Math.max(0, depth - s) + WORKED * s : den * (depth - s);
+    by = Math.min(Math.max(by, Math.min(this.crush, surface - top)), depth - Math.max(0.012, mass / PACKED));
     if (by < 0.002) return;
     f.set(i, j, h - by, s > 0 ? -0.06 : s - by);
   }
@@ -286,7 +292,7 @@ export class Snowcat extends Machine {
     const c: BodySpec['contacts'] = [];
     for (const u of [0, 1]) {
       const x = u ? -1.36 : 1.36;
-      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z, unit: u });
+      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z, unit: u, belt: 0.35 });
       c.push({ x, y: 0.31, z: 2.1, unit: u }, { x, y: 0.33, z: -2.15, unit: u });
     }
     super(snow, {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7 – Driving only packs
+- Tracks and tires pack the snow down and never dig it away. Three passes used to leave bare ground, which wrecked runs.
+- The snowcat's tracks bridge small hollows and ride over hard bumps, so they sit about 1 cm deep on a run instead of 5 cm.
+
 ## 2.6 – Steady plow
 - The plow and blade no longer bounce. They were being drawn on top of their own heap, so they jumped up to half a metre every time the heap changed.
 - Big heaps spread out and end in slopes. They used to stop at a jagged cliff.
