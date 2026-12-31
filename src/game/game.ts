@@ -622,9 +622,7 @@ export class Game {
     if (this.playing && dark < 1 !== this.wasDark) { this.wasDark = dark < 1; if (this.me) this.me.lights = this.wasDark; }
     this.machines.forEach((m, k) => {
       const v = this.views[k], b = m.blade, s = this.world.snow;
-      const e = b.edge(m.body, 0, 0, this.tmp);
-      const bare = s.height(e.x, e.z) - s.sample(s.depth, e.x, e.z);
-      v.sync(m, dt, b.set + (bare + 0.02 - e.y));
+      v.sync(m, dt, b.shown(m.body, s));
       glow(v, k === this.at && m.lights);
       this.world.trees.part(k, m);
       if (k === this.at || (this.at < 0 && !k)) {

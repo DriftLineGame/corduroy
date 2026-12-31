@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6 – Steady plow
+- The plow and blade no longer bounce. They were being drawn on top of their own heap, so they jumped up to half a metre every time the heap changed.
+- Big heaps spread out and end in slopes. They used to stop at a jagged cliff.
+- Back away from a heap and it falls to its own angle instead of standing like a wall.
+
 ## 2.5 – To-do list
 - New "To do" tab in the tablet, also on the quick wheel: what to do, how to do it, and what is done. Progress is saved.
 - The current job stays on screen as one line. Pick another job in the list to follow that one instead.

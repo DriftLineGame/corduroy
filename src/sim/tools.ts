@@ -112,6 +112,15 @@ export class Blade {
     return body.at(x * c + ahead * s, this.set, this.spec.z - x * s + ahead * c, out);
   }
 
+  /**
+   * How high the blade is drawn: where it is held, but never below the ground. The snow piled on it must not count,
+   * or the blade would be lifted onto its own heap and jump every time the heap changes.
+   */
+  shown(body: Body, snow: SnowGrid): number {
+    const e = this.edge(body, 0, 0, this.a);
+    return Math.max(this.set, this.set + snow.sample(snow.surface, e.x, e.z) - snow.sample(snow.depth, e.x, e.z) + 0.02 - e.y);
+  }
+
   /** Forget the heap, after a reset or when parked. The snow itself stays where it is. */
   idle(): void { this.bed = -1; this.load = this.drag = this.heap = 0; this.working = false; this.cut.lift(); }
 
@@ -119,16 +128,16 @@ export class Blade {
     const s = this.spec, fine = snow.fine;
     const l = this.edge(body, 1, 0, this.a), r = this.edge(body, -1, 0, this.b);
     const mx = (l.x + r.x) / 2, mz = (l.z + r.z) / 2;
-    const free = Math.max(l.y, r.y) - snow.height(mx, mz) > 0.75;
-    if (ds <= 0 || free) {
-      this.load *= 0.8; this.heap *= 0.8; this.drag = 0; this.working = false; this.cut.lift();
-    } else {
+    const free = Math.max(l.y, r.y) - snow.height(mx, mz) > 0.75, cutting = ds > 0 && !free;
+    if (!cutting) { this.drag = 0; this.working = false; this.cut.lift(); }
+    // backing away or lifting off leaves the heap without its wall, so it falls to its own angle
+    if (cutting || this.heap > 0.01) {
       // edge direction and the way the face looks, flat on the map
       const len = Math.hypot(l.x - r.x, l.z - r.z), ex = (l.x - r.x) / len, ez = (l.z - r.z) / len, nx = -ez, nz = ex;
       const half = len / 2, dy = (l.y - r.y) / len, my = (l.y + r.y) / 2;
       // the square sits a little ahead of the blade, where the heap is
       const i0 = FineSnow.cell(mx + nx * 1.2) - W / 2, j0 = FineSnow.cell(mz + nz * 1.2) - W / 2;
-      const gap = 0.16, back = -(ds + 0.36), reach = Math.min(2.1, 0.9 + s.height * 1.2), wide = half + 1.7;
+      const gap = 0.16, back = -(ds + 0.36), reach = 4.4, wide = half + 2.6; // far enough that a big heap always ends by itself
       // each strip is cut at the height the edge had when it passed over it, which matters on a slope
       const floor = (x: number, z: number) => snow.sample(snow.surface, x, z) - snow.sample(snow.depth, x, z);
       const bed = floor(mx, mz), grade = Math.max(-0.7, Math.min(0.7, (bed - floor(mx - nx, mz - nz))));
@@ -149,7 +158,7 @@ export class Blade {
       let bite = 0, thrown = 0;
       // left at its normal setting the blade never takes the bed thinner than a good groom needs; lower it to dig
       const keep = s.scrape || !(this.goal < LEVEL) ? 0 : KEEP * Math.max(0, 1 - Math.max(0, s.down - this.goal) / 0.12);
-      for (let e = 0; e < n; e++) {
+      if (cutting) for (let e = 0; e < n; e++) {
         const q = act[e], base = wB[q], a = wA[q], u = wU[q];
         if (a > gap * 0.5 || a < back || Math.abs(u) > half + 0.08) continue;
         const i = i0 + (q % W), j = j0 + ((q / W) | 0), x = FineSnow.pos(i), z = FineSnow.pos(j);
@@ -175,7 +184,7 @@ export class Blade {
       }
       // ---- slump: loose snow runs downhill until it stands at its own angle; the blade is a wall
       const top = Math.max(my, bed) + s.height * 1.3;
-      const rounds = moved > 0 ? 6 : 1;
+      const rounds = moved > 0 || !cutting ? 6 : 1;
       for (let t = 0; t < rounds; t++) for (let e = 0; e < n; e++) {
         const q = act[t & 1 ? n - 1 - e : e];
         if (wS[q] < 0.004) continue;
@@ -187,7 +196,7 @@ export class Blade {
           const p = q + dj * W + di;
           if (wB[p] !== wB[p]) continue;
           // snow only passes the blade round its ends, or over its top once the heap has settled
-          if (inU && wA[p] > 0 !== front && Math.abs(wU[p]) < half && (t < rounds - 1 || wH[q] < top)) continue;
+          if (!free && inU && wA[p] > 0 !== front && Math.abs(wU[p]) < half && (t < rounds - 1 || wH[q] < top)) continue;
           const over = wH[q] - wH[p] - lim * d;
           if (over > best) { best = over; to = p; }
         }
@@ -211,16 +220,19 @@ export class Blade {
           if (wA[q] < 0.5) { heap += wS[q]; cols++; }
         }
       }
-      const k = Math.min(1, ds * 3);
+      const k = cutting ? Math.min(1, ds * 3) : 0.2;
+      if (!cutting) heap = load = 0;
       this.heap += ((cols ? heap / cols : 0) - this.heap) * k;
       this.load += (load * FINE * FINE * WORKED - this.load) * k;
-      this.working = touch > (len / FINE) * 0.3;
+      this.working = cutting && touch > (len / FINE) * 0.3;
+      if (cutting) {
       // dragging the heap, cutting, and throwing the cut snow up to speed, which is what stops a truck charging through deep snow
       const v = Math.max(0, body.speed), flow = (thrown * FINE * FINE * WORKED) / Math.max(0.02, ds);
       const push = this.load * 9.81 * (s.scrape ? 0.4 : 1.5) * (1 + 0.7 * wet - 0.35 * dry) + ((bite * FINE * FINE * 290) / Math.max(0.02, ds)) * 9 + flow * v * v * 0.3;
       this.drag += (push - this.drag) * Math.min(1, ds * 3);
       if (this.working) this.cut.mark(marks, l.x, l.z, r.x, r.z, Stroke.Blade, 1, ds);
       else this.cut.lift();
+      }
     }
     // finished snow goes back into the grid once the blade has left it
     const f = body.forward;
