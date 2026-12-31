@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0 – Drive and groom
+- Drive the old snowcat and the old plow truck. R1 and L1 switch between them, and each stays where you left it with its brake on.
+- The snow is real: tracks sink, the blade and plow carry and spill it, and the tiller leaves corduroy.
+- Each run shows a live groomed percentage and a grade from C to S. A straight, well-overlapped pass earns a quiet chime.
+- Views for each machine: chase, cab, blade or plow, rear tiller (snowcat) and orbit. Cabs have working gauges, wipers and snow on the glass.
+- Work lights, flying snow, controller rumble, and engine, track, tiller, scraping and wind sounds that follow what the machine is doing.
+- Quick wheel: lights, wipers, fly camera, and "Reset vehicle", which costs 10 minutes of game time.
+- Saves keep the snow, tool marks, grades and both machines. Version 1.0 saves still load. Packing a save no longer pauses the game.
+- The first-launch graphics test now measures finished frames, so slow machines are no longer given High.
+
 ## 1.0 – The mountain
 - Tideline Mountain: 2.3 km of terrain, about 99,000 trees, one open run (Lantern) and two overgrown ones (Saltwind, Widowmaker).
 - Base area: garage with a workshop bay, lodge, ticket hut, lot, access road and the old double chair (not running yet).

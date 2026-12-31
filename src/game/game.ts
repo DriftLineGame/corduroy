@@ -57,6 +57,7 @@ export class Game {
   private rig!: LampRig;
   private spray!: Spray;
   private scoreWait = 0;
+  private gearWait = 0;
   private scored: { id: string; percent: number; grade: string } = { id: '', percent: 0, grade: '-' };
   private lot = 0;
   private readonly tmp = new THREE.Vector3();
@@ -392,9 +393,10 @@ export class Game {
   // ------------------------------------------------------------------ time
   timeJumped(): void { this.world.setTime(this.clock.hour, this.clock.day); this.world.tex.updateShadow(this.world.sky.lightDir.value, 1e9); this.showClock(); }
   private showClock(): void {
-    const rate = this.clock.speed;
+    const rate = this.clock.running(this.moving, this.settings.slowClock);
     this.hud.setClock(this.clock.time, this.clock.date, this.temp, rate === 12 ? '' : rate === 1 ? ', real time' : `, ${rate}x`);
   }
+  private get moving(): boolean { return this.at >= 0 && Math.abs(this.machines[this.at].speed) > 0.3; }
   get temp(): number { return temperature(this.clock.day, this.clock.hour); }
 
   pins(): Pin[] {
@@ -472,7 +474,7 @@ export class Game {
     if (this.wheel.open) this.wheel.update(i, i.device === 'pad' ? Btn.Circle : Btn.Wheel);
     else if (i.pressed(Btn.Options)) return this.pause();
     else if (i.device === 'pad' ? i.heldLong(Btn.Circle) : i.pressed(Btn.Wheel)) this.wheel.show(this.wheelItems());
-    this.clock.advance(dt, this.clock.running(this.at >= 0 && Math.abs(this.machines[this.at].speed) > 0.3, this.settings.slowClock));
+    this.clock.advance(dt, this.clock.running(this.moving, this.settings.slowClock));
     this.showClock();
     if (this.at < 0) { this.hud.setGear(null); this.hud.setTask(''); }
     this.step(dt);
@@ -580,11 +582,12 @@ export class Game {
   private judge(dt: number): void {
     const m = this.me;
     if (!m) return;
-    this.hud.setGear({
+    if ((this.gearWait -= dt) <= 0) this.hud.setGear({
       name: m.name, speed: m.speed * 3.6,
       tools: [...(m.tiller ? [['Tiller', m.tiller.on] as [string, boolean]] : []), [m.tiller ? 'Blade' : 'Plow', m.blade.isDown], ...(m.hand ? [['Handbrake', true] as [string, boolean]] : []), ...(m.lights ? [['Lights', true] as [string, boolean]] : [])],
       extra: '',
     });
+    if (this.gearWait <= 0) this.gearWait = 0.1;
     if ((this.scoreWait -= dt) > 0) return;
     this.scoreWait = 0.5;
     const p = m.body.p, r = this.runAt(p.x, p.z);

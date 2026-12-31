@@ -206,11 +206,11 @@ export class SnowGrid {
 export function packSnow(g: SnowGrid): Record<string, Uint8Array> {
   const n = g.depth.length, d = new Uint8Array(n * 2), den = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const mm = clamp(Math.round(g.depth[i] * 1000), 0, 65535);
+    const mm = Math.min(65535, Math.max(0, (g.depth[i] * 1000 + 0.5) | 0));
     d[i] = mm & 255; d[n + i] = mm >> 8;
-    den[i] = clamp(Math.round(g.density[i] / 2.5), 0, 255);
+    den[i] = Math.min(255, Math.max(0, (g.density[i] / 2.5 + 0.5) | 0));
   }
-  return { depth: d, density: den, quality: Uint8Array.from(g.quality), dir: Uint8Array.from(g.dir), ice: Uint8Array.from(g.ice), bumps: Uint8Array.from(g.bumps) };
+  return { depth: d, density: den, quality: new Uint8Array(g.quality), dir: new Uint8Array(g.dir), ice: new Uint8Array(g.ice), bumps: new Uint8Array(g.bumps) };
 }
 export function unpackSnow(g: SnowGrid, b: Record<string, Uint8Array>): void {
   const n = g.depth.length;

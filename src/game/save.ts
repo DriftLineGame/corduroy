@@ -35,7 +35,7 @@ export interface Header {
 export interface SaveData { head: Header; blocks: Record<string, Uint8Array> }
 export interface SlotInfo { id: SlotId; head: Header; thumb: string }
 
-type Raw = { head: any; blocks: Record<string, Uint8Array> };
+export type Raw = { head: any; blocks: Record<string, Uint8Array> };
 /** Step n turns a version n save into version n + 1. */
 export const MIGRATE: Record<number, (s: Raw) => Raw> = {
   // v1.0 saves had a camera and a clock and nothing else. Machines and snow start fresh.
@@ -95,6 +95,24 @@ export async function decode(b: Uint8Array): Promise<SaveData> {
   return migrate({ head, blocks });
 }
 
+let packer: Worker | null | undefined;
+let jobs = 0;
+/** encode(), off the main thread. Falls back to doing it here if workers are unavailable. The blocks are copied across. */
+export async function encodeAway(s: Raw): Promise<Uint8Array> {
+  if (packer === undefined) { try { packer = new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' }); } catch { packer = null; } }
+  const w = packer;
+  if (!w) return encode(s);
+  const n = ++jobs;
+  return new Promise((ok, no) => {
+    const done = () => { w.removeEventListener('message', msg); w.removeEventListener('error', err); };
+    const msg = (e: MessageEvent) => { if (e.data.n !== n) return; done(); e.data.error ? no(new Error(e.data.error)) : ok(e.data.data); };
+    // the script itself failed to load: the blocks were copied, so they can still be packed here
+    const err = () => { done(); packer = null; encode(s).then(ok, no); };
+    w.addEventListener('message', msg); w.addEventListener('error', err);
+    w.postMessage({ n, raw: s });
+  });
+}
+
 // ---------------------------------------------------------------- storage
 interface Row { id: SlotId; head: Header; thumb: string; data: Uint8Array }
 let dbp: Promise<IDBDatabase> | undefined;
@@ -116,7 +134,7 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 }
 export const store = {
   async put(id: SlotId, s: SaveData, thumb: string): Promise<void> {
-    const data = await encode(s);
+    const data = await encodeAway(s);
     await run('readwrite', (o) => o.put({ id, head: s.head, thumb, data } satisfies Row));
     navigator.storage?.persist?.().catch(() => {});
   },
