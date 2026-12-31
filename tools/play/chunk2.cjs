@@ -24,11 +24,11 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
     const p1 = await m('p'); ok(Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) < 0.05, 'the snowcat stayed put');
     await g.tap('l1'); await wait(500); ok((await g.ev('game.at')) === 0 && (await m('view')) === 1, 'L1 goes back, and its cab view was remembered');
     const wheel = async (x, y) => { await g.btn('circle'); await wait(450); await g.axes(x, y, 0, 0); await g.frames(4); const f = await g.ev(() => document.querySelector('.wheel .focus')?.firstChild.textContent); await g.btn('circle', 0); await g.axes(0, 0, 0, 0); await g.frames(3); return f; };
-    const at = (i) => [Math.sin((i / 6) * 2 * Math.PI) * 0.95, -Math.cos((i / 6) * 2 * Math.PI) * 0.95];
-    const l0 = await m('lights'); const f1 = await wheel(...at(2)); ok(f1 === 'Lights' && (await m('lights')) !== l0, 'wheel:', f1);
-    const f2 = await wheel(...at(3)); ok(f2 === 'Wipers' && (await g.ev('game.views[0].wipers')), 'wheel:', f2);
-    const t0 = await g.ev('game.clock.hour'); const f3 = await wheel(...at(5)); await wait(200); ok(f3.startsWith('Reset') && (await g.ev('game.clock.hour')) - t0 > 0.15, 'wheel:', f3, 'costs time');
-    const f4 = await wheel(...at(4)); await wait(500); ok(f4 === 'Fly camera' && (await g.ev('game.at')) === -1, 'wheel:', f4); await g.tap('r1'); await wait(500); ok((await g.ev('game.at')) === 0, 'R1 returns to a machine');
+    const at = (i) => [Math.sin((i / 7) * 2 * Math.PI) * 0.95, -Math.cos((i / 7) * 2 * Math.PI) * 0.95];
+    const l0 = await m('lights'); const f1 = await wheel(...at(3)); ok(f1 === 'Lights' && (await m('lights')) !== l0, 'wheel:', f1);
+    const f2 = await wheel(...at(4)); ok(f2 === 'Wipers' && (await g.ev('game.views[0].wipers')), 'wheel:', f2);
+    const t0 = await g.ev('game.clock.hour'); const f3 = await wheel(...at(6)); await wait(200); ok(f3.startsWith('Reset') && (await g.ev('game.clock.hour')) - t0 > 0.15, 'wheel:', f3, 'costs time');
+    const f4 = await wheel(...at(5)); await wait(500); ok(f4 === 'Fly camera' && (await g.ev('game.at')) === -1, 'wheel:', f4); await g.tap('r1'); await wait(500); ok((await g.ev('game.at')) === 0, 'R1 returns to a machine');
     // drive hard at the garage: it must be solid, and nothing may end up on its roof for good
     await g.ev(() => { game.machines[1].place(20, 218, 0); }); await g.tap('r1'); await wait(500); await g.btn('r2'); await wait(3500); const w = await m('p', 1); ok(w[2] < 229.5, 'the garage is solid, z', w[2].toFixed(1)); await g.btn('r2', 0);
   }
