@@ -7,6 +7,7 @@ import { Game, RELOAD } from './game/game';
 import { pickPreset } from './game/perf';
 import { loadSettings, saveSettings } from './game/settings';
 import { Input } from './input/input';
+import { Guard } from './render/guard';
 import { QUALITY } from './render/quality';
 import { Splash } from './ui/splash';
 import { h } from './ui/dom';
@@ -25,7 +26,7 @@ async function main(): Promise<void> {
   // let the splash paint before the heavy work starts
   await new Promise((r) => setTimeout(r, 120));
   const q = QUALITY[settings.preset ?? 'medium'];
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: q.msaa, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: q.msaa, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') || Guard.fallback });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();

@@ -173,7 +173,7 @@ export function slotsScreen(g: Game, mode: 'load' | 'save'): Screen {
       const s = list.find((x) => x.id === id);
       const name = id === 'auto' ? 'Autosave' : `Slot ${id}`;
       return h('button.slot', { type: 'button', 'data-f': id, disabled: mode === 'load' && !s, onclick: () => (mode === 'load' ? pick(id, s!) : write(id, s)) },
-        s ? h('img', { src: s.thumb, alt: '' }) : h('div.none', null, 'Empty'),
+        s?.thumb ? h('img', { src: s.thumb, alt: '' }) : h('div.none', null, s ? 'No picture' : 'Empty'),
         h('b', null, name),
         s ? h('small', null, `${s.head.name}, ${dateText(s.head.day)} ${timeText(s.head.hour)}`) : h('small', null, ' '),
         s ? h('small', null, `${played(s.head.playSeconds)}, saved ${new Date(s.head.saved).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`) : h('small', null, ' '));

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8 – Graphics that repair themselves
+- If the snow surface fails to start, which left a see-through ground on one iPad, the game notices and builds it again.
+- If that does not help, or the graphics chip resets, the game saves, restarts and carries on where you were. After two restarts it uses WebGL 2.
+- The picture always matches the shape of the screen, also when the browser's toolbars slide away.
+
 ## 2.7 – Driving only packs
 - Tracks and tires pack the snow down and never dig it away. Three passes used to leave bare ground, which wrecked runs.
 - The snowcat's tracks bridge small hollows and ride over hard bumps, so they sit about 1 cm deep on a run instead of 5 cm.
