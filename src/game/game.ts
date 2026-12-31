@@ -55,7 +55,7 @@ export class Game {
   name = 'Tideline';
   playSeconds = 0;
   sound: Sound | null = null;
-  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, inside: 0 };
+  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0 };
   private rig!: LampRig;
   private spray!: Spray;
   private scoreWait = 0;
@@ -638,12 +638,17 @@ export class Game {
       this.focus.copy(this.camera.position);
     }
   }
+  private held = NaN;
   private hear(dt: number): void {
     const m = this.playing ? this.me : null, n = this.noise;
     if (m) {
       n.kind = m.id; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;
       n.tiller = m.tiller ? m.tiller.drop * (m.tiller.on ? 1 : 0) : 0;
-      n.blade = m.blade.working ? Math.min(1, Math.abs(m.speed) / 3) : 0;
+      n.blade = m.blade.working ? Math.min(1, Math.abs(m.speed) / 3) * (0.45 + 0.55 * Math.min(1, m.blade.heap / m.blade.spec.height)) : 0;
+      // cylinders are moving when the blade or tiller is on its way somewhere
+      const b = m.blade, at = b.set + b.yaw + (m.tiller?.drop ?? 0), moved = dt > 0 && !Number.isNaN(this.held) ? Math.abs(at - this.held) / dt : 0;
+      this.held = at;
+      n.hydraulic += (Math.min(1, moved * 5) - n.hydraulic) * Math.min(1, dt * 14);
       let slip = 0;
       for (const s of m.body.slip) slip = Math.max(slip, Math.abs(s));
       n.slip = Math.min(1, Math.max(0, slip - 0.6) / 3);
@@ -656,7 +661,7 @@ export class Game {
     if (this.swap) {
       this.swap.t += dt;
       f.value = Math.min(1, this.swap.t / 0.13);
-      if (this.swap.t > 0.15) { this.at = this.swap.to; this.swap = null; this.mcam.reset(); this.select(); this.hints(); this.hud.poke(); }
+      if (this.swap.t > 0.15) { this.at = this.swap.to; this.swap = null; this.held = NaN; this.mcam.reset(); this.select(); this.hints(); this.hud.poke(); }
     } else f.value = Math.max(0, f.value - dt / 0.22);
   }
 }

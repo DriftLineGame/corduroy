@@ -10,6 +10,7 @@ import { Input } from './input/input';
 import { QUALITY } from './render/quality';
 import { Splash } from './ui/splash';
 import { h } from './ui/dom';
+import { fetchLoops } from './audio/loops';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
@@ -34,6 +35,7 @@ async function main(): Promise<void> {
     (window as any).dev = await import('./game/dev');
   }
   if (new URLSearchParams(location.search).has('lite')) game.perf.pin = -1; // test scripts choose when to draw
+  fetchLoops();
   await game.build((s) => splash.say(s));
   if (first) {
     splash.say('Choosing graphics settings');

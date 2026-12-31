@@ -60,7 +60,7 @@ Models face +Z, and their +X is the machine's **left**.
 - **Lights** come on at dusk and go off at sunrise by themselves. The quick wheel overrides that until the next change.
 - **Anti-aliasing on High is MSAA**, not the TAA in the brief. TAA was not tried, so compare the two on the iPad if fine lines shimmer.
 - **See-through materials** must blend into the normals target (`setBlendMode` in `pipeline.ts`), or they leave dark squares.
-- **Sound** is synthesized, so there are no audio files or licences. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
+- **Machine sounds** are CC0 recordings (`public/audio`, 0.9 MB), made into steady loops by `tools/sound/build.py` and mixed in `src/audio/sound.ts`: idle, load and high layers per engine, plus tracks or tires, hydraulics and snow. Wind, chimes and menu sounds are still synthesized. OpenGameArt blocks AI tools and Freesound blocks automated search, so find sounds by web search and check each page's licence. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
 - **Saves** are packed in a worker (`pack.worker.ts`). Save version is 3, and old versions step up through `MIGRATE` in `save.ts`.
 - **Triangle does nothing yet**, so it is not shown anywhere.
 
@@ -69,7 +69,7 @@ Models face +Z, and their +X is the machine's **left**.
 | Command | What it checks |
 |---|---|
 | `npm test` | Snow, blade, plow, grading, physics, collisions, ground contact, pushing, reset, cameras, saves, migration, clock |
-| `node tools/play/chunk2.cjs drive`, `groom` or `sound` | Driving and tools by controller; groom the green run, save, load, reload, export, import; sound levels |
+| `node tools/play/chunk2.cjs drive`, `groom` or `sound` | Driving and tools by controller; groom the green run, save, load, reload, export, import; sound levels, gaps and how different the machines are |
 | `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
 | `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |
 | `node tools/play/look.cjs OUT "name:js" high 960x540 [webgpu]` | Screenshots of any situation |

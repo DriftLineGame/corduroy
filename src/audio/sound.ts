@@ -1,5 +1,7 @@
 import type { Settings } from '../game/settings';
 
+import { Loop, loadLoops, type LoopName } from './loops';
+
 export interface MachineSound {
   kind: 'cat' | 'truck';
   rpm: number; strain: number;
@@ -7,18 +9,25 @@ export interface MachineSound {
   speed: number;
   /** 0 to 1: tiller spinning, blade cutting, wheels or tracks slipping. */
   tiller: number; blade: number; slip: number;
+  /** 0 to 1: how hard the hydraulics are working. */
+  hydraulic: number;
   /** 1 inside the cab. */
   inside: number;
 }
-/** Everything that makes one engine sound unlike another. */
+type Kind = 'cat' | 'truck';
+/**
+ * How each engine is mixed. idle and top are firing notes in Hz at tick-over and flat out;
+ * the numbers beside each layer are the note it was recorded at and its loudness.
+ */
 const ENGINES = {
-  // six slow diesel cylinders: 750 to 2100 rpm
-  cat: { idle: 37, top: 104, wave: [1, 0.72, 0.55, 0.60, 0.34, 0.40, 0.22, 0.26, 0.15, 0.18, 0.1, 0.1], lump: 1 / 3, lumpiness: 0.34, bright: 1500, clatter: 0.20, level: 0.40 },
-  // a tired V8 with a leaky exhaust: 700 to 3600 rpm
-  truck: { idle: 46, top: 215, wave: [1, 0.5, 0.62, 0.28, 0.32, 0.16, 0.2, 0.1, 0.08, 0.06], lump: 1 / 4, lumpiness: 0.22, bright: 1300, clatter: 0.07, level: 0.33 },
+  // a big slow diesel: bright clatter over a low note
+  cat: { idle: 37, top: 104, low: [42.6, 0.95], load: [79, 1.25], high: [103, 0.8], bright: [2600, 4200], level: 0.95 },
+  // a tired V8 with a leaky exhaust: a deep burble that opens into a roar
+  truck: { idle: 46, top: 215, low: [63, 1.15], load: [163, 1.1], high: [126, 1.0], bright: [1000, 4600], level: 1.0 },
 };
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** All game sound, synthesized. Nothing plays until start() is called from a button press. */
+/** All game sound: recorded machines, and synthesized wind, chimes and menu clicks. Nothing plays until start() is called from a button press. */
 export class Sound {
   private readonly master: GainNode;
   private readonly machines: GainNode;
@@ -26,27 +35,27 @@ export class Sound {
   private readonly ui: GainNode;
   private readonly cab: BiquadFilterNode;
   private readonly noise: AudioBuffer;
-  private engine!: { osc: OscillatorNode; sub: OscillatorNode; lump: OscillatorNode; lumpG: GainNode; tone: BiquadFilterNode; out: GainNode; clatter: GainNode; kind: 'cat' | 'truck' };
-  private readonly waves: Record<'cat' | 'truck', PeriodicWave>;
-  private readonly rumble: { g: GainNode; f: BiquadFilterNode };
-  private readonly links: { g: GainNode; am: OscillatorNode; f: BiquadFilterNode };
-  private readonly scrape: { g: GainNode; f: BiquadFilterNode };
-  private readonly whine: { o: OscillatorNode; o2: OscillatorNode; g: GainNode; n: GainNode };
+  private readonly tone: Record<Kind, BiquadFilterNode>;
+  private readonly scrapeTone: BiquadFilterNode;
   private readonly wind: { g: GainNode; f: BiquadFilterNode };
+  private readonly loops = new Map<LoopName, Loop>();
+  /** Settles once the recordings are in. */
+  readonly ready: Promise<void>;
   private t = 0;
 
   constructor(readonly ctx: BaseAudioContext) {
-    const c = ctx, gain = (v: number, to: AudioNode | AudioParam) => { const g = c.createGain(); g.gain.value = v; g.connect(to as AudioNode); return g; };
+    const c = ctx, gain = (v: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const filter = (type: BiquadFilterType, f: number, q: number, to: AudioNode) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
     const limit = c.createDynamicsCompressor();
     limit.threshold.value = -9; limit.ratio.value = 5; limit.attack.value = 0.005; limit.release.value = 0.2;
     limit.connect(c.destination);
     this.master = gain(0.9, limit);
-    this.cab = c.createBiquadFilter();
-    this.cab.type = 'lowpass'; this.cab.frequency.value = 12000; this.cab.Q.value = 0.3;
-    this.cab.connect(this.master);
+    this.cab = filter('lowpass', 12000, 0.3, this.master);
     this.machines = gain(0.8, this.cab);
     this.ambience = gain(0.7, this.master);
     this.ui = gain(0.7, this.master);
+    this.tone = { cat: filter('lowpass', 4000, 0.4, this.machines), truck: filter('lowpass', 1500, 0.4, this.machines) };
+    this.scrapeTone = filter('lowpass', 1200, 0.4, this.machines);
 
     // two seconds of soft noise that loops cleanly
     const n = c.sampleRate * 2;
@@ -54,50 +63,16 @@ export class Sound {
     const d = this.noise.getChannelData(0);
     let s = 12345;
     for (let i = 0; i < n; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
-    const hiss = (type: BiquadFilterType, f: number, q: number, to: AudioNode, rate = 1) => {
-      const b = c.createBufferSource(), flt = c.createBiquadFilter(), g = gain(0, to);
-      b.buffer = this.noise; b.loop = true; b.playbackRate.value = rate;
-      flt.type = type; flt.frequency.value = f; flt.Q.value = q;
-      b.connect(flt).connect(g);
-      b.start();
-      return { g, f: flt };
-    };
-    const osc = (type: OscillatorType, f: number) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
+    const b = c.createBufferSource(), g = gain(0, this.ambience), f = filter('lowpass', 420, 0.7, g);
+    b.buffer = this.noise; b.loop = true; b.playbackRate.value = 0.5; b.connect(f); b.start();
+    this.wind = { g, f };
 
-    const wave = (h: number[]) => c.createPeriodicWave(new Float32Array(h.length + 1), Float32Array.from([0, ...h]));
-    this.waves = { cat: wave(ENGINES.cat.wave), truck: wave(ENGINES.truck.wave) };
-    const out = gain(0, this.machines), drive = c.createWaveShaper(), tone = c.createBiquadFilter();
-    const curve = new Float32Array(257);
-    for (let i = 0; i < 257; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 2.1) * 0.8 + Math.tanh(x * 7) * 0.12; }
-    drive.curve = curve;
-    tone.type = 'lowpass'; tone.frequency.value = 500; tone.Q.value = 0.8;
-    const mix = gain(0.62, drive);
-    drive.connect(tone).connect(out);
-    const main = osc('sine', 40), sub = osc('triangle', 20);
-    main.setPeriodicWave(this.waves.cat);
-    main.connect(mix); sub.connect(gain(0.42, mix));
-    // cylinders are never quite equal, which is what makes an old engine lope
-    const lump = osc('sine', 13), lumpG = gain(0.3, mix.gain);
-    lump.connect(lumpG);
-    const cl = hiss('bandpass', 2100, 1.1, out);
-    const clAm = c.createGain(); clAm.gain.value = 0;
-    main.connect(gain(0.6, clAm.gain));
-    cl.g.disconnect(); cl.g.connect(clAm); clAm.connect(out);
-    this.engine = { osc: main, sub, lump, lumpG, tone, out, clatter: cl.g, kind: 'cat' };
-
-    this.rumble = hiss('lowpass', 160, 0.5, this.machines, 0.6);
-    const lk = hiss('bandpass', 1250, 1.6, this.machines, 0.9), am = osc('sawtooth', 8), chop = c.createGain();
-    chop.gain.value = 0.35;
-    am.connect(gain(0.35, chop.gain));
-    lk.g.disconnect(); lk.g.connect(chop); chop.connect(this.machines);
-    this.links = { ...lk, am };
-    this.scrape = hiss('bandpass', 420, 0.6, this.machines, 0.8);
-    const wg = gain(0, this.machines), wf = c.createBiquadFilter();
-    wf.type = 'lowpass'; wf.frequency.value = 1100; wf.connect(wg);
-    const o1 = osc('sawtooth', 150), o2 = osc('sawtooth', 151.5);
-    o1.connect(wf); o2.connect(wf);
-    this.whine = { o: o1, o2, g: wg, n: hiss('bandpass', 700, 0.8, this.machines).g };
-    this.wind = hiss('lowpass', 420, 0.7, this.ambience, 0.5);
+    this.ready = loadLoops(c).then((all) => {
+      for (const [name, buffer] of all) {
+        const engine = /^(cat|truck)-(idle|load|high)$/.exec(name);
+        this.loops.set(name, new Loop(c, buffer, engine ? this.tone[engine[1] as Kind] : name === 'snow-scrape' ? this.scrapeTone : this.machines));
+      }
+    });
   }
 
   start(): void { const c = this.ctx as AudioContext; if (c.state !== 'running') void c.resume?.().catch(() => {}); }
@@ -108,36 +83,49 @@ export class Sound {
   }
   private to(p: AudioParam, v: number, time = 0.06): void { p.setTargetAtTime(v, this.ctx.currentTime, time); }
 
+  /** Set one recording's loudness and speed. */
+  private play(name: LoopName, level: number, rate = 1, time = 0.07): void {
+    const l = this.loops.get(name);
+    if (!l) return;
+    this.to(l.gain.gain, level, time);
+    if (level > 0) this.to(l.rate!, Math.min(2.2, Math.max(0.4, rate)), time);
+  }
+  private engine(k: Kind, m: MachineSound | null): void {
+    const E = ENGINES[k];
+    if (!m || m.kind !== k) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
+    // an old engine hunts a little when it has nothing to do
+    const r = Math.min(1, Math.max(0, (m.rpm - 0.18) / 0.82)), s = Math.min(1, Math.max(0, m.strain)), idle = 1 - smooth(0.06, 0.42, r);
+    const f = (E.idle + (E.top - E.idle) * r) * (1 + (Math.sin(this.t * 1.7) * 0.014 + Math.sin(this.t * 5.3) * 0.008) * (0.3 + idle));
+    // three recordings share the engine: ticking over, pulling hard, and spinning fast
+    let a = idle, b = (0.30 + 0.70 * s) * smooth(0.03, 0.30, r), c = smooth(0.25, 0.75, r) * (1 - 0.55 * s);
+    const even = 1 / Math.max(0.35, Math.hypot(a, b, c)), loud = E.level * (0.50 + 0.22 * r + 0.42 * s) * even;
+    this.play(`${k}-idle`, a * loud * E.low[1], f / E.low[0]);
+    this.play(`${k}-load`, b * loud * E.load[1], f / E.load[0]);
+    this.play(`${k}-high`, c * loud * E.high[1], f / E.high[0]);
+    this.to(this.tone[k].frequency, E.bright[0] + E.bright[1] * (0.35 * r + 0.65 * s));
+  }
+
   /** Called every frame. m is null when no machine is running nearby; quiet dims everything in menus. */
   update(dt: number, m: MachineSound | null, height: number, quiet: boolean): void {
     this.t += dt;
-    const e = this.engine;
     this.to(this.master.gain, quiet ? 0.28 : 0.9, 0.12);
-    if (m) {
-      const E = ENGINES[m.kind];
-      if (e.kind !== m.kind) { e.kind = m.kind; e.osc.setPeriodicWave(this.waves[m.kind]); }
-      // slow hunting at idle
-      const hunt = 1 + Math.sin(this.t * 1.7) * 0.012 + Math.sin(this.t * 5.3) * 0.006;
-      const f = (E.idle + (E.top - E.idle) * Math.max(0, (m.rpm - 0.18) / 0.82)) * hunt;
-      this.to(e.osc.frequency, f); this.to(e.sub.frequency, f / 2); this.to(e.lump.frequency, f * E.lump);
-      this.to(e.lumpG.gain, E.lumpiness * (0.55 + 0.45 * (1 - m.rpm)));
-      this.to(e.tone.frequency, 260 + m.rpm * E.bright * 0.6 + m.strain * E.bright);
-      this.to(e.out.gain, E.level * (0.42 + 0.30 * m.rpm + 0.42 * m.strain));
-      this.to(e.clatter.gain, E.clatter * (0.5 + m.strain));
-      const v = Math.abs(m.speed), cat = m.kind === 'cat';
-      this.to(this.rumble.g.gain, Math.min(1, v / (cat ? 5 : 14)) * (cat ? 0.75 : 0.5));
-      this.to(this.links.g.gain, cat ? Math.min(1, v / 5) * 0.32 : m.slip * 0.12);
-      this.to(this.links.am.frequency, Math.max(2, v / 0.185));
-      this.to(this.scrape.g.gain, m.blade * 0.55 + m.slip * 0.3, 0.1);
-      this.to(this.scrape.f.frequency, (cat ? 380 : 900) + v * 40);
-      const w = m.tiller * (0.75 + 0.25 * m.strain);
-      this.to(this.whine.g.gain, w * 0.075, 0.15); this.to(this.whine.n.gain, w * 0.20, 0.15);
-      this.to(this.whine.o.frequency, 96 + w * 120 * (0.6 + m.rpm * 0.6), 0.2); this.to(this.whine.o2.frequency, 97.3 + w * 121 * (0.6 + m.rpm * 0.6), 0.2);
-      this.to(this.cab.frequency, m.inside ? 850 : 12000, 0.08);
-    } else {
-      for (const g of [e.out, e.clatter, this.rumble.g, this.links.g, this.scrape.g, this.whine.g, this.whine.n]) this.to(g.gain, 0, 0.25);
-      this.to(this.cab.frequency, 12000, 0.08);
-    }
+    this.engine('cat', m); this.engine('truck', m);
+    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck', slip = m?.slip ?? 0;
+    // steel tracks clank faster with speed; tyres hiss and rumble, and howl when they spin
+    this.play('cat-tracks', cat ? Math.min(1, v / 4.5) * 0.62 + slip * 0.2 : 0, 0.55 + v * 0.10);
+    this.play('truck-tires', truck ? Math.min(1, v / 11) * 0.75 + slip * 0.45 : 0, 0.7 + v * 0.035 + slip * 0.5);
+    // the snowcat's pumps whine all the time it drives, and louder when a cylinder moves; the plow has its own electric pump
+    const h = m?.hydraulic ?? 0;
+    this.play('cat-hydraulic', cat ? Math.min(1, v / 5) * 0.09 + h * 0.5 : 0, 0.72 + (m?.rpm ?? 0) * 0.45 + h * 0.08, 0.1);
+    this.play('truck-pump', truck ? h * 0.55 : 0, 1, 0.05);
+    const w = m ? m.tiller * (0.75 + 0.25 * m.strain) : 0;
+    this.play('cat-tiller', cat ? w * 0.36 : 0, 0.55 + w * 0.5, 0.16);
+    const push = m?.blade ?? 0;
+    this.play('snow-spray', w * 0.26 + push * (cat ? 0.10 : 0.16), 0.8 + v * 0.03, 0.12);
+    // the snowcat shoves a dull heap; the plow's steel edge rings on asphalt
+    this.play('snow-scrape', push * (cat ? 0.55 : 0.85), (cat ? 0.6 : 1.0) + v * 0.03, 0.1);
+    this.to(this.scrapeTone.frequency, cat ? 900 + v * 60 : 3200 + v * 200);
+    this.to(this.cab.frequency, m?.inside ? 850 : 12000, 0.08);
     // gusts, and more wind higher up
     const gust = 0.5 + 0.28 * Math.sin(this.t * 0.31) + 0.22 * Math.sin(this.t * 0.83 + 1.3);
     this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16) * (0.5 + gust) * (m?.inside ? 0.35 : 1), 0.4);

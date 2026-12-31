@@ -51,23 +51,43 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
   }
   if (part === 'sound') {
     const r = await g.ev(async () => {
-      const cases = { idle: { rpm: 0.2, strain: 0.05, speed: 0 }, load: { rpm: 0.78, strain: 0.8, speed: 5 }, groom: { rpm: 0.78, strain: 0.8, speed: 5, tiller: 1, blade: 1 }, cab: { rpm: 0.78, strain: 0.8, speed: 5, tiller: 1, blade: 1, inside: 1 }, truckIdle: { kind: 'truck', rpm: 0.2, strain: 0.05 }, truckFast: { kind: 'truck', rpm: 0.8, strain: 0.6, speed: 12 }, windOnly: null, chime: 'chime' };
-      const out = {};
+      const cat = { kind: 'cat' }, truck = { kind: 'truck' }, run = { rpm: 0.75, strain: 0.85, speed: 4 }, fast = { rpm: 0.92, strain: 0.2, speed: 5.5 };
+      const cases = {
+        catIdle: { ...cat, rpm: 0.2, strain: 0.05 }, catLoad: { ...cat, ...run }, catHigh: { ...cat, ...fast }, catPush: { ...cat, ...run, blade: 1 }, catGroom: { ...cat, ...run, tiller: 1, blade: 0.5 }, catCab: { ...cat, ...run, tiller: 1, blade: 0.5, inside: 1 }, catHydraulic: { ...cat, rpm: 0.2, strain: 0.05, hydraulic: 1 },
+        truckIdle: { ...truck, rpm: 0.2, strain: 0.05 }, truckLoad: { ...truck, rpm: 0.6, strain: 0.9, speed: 5 }, truckHigh: { ...truck, rpm: 0.92, strain: 0.2, speed: 13 }, truckPush: { ...truck, rpm: 0.6, strain: 0.9, speed: 5, blade: 1 }, truckHydraulic: { ...truck, rpm: 0.2, strain: 0.05, hydraulic: 1 },
+        windOnly: null, chime: 'chime' };
+      const out = {}, edges = Array.from({ length: 19 }, (_, i) => 40 * 2 ** (i * 0.42));
       for (const k in cases) {
-        const c = new OfflineAudioContext(1, 44100 * 2.5, 44100), s = new dev.Sound(c), d = cases[k];
+        const secs = /Idle/.test(k) ? 16 : 4, c = new OfflineAudioContext(1, 44100 * secs, 44100), s = new dev.Sound(c), d = cases[k];
+        await s.ready;
         s.volumes(game.settings);
-        s.update(0.016, d && d !== 'chime' ? { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, inside: 0, ...d } : null, 20, false);
+        s.update(0.016, d && d !== 'chime' ? { rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0, ...d } : null, 20, false);
         if (d === 'chime') s.chime(1);
         const x = (await c.startRendering()).getChannelData(0), from = d === 'chime' ? 0 : 44100, n = x.length;
-        let e = 0, peak = 0, cross = 0; for (let i = from + 1; i < n; i++) { e += x[i] * x[i]; peak = Math.max(peak, Math.abs(x[i])); if (x[i] > 0 !== x[i - 1] > 0) cross++; }
-        // energy below and above 800 Hz with a simple one-pole split
-        let lp = 0, lo = 0, hi = 0; const a = 1 - Math.exp((-2 * Math.PI * 800) / 44100); for (let i = from; i < n; i++) { lp += (x[i] - lp) * a; lo += lp * lp; hi += (x[i] - lp) ** 2; }
-        out[k] = { rmsDb: +(10 * Math.log10(e / (n - from) + 1e-12)).toFixed(1), peak: +peak.toFixed(2), highPct: +((100 * hi) / (hi + lo)).toFixed(1), crossPerSec: Math.round(cross / ((n - from) / 44100)) };
+        let e = 0, peak = 0; for (let i = from; i < n; i++) { e += x[i] * x[i]; peak = Math.max(peak, Math.abs(x[i])); }
+        // the quietest and loudest tenth of a second, to catch gaps and clicks where a recording repeats
+        const lv = []; for (let i = from; i + 4410 <= n; i += 4410) { let q = 0; for (let j = 0; j < 4410; j++) q += x[i + j] ** 2; lv.push(10 * Math.log10(q / 4410 + 1e-12)); }
+        // loudness in 18 bands, from averaged 8192-point transforms
+        const N = 8192, pow = new Float64Array(N / 2);
+        for (let at = from; at + N <= Math.min(n, from + 110250); at += N / 2) {
+          const re = new Float64Array(N), im = new Float64Array(N);
+          for (let i = 0; i < N; i++) { let j = 0; for (let b = 0; b < 13; b++) j |= ((i >> b) & 1) << (12 - b); re[j] = x[at + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N)); }
+          for (let L = 2; L <= N; L *= 2) for (let k = 0; k < L / 2; k++) { const cs = Math.cos((-2 * Math.PI * k) / L), sn = Math.sin((-2 * Math.PI * k) / L); for (let i = k; i < N; i += L) { const j = i + L / 2, tr = re[j] * cs - im[j] * sn, ti = re[j] * sn + im[j] * cs; re[j] = re[i] - tr; im[j] = im[i] - ti; re[i] += tr; im[i] += ti; } }
+          for (let i = 0; i < N / 2; i++) pow[i] += re[i] ** 2 + im[i] ** 2;
+        }
+        const bands = edges.slice(1).map((hi, b) => { let q = 1e-9; for (let i = Math.ceil((edges[b] * N) / 44100); i * 44100 < hi * N; i++) q += pow[i]; return 10 * Math.log10(q); });
+        const mean = bands.reduce((p, q) => p + q) / bands.length;
+        out[k] = { rmsDb: +(10 * Math.log10(e / (n - from) + 1e-12)).toFixed(1), peak: +peak.toFixed(2), swing: +(Math.max(...lv) - Math.min(...lv)).toFixed(1), bands: bands.map((v) => +(v - mean).toFixed(1)) };
       }
       return out;
     });
-    for (const k in r) console.log(k.padEnd(10), JSON.stringify(r[k]));
-    ok(r.load.rmsDb > r.idle.rmsDb + 2, 'louder under load'); ok(r.groom.rmsDb > r.load.rmsDb - 1, 'grooming adds sound'); ok(r.cab.highPct < r.groom.highPct, 'cab is muffled'); ok(Object.values(r).every((x) => x.peak < 1), 'nothing clips'); ok(r.windOnly.rmsDb < r.idle.rmsDb - 6, 'wind is quiet');
+    const far = (a, b) => r[a].bands.reduce((p, v, i) => p + Math.abs(v - r[b].bands[i]), 0) / 18;
+    for (const k in r) console.log(k.padEnd(15), r[k].rmsDb, 'dB, peak', r[k].peak, ', swing', r[k].swing);
+    for (const [a, b] of [['catIdle', 'truckIdle'], ['catLoad', 'truckLoad'], ['catHigh', 'truckHigh'], ['catPush', 'truckPush'], ['catHydraulic', 'truckHydraulic'], ['catIdle', 'catLoad'], ['catLoad', 'catHigh'], ['truckIdle', 'truckLoad'], ['truckLoad', 'truckHigh'], ['catIdle', 'catHydraulic'], ['truckIdle', 'truckHydraulic']]) ok(far(a, b) > 3, `${a} and ${b} differ by`, far(a, b).toFixed(1), 'dB a band');
+    ok(r.catLoad.rmsDb > r.catIdle.rmsDb + 2 && r.truckLoad.rmsDb > r.truckIdle.rmsDb + 2, 'louder under load'); ok(r.catGroom.rmsDb > r.catLoad.rmsDb - 1, 'grooming adds sound');
+    ok(r.catCab.bands.slice(-6).reduce((p, v) => p + v) < r.catGroom.bands.slice(-6).reduce((p, v) => p + v), 'cab is muffled');
+    ok(Object.values(r).every((x) => x.peak < 1), 'nothing clips'); ok(r.windOnly.rmsDb < r.catIdle.rmsDb - 6, 'wind is quiet');
+    ok(r.catIdle.swing < 7 && r.truckIdle.swing < 9, 'no gaps where a recording repeats');
     const live = await g.ev(() => game.sound?.ctx.state); console.log('live audio state', live);
   }
   console.log('logs', g.logs.slice(0, 6).join('\n') || 'clean', '| failures', bad);

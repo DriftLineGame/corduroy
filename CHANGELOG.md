@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4 – Real engines
+- The snowcat and truck now use real recordings, all CC0, listed in `CREDITS.md`.
+- Each machine has its own idle, pulling and high-rev sounds, blended by engine speed and load.
+- The snowcat has steel tracks, a hydraulic whine and a tiller. The truck has tires on snow and an electric plow pump.
+- Pushing snow sounds dull under the snowcat's blade and scrapes under the plow.
+
 ## 2.3 – Snow you can push
 - Snow now moves at the blade the moment it touches. It heaps up against the face, rolls forward, spills off the ends and leaves rows behind.
 - Turn the blade and the snow slides off to that side.
