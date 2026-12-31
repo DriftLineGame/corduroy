@@ -134,7 +134,7 @@ export class Hill {
       const v = this.spare.get(r.model)?.pop() ?? (await Hill.view(r.model));
       if (!this.resort.s.rigs.includes(r) || g.machines.some((m) => m.id === r.uid)) { this.keep(r.model, v); continue; }
       const m = makeMachine(g.world.snow, r.uid, r.model);
-      m.place(r.x, r.z, Math.PI); m.fuel = r.fuel; m.blade.goal = m.blade.set = m.blade.spec.up;
+      m.place(r.x, r.z, Math.PI); m.settle(); m.fuel = r.fuel; m.blade.goal = m.blade.set = m.blade.spec.up;
       g.machines.push(m); g.views.push(v);
       v.root.visible = true;
       if (!v.root.parent) g.world.scene.add(v.root);
@@ -207,7 +207,7 @@ export class Hill {
       this.from.delete(uid);
       if (!r || k < 0) continue;
       const m = this.g.machines[k], [x, z] = this.spot();
-      m.place(x, z, Math.PI); r.x = x; r.z = z;
+      m.place(x, z, Math.PI); m.settle(); r.x = x; r.z = z;
       if (m.tiller) { m.tiller.on = false; m.tiller.drop = 0; } if (m instanceof Snowcat) m.drum = false;
       m.blade.goal = m.blade.set = m.blade.spec.up; m.blade.yaw = 0; m.lights = false;
     }

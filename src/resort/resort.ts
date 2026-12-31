@@ -439,10 +439,10 @@ export class Resort {
   /** Cubic metres of snow an hour right now, 0 when it is too warm. */
   gunRate(g: Gun, wet = this.now.wet): number { const M = GUNS[g.model], cold = this.s.off.cold ? 7 : -2 - wet; return cold <= 0 ? 0 : M.m3 * clamp(0.25 + cold / 8, 0, 1.15); }
   /** The oval a gun covers: middle, half length and half width. */
-  reach(g: { x: number; z: number; yaw: number; model: string }, wind = this.now.wind): { x: number; z: number; L: number; W: number } { const M = GUNS[g.model], d = Math.min(9, wind * 0.55); return { x: g.x + Math.sin(g.yaw) * M.reach * 0.56 + d * 0.8, z: g.z + Math.cos(g.yaw) * M.reach * 0.56 + d * 0.35, L: M.reach * 0.48, W: M.reach * M.spread * 0.62 }; }
+  reach(g: { x: number; z: number; yaw: number; model: string }, wind = this.now.wind): { x: number; z: number; L: number; W: number } { const M = GUNS[g.model], d = Math.min(9, wind * 0.55); return { x: g.x + Math.sin(g.yaw) * M.reach * 0.56 + d * 0.8, z: g.z + Math.cos(g.yaw) * M.reach * 0.56 + d * 0.35, L: M.reach * 0.54, W: M.reach * M.spread * 0.92 }; }
   /** Cells a gun covers with its aim and the wind now, with shares that add up to 1. */
   plume(g: { x: number; z: number; yaw: number; model: string }, wind = this.now.wind): { k: number; w: number }[] {
-    const M = GUNS[g.model], out: { k: number; w: number }[] = [], a = Math.sin(g.yaw), b = Math.cos(g.yaw), drift = Math.min(9, wind * 0.55), cx = g.x + a * M.reach * 0.56 + drift * 0.8, cz = g.z + b * M.reach * 0.56 + drift * 0.35, L = M.reach * 0.48, W = M.reach * M.spread * 0.62, R = Math.ceil(M.reach / CELL) + 1;
+    const M = GUNS[g.model], out: { k: number; w: number }[] = [], a = Math.sin(g.yaw), b = Math.cos(g.yaw), drift = Math.min(9, wind * 0.55), cx = g.x + a * M.reach * 0.56 + drift * 0.8, cz = g.z + b * M.reach * 0.56 + drift * 0.35, L = M.reach * 0.54, W = M.reach * M.spread * 0.92, R = Math.ceil(M.reach / CELL) + 1;
     const ci = Math.round((cx + HALF) / CELL), cj = Math.round((cz + HALF) / CELL);
     let sum = 0;
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
@@ -464,8 +464,21 @@ export class Resort {
       this.pay('Snowmaking', -GUNS[g.model].cost * H);
       g.made += m3;
       if (this.s.phase === 'over') continue;
-      for (const { k, w } of this.plume(g)) this.snow.add(k, m3 * w * 420, 420);
+      for (const { k, w } of this.plume(g)) this.pour(k, m3 * w * 420);
     }
+  }
+  /** New snow rolls down the side of a pile that is already steep, so guns build long whalebacks and not spikes. */
+  private pour(k: number, kg: number): void {
+    const S = this.snow.surface;
+    for (let i = 0; i < 24; i++) {
+      let to = k, low = S[k] - 0.8;
+      for (const d of [-1, 1, -N, N]) if (S[k + d] < low) { low = S[k + d]; to = k + d; }
+      if (to === k) break;
+      // on natural slopes it stays where it lands
+      const h = this.snow.terrain.h; if (h[k] - h[to] > 0.7 && this.snow.depth[k] < 1.2) break;
+      k = to;
+    }
+    this.snow.add(k, kg, 420);
   }
 
   // ------------------------------------------------------------------ crew

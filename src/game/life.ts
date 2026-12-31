@@ -27,7 +27,7 @@ const LINE: Pt[] = [[-23.9, 165.6], [-26.9, 168.6], [-27.6, 195], [-30.6, 195], 
 const FROM_LOT: Pt[] = [[64, 240], [58, 214], [12, 201], [-16, 197], [-26, 199]];
 const TOP: Pt[] = [[-19, -268], [-13, -277]];
 const LODGE: Pt = [-40, 205];
-const PAINT = [0x2f5d7c, 0x8e2f28, 0xd9dcdc, 0x23272b, 0x5c6b4a, 0xb8bcc0, 0xc98a2b, 0x3b3f63, 0x7a3b52, 0xe7e3d6].map((c) => new THREE.Color(c));
+const PAINT = [0x2f5d7c, 0x8e2f28, 0xd9dcdc, 0x23272b, 0x5c6b4a, 0xb8bcc0, 0xc98a2b, 0x3b3f63, 0x7a3b52, 0xe7e3d6].map((c) => new THREE.Color(c).multiplyScalar(1.9));
 const ROWS: [number, number, number][] = [[235.9, 242.3, 0], [248.7, 242.3, Math.PI], [254.2, 260.6, 0], [267.2, 260.6, Math.PI]];
 const row = (() => { const out = {} as Record<RiderKind, Record<string, number>>; for (const k of ['ski', 'board', 'foot'] as const) out[k] = Object.fromEntries(POSES[k].map((n, i) => [n, i])); return out; })();
 const along = (p: RunPath, s: number) => { const f = clamp(s / p.len, 0, 1) * (p.n - 1), i = Math.min(p.n - 2, f | 0), t = f - i, dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], l = Math.hypot(dx, dz) || 1; return { x: p.x[i] + dx * t, z: p.z[i] + dz * t, dx: dx / l, dz: dz / l }; };

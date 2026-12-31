@@ -50,7 +50,8 @@ export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weath
   let at = tabs.indexOf(start);
   const page = h('div.page');
   const bar = h('div.tabs');
-  const go = (t: Tab) => { at = tabs.indexOf(t); draw(); g.menus.first(); };
+  const top = () => { g.menus.first(); page.scrollTop = 0; };
+  const go = (t: Tab) => { at = tabs.indexOf(t); draw(); top(); };
   const pages: Record<Tab, () => HTMLElement> = {
     Overview: () => overviewPage(g, go, () => g.menus.push(slotsScreen(g, 'save')), () => g.menus.push(slotsScreen(g, 'load'))), 'To do': () => todoPage(g), Map: () => mapPage(g), Weather: () => weatherPage(g), Runs: () => runsPage(g), Crew: () => crewPage(g),
     Garage: () => garagePage(g), Money: () => moneyPage(g), Reviews: () => reviewsPage(g), Build: () => buildPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
@@ -64,7 +65,7 @@ export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weath
   const s: Screen = {
     el: h('div.screen.tablet', null, h('div.sheet', null, bar, page, h('div.foot', null, by(), menuHints()))),
     back: () => (g.playing && g.menus.top === s ? g.resume() : g.menus.pop()),
-    tab: tabs.length > 1 ? (d) => { at = (at + d + tabs.length) % tabs.length; draw(); g.menus.first(); } : undefined,
+    tab: tabs.length > 1 ? (d) => { at = (at + d + tabs.length) % tabs.length; draw(); top(); } : undefined,
   };
   return s;
 }

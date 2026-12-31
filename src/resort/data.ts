@@ -85,10 +85,10 @@ export interface Local { id: string; name: string; what: string; run: string; li
 /** The regulars. They come most days, notice things, and can be lost. */
 export const LOCALS: Local[] = [
   { id: 'walt', name: 'Walt', what: 'the old skier who is always first in line', run: 'green', likes: 'groom' },
-  { id: 'june', name: 'June', what: 'ski teacher, with a trail of children behind her', run: 'green', likes: 'groom' },
-  { id: 'dez', name: 'Dez', what: 'snowboarder who lives for powder', run: 'blue', likes: 'powder' },
-  { id: 'priya', name: 'Priya', what: 'nurse who rides after night shifts', run: 'blue', likes: 'quiet' },
-  { id: 'hank', name: 'Hank', what: 'brings his own sandwiches and counts every dollar', run: 'green', likes: 'value' },
-  { id: 'mika', name: 'Mika', what: 'racer chasing the steepest line', run: 'black', likes: 'groom' },
+  { id: 'june', name: 'June', what: 'a ski teacher with a trail of children behind her', run: 'green', likes: 'groom' },
+  { id: 'dez', name: 'Dez', what: 'a snowboarder who lives for powder', run: 'blue', likes: 'powder' },
+  { id: 'priya', name: 'Priya', what: 'a nurse who rides after night shifts', run: 'blue', likes: 'quiet' },
+  { id: 'hank', name: 'Hank', what: 'the one with his own sandwiches, who counts every dollar', run: 'green', likes: 'value' },
+  { id: 'mika', name: 'Mika', what: 'a racer chasing the steepest line', run: 'black', likes: 'groom' },
 ];
 export const money = (v: number): string => `${v < 0 ? '-' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-CA')}`;

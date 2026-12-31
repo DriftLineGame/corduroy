@@ -136,6 +136,16 @@ export abstract class Machine {
     this.acc = 0;
   }
 
+  /** Put down gently: let it sink onto its suspension, so nothing hovers or drops when it is first seen. */
+  settle(): void {
+    const { x, z } = this.body.p, was = this.hand;
+    this.hand = true; this.controls.throttle = this.controls.brake = this.controls.steer = 0;
+    for (let i = 0; i < 150; i++) this.step(1 / 120);
+    // the parking brake holds, so any slide here is only settling
+    this.body.p.x = x; this.body.p.z = z; this.hand = was; this.body.v.set(0, 0, 0); this.body.w.set(0, 0, 0);
+    this.lastP.copy(this.body.p); this.acc = 0;
+  }
+
   get speed(): number { return this.body.speed; }
 
   /** One physics step. */

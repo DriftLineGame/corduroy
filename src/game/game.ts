@@ -159,7 +159,7 @@ export class Game {
   private parkAll(): void {
     for (const m of this.machines) {
       const at = PARKING[m.id], s = at ?? this.hill.spot();
-      m.place(s[0], s[1], Math.PI);
+      m.place(s[0], s[1], Math.PI); m.settle();
       if (m instanceof Snowcat) { m.drum = false; m.spin = 0; }
       m.blade.load = 0; m.blade.yaw = 0; m.blade.goal = m.blade.set = m.blade.spec.up;
       if (m.tiller) { m.tiller.on = false; m.tiller.drop = 0; m.tiller.tidy = m.tiller.streak = 0; }

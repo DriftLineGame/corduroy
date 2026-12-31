@@ -4,7 +4,7 @@ import { keepNormals } from './materials';
 import type { Sky } from './sky';
 
 const { Fn, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, float, fract, mix, normalize, positionGeometry, select, smoothstep, uniform, uv, varying, vec3, vec4, max, cross } = TSL;
-const BOX = 34;
+const BOX = 22;
 
 /**
  * Falling snow and rain: a box of flakes that wraps around the camera, moved entirely on the graphics chip.
@@ -29,16 +29,17 @@ export class Snowfall {
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('fs', new THREE.InstancedBufferAttribute(a, 4));
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
     const f: any = attribute('fs', 'vec4'), C = cameraPosition as any, S = this.shift as any, V = this.vel as any;
-    const alpha = varying(float(0)) as any, glow = varying(float(0)) as any;
+    const alpha = varying(float(0)) as any, glow = varying(float(0)) as any, shade = varying(float(1)) as any;
     m.vertexNode = Fn(() => {
       // every flake drifts at its own pace, and wraps to stay inside the box round the camera
       const sway = vec3(f.w.mul(40).add(S.y.mul(0.9)).sin().mul(0.35), 0, f.w.mul(71).add(S.y.mul(0.7)).cos().mul(0.35)).mul(float(1).sub(this.wet));
       const p = f.xyz.add(S.mul(f.w.mul(0.5).add(0.75)).div(BOX)).sub(C.div(BOX)), q = fract(p).sub(0.5).mul(BOX).add(sway).toVar();
-      const d = q.length(), dir = normalize(q), along = normalize(V), side = normalize(cross(along, dir).add(vec3(0.0001, 0, 0))), size = f.w.mul(0.014).add(0.010);
+      const d = q.length(), dir = normalize(q), along = normalize(V), side = normalize(cross(along, dir).add(vec3(0.0001, 0, 0))), size = f.w.mul(0.020).add(0.012);
       const long = V.length().mul(mix(float(0.0075), float(0.022), this.wet)).add(size), thin = select((this.wet as any).greaterThan(0.5), float(0.0035), size);
       const o = side.mul(positionGeometry.x.mul(thin)).add(along.mul(positionGeometry.y.mul(max(long, size))));
+      shade.assign(mix(float(0.66), float(1.3), fract(f.w.mul(37))));
       alpha.assign(smoothstep(BOX * 0.5, BOX * 0.34, d).mul(smoothstep(0.5, 1.6, d)));
       // flakes in the headlights flare up
       const w = q.add(C).sub(this.lampAt), ld = w.length();
@@ -46,7 +47,8 @@ export class Snowfall {
       return cameraProjectionMatrix.mul((cameraViewMatrix as any).mul(vec4(q.add(C).add(o), 1)));
     })();
     const amb = mix((sky as any).horizon, (sky as any).zenith, 0.35).mul(0.95).add((sky.sunColor as any).mul(0.08));
-    m.colorNode = amb.add(vec3(1, 0.9, 0.74).mul(glow));
+    // some catch the light and some are dark against the sky, so they show against white as well
+    m.colorNode = amb.mul(shade).add(vec3(1, 0.9, 0.74).mul(glow));
     const rr = uv().sub(0.5).length().mul(2);
     m.opacityNode = smoothstep(1, 0.25, rr).mul(alpha).mul(mix(float(0.8), float(0.32), this.wet));
     m.mrtNode = keepNormals();

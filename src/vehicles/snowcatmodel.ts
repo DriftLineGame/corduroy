@@ -148,7 +148,7 @@ export class SnowcatModel implements MachineView {
       if (D.part === 'drum') {
         this.drum = o; this.drumRotor = p.get('drum_rotor')!;
         if (this.drumRotor.parent !== o) o.attach(this.drumRotor);
-        o.position.set(0, 0, 2.15);
+        o.position.set(0, 0, 2.95);
       } else o.position.set(0, 0, 0);
       this.root.add(o);
     }
