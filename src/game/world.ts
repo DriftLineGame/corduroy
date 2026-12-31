@@ -10,6 +10,7 @@ import { ForestMesh } from '../render/forestmesh';
 import { Sky } from '../render/sky';
 import { noiseTex, snowDetail } from '../render/textures';
 import { setGrit } from '../render/materials';
+import { BaseArea } from './base';
 import type { Quality } from '../render/quality';
 
 /** The mountain: simulation data plus everything needed to draw it. */
@@ -19,6 +20,9 @@ export class World {
   readonly snow = new SnowGrid(this.terrain);
   readonly log = new StampLog();
   readonly scene = new THREE.Scene();
+  readonly base = new BaseArea(this.terrain);
+  /** Real lights shared between yard lamps; always present so shaders never rebuild. */
+  readonly yard: THREE.PointLight[] = [];
   sky!: Sky;
   ground!: Ground;
   tex!: GridTextures;
@@ -47,7 +51,9 @@ export class World {
     const csm: any = new CSMShadowNode(sun, { cascades: q.cascades, maxFar: q.shadowFar, mode: 'practical', lightMargin: 160 });
     csm.fade = true;
     (sun.shadow as any).shadowNode = csm;
-    this.scene.add(sun, sun.target, this.sky.mesh, this.ground.mesh, this.ground.outer, this.ground.ocean, this.trees.group);
+    await this.base.build();
+    for (let i = 0; i < (q.preset === 'low' ? 2 : 3); i++) this.yard.push(new THREE.PointLight(0xffd9a0, 0, 60, 1.6));
+    this.scene.add(this.base.group, ...this.yard, sun, sun.target, this.sky.mesh, this.ground.mesh, this.ground.outer, this.ground.ocean, this.trees.group);
     this.scene.fogNode = this.sky.fogNode();
     this.setTime(this.hour, this.day);
     this.tex.update(renderer);
@@ -56,11 +62,15 @@ export class World {
     void camera;
   }
 
+  /** Forget every tool mark, for a new game or before loading one. */
+  clearMarks(): void { this.log.clear(); this.stamps.invalidate(); }
+
   setTime(hour: number, day: number): void {
     this.hour = hour;
     this.day = day;
     this.sky.update(hour, day);
     this.ground.farShadow.value = Math.min(1, Math.max(0, (this.sky.elevation + 1) / 3));
+    this.base.glow.value = Math.min(1, Math.max(0, (1.5 - this.sky.elevation) / 3));
     const l = this.sky.light, d = this.sky.lightDir.value;
     l.position.copy(d).multiplyScalar(300);
     l.target.position.set(0, 0, 0);
@@ -77,6 +87,7 @@ export class World {
     this.stamps.update(renderer, focus.x, focus.z);
     this.ground.update(camera);
     this.trees.update(camera.position);
+    this.base.update(camera.position, this.yard);
     this.sky.updateEnv(renderer, this.scene);
   }
 }

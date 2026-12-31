@@ -10,9 +10,17 @@ import { readdirSync, statSync, mkdirSync } from 'node:fs';
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync('.cache').filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
+const MOVING = new Set(['snowcat', 'truck', 'lift']);
 mkdirSync('public/models', { recursive: true });
 await Promise.all(names.map(async (n) => {
   const doc = await io.read(`.cache/${n}.glb`);
+  // Quantising rewrites the transform of any node that holds a mesh, which would move the pivots of
+  // needles, wipers and blades. Hang those meshes on a child so the named node keeps its pivot.
+  if (MOVING.has(n)) for (const node of doc.getRoot().listNodes()) {
+    if (!node.getMesh() || !node.getName() || node.getName() === 'link') continue;
+    const child = doc.createNode(`${node.getName()}_m`).setMesh(node.getMesh());
+    node.setMesh(null).addChild(child);
+  }
   await doc.transform(
     dedup(), weld(), resample(),
     prune({ keepLeaves: true, keepAttributes: true }),

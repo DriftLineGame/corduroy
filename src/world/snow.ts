@@ -202,6 +202,28 @@ export class SnowGrid {
 }
 
 /** Groom headings are the same forwards and backwards, so store a half turn. */
+/** The whole grid as small byte blocks: millimetres of depth, and one byte for everything else. */
+export function packSnow(g: SnowGrid): Record<string, Uint8Array> {
+  const n = g.depth.length, d = new Uint8Array(n * 2), den = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const mm = clamp(Math.round(g.depth[i] * 1000), 0, 65535);
+    d[i] = mm & 255; d[n + i] = mm >> 8;
+    den[i] = clamp(Math.round(g.density[i] / 2.5), 0, 255);
+  }
+  return { depth: d, density: den, quality: Uint8Array.from(g.quality), dir: Uint8Array.from(g.dir), ice: Uint8Array.from(g.ice), bumps: Uint8Array.from(g.bumps) };
+}
+export function unpackSnow(g: SnowGrid, b: Record<string, Uint8Array>): void {
+  const n = g.depth.length;
+  if (b.depth?.length !== n * 2) throw new Error('The snow in this save does not fit this mountain.');
+  for (let i = 0; i < n; i++) {
+    g.depth[i] = (b.depth[i] | (b.depth[n + i] << 8)) / 1000;
+    g.density[i] = b.density[i] * 2.5;
+    g.surface[i] = g.terrain.h[i] + g.depth[i];
+  }
+  g.quality.set(b.quality); g.dir.set(b.dir); g.ice.set(b.ice); g.bumps.set(b.bumps);
+  g.markAll();
+}
+
 export const encodeDir = (h: number) => {
   const t = ((h % Math.PI) + Math.PI) % Math.PI;
   return Math.round((t / Math.PI) * 256) & 255;

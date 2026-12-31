@@ -71,3 +71,5 @@ export function rng(seed: number) {
     return ((s ^ (s >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** Smooth approach that behaves the same at any frame rate. */
+export const damp = (a: number, b: number, rate: number, dt: number) => b + (a - b) * Math.exp(-rate * dt);

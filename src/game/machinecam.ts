@@ -1,0 +1,84 @@
+import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { clamp, damp, angDiff } from '../world/noise';
+import type { Input } from '../input/input';
+import type { Machine } from '../sim/machines';
+import type { MachineView } from '../vehicles/view';
+import type { Obstacles } from './obstacles';
+import type { Settings } from './settings';
+
+/** Chase, cab, tool and orbit cameras for whichever machine is being driven. */
+export class MachineCam {
+  private yaw = 0;
+  private pitch = 0;
+  private idle = 0;
+  private dist = 9;
+  private head = 0;
+  private readonly at = new Vector3();
+  private readonly eye = new Vector3();
+  private readonly dir = new Vector3();
+  private readonly q = new Quaternion();
+  private readonly look = new Matrix4();
+  private readonly shake = new Vector3();
+  private t = 0;
+  private fresh = true;
+
+  constructor(private readonly ob: Obstacles) {}
+
+  reset(): void { this.yaw = this.pitch = 0; this.fresh = true; }
+
+  update(dt: number, cam: PerspectiveCamera, m: Machine, v: MachineView, i: Input, s: Settings): void {
+    const inv = s.invertY ? -1 : 1, view = v.views[m.view];
+    const lx = i.right.x * dt * 2.3 * s.look + i.mouse.x * 0.0024 * s.look, ly = (i.right.y * dt * 1.7 * s.look + i.mouse.y * 0.0024 * s.look) * inv;
+    this.yaw -= lx;
+    this.pitch -= ly;
+    this.idle = lx || ly ? 0 : this.idle + dt;
+    this.t += dt;
+    if (this.fresh) { this.head = m.body.heading; this.at.copy(m.body.p); this.dist = v.chase.dist; }
+    if (view.kind === 'chase' || view.kind === 'orbit') {
+      const orbit = view.kind === 'orbit';
+      // look returns to centre by itself once the machine is moving
+      if (!orbit && this.idle > 1.2 && Math.abs(m.speed) > 1) { this.yaw = damp(angDiff(this.yaw, 0), 0, 1.6, dt); this.pitch = damp(this.pitch, 0, 1.6, dt); }
+      this.pitch = clamp(this.pitch, orbit ? -1.2 : -0.9, 0.42);
+      if (!orbit) this.head += angDiff(m.body.heading, this.head) * (1 - Math.exp(-3.2 * dt));
+      const k = 1 - Math.exp(-14 * dt);
+      this.at.lerp(m.body.p, this.fresh ? 1 : k);
+      // the camera also must not lag far behind when moving fast
+      this.at.addScaledVector(m.body.v, dt * (1 - k));
+      const h = this.head + this.yaw + Math.PI, p = -(orbit ? 0.16 : 0.27) + this.pitch;
+      this.dir.set(Math.sin(h) * Math.cos(p), -Math.sin(p), Math.cos(h) * Math.cos(p));
+      const base = this.eye.copy(this.at);
+      base.y += v.chase.up;
+      const want = (orbit ? v.chase.dist * 1.15 : v.chase.dist) + Math.abs(m.speed) * 0.12;
+      let d = 2.2;
+      for (; d < want; d += 0.4) if (this.ob.blocked(base.x + this.dir.x * d, base.y + this.dir.y * d, base.z + this.dir.z * d, 0.45)) break;
+      d = Math.min(want, Math.max(2.2, d - 0.4));
+      this.dist = this.fresh || d < this.dist ? d : damp(this.dist, d, 2.5, dt);
+      cam.position.copy(base).addScaledVector(this.dir, this.dist);
+      // last resort when the machine itself is against a wall or tree
+      const ground = this.ob.floor(cam.position.x, cam.position.z) + 0.5;
+      if (cam.position.y < ground) cam.position.y = ground;
+      cam.up.set(0, 1, 0);
+      cam.lookAt(base);
+      cam.fov = 52;
+    } else {
+      const lim = view.kind === 'cab' ? 2.4 : 1.2;
+      this.yaw = clamp(this.yaw, -lim, lim);
+      this.pitch = clamp(this.pitch, -0.9, 0.7);
+      if (this.idle > 2.5 && Math.abs(m.speed) > 1) { this.yaw = damp(this.yaw, 0, 1.5, dt); this.pitch = damp(this.pitch, 0, 1.5, dt); }
+      m.body.at(view.at![0], view.at![1], view.at![2], cam.position);
+      const h = view.yaw! + this.yaw, p = view.pitch! + this.pitch;
+      this.dir.set(Math.sin(h) * Math.cos(p), Math.sin(p), Math.cos(h) * Math.cos(p));
+      this.look.lookAt(this.eye.set(0, 0, 0), this.dir, this.shake.set(0, 1, 0));
+      this.q.setFromRotationMatrix(this.look);
+      cam.quaternion.copy(m.body.q).multiply(this.q);
+      cam.fov = view.fov!;
+      if (!s.reduceMotion) {
+        // engine buzz and track clatter
+        const a = (0.0012 + 0.0022 * m.strain + 0.0014 * Math.min(1, Math.abs(m.speed) / 5)) * v.rough;
+        cam.position.y += Math.sin(this.t * 61) * a + Math.sin(this.t * 37) * a;
+        cam.position.x += Math.sin(this.t * 47) * a * 0.6;
+      }
+    }
+    this.fresh = false;
+  }
+}

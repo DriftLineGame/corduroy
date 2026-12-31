@@ -5,31 +5,37 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 const KEEP = 0.14;
 const cache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
+/** A cheap version of a mesh keeping about this share of its triangles. */
+export async function rough(src: THREE.BufferGeometry, keep: number): Promise<THREE.BufferGeometry> {
+  await MeshoptSimplifier.ready;
+  const p = src.getAttribute('position') as THREE.BufferAttribute;
+  const xyz = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) xyz.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
+  const idx = src.index ? Uint32Array.from(src.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
+  const want = Math.max(36, Math.floor((idx.length * keep) / 3) * 3);
+  let out = idx.length <= want ? idx : MeshoptSimplifier.simplifySloppy(idx, xyz, 3, null, want, 0.05)[0];
+  if (out.length < 12) out = idx;
+  const g = new THREE.BufferGeometry();
+  for (const k in src.attributes) g.setAttribute(k, src.getAttribute(k));
+  g.setIndex(new THREE.BufferAttribute(out, 1));
+  g.boundingSphere = src.boundingSphere;
+  g.boundingBox = src.boundingBox;
+  return g;
+}
+
 /**
  * Shadows do not need every bolt. Give each solid mesh under root a rough copy that only the
  * shadow cameras see (layers 1 and 2), and stop the full mesh from casting.
  * Works on any model, so swapped-in ones need nothing extra.
  */
 export async function shadowStandIns(root: THREE.Object3D): Promise<void> {
-  await MeshoptSimplifier.ready;
   const todo: THREE.Mesh[] = [];
   root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow && !(m as any).isInstancedMesh) todo.push(m); });
   for (const m of todo) {
     const src = m.geometry;
     let g = cache.get(src);
     if (!g) {
-      const p = src.getAttribute('position') as THREE.BufferAttribute;
-      const xyz = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) xyz.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
-      const idx = src.index ? Uint32Array.from(src.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
-      const want = Math.max(36, Math.floor((idx.length * KEEP) / 3) * 3);
-      let out = idx.length <= want ? idx : MeshoptSimplifier.simplifySloppy(idx, xyz, 3, null, want, 0.05)[0];
-      if (out.length < 12) out = idx;
-      g = new THREE.BufferGeometry();
-      for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) { const a = src.getAttribute(k); if (a) g.setAttribute(k, a); }
-      g.setIndex(new THREE.BufferAttribute(out, 1));
-      g.boundingSphere = src.boundingSphere;
-      g.boundingBox = src.boundingBox;
+      g = await rough(src, KEEP);
       cache.set(src, g);
     }
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
@@ -43,6 +49,7 @@ export async function shadowStandIns(root: THREE.Object3D): Promise<void> {
     c.castShadow = true;
     c.frustumCulled = m.frustumCulled;
     c.layers.mask = 0b110;
+    c.receiveShadow = false;
     m.castShadow = false;
     m.add(c); // a child, so it follows moving parts
   }

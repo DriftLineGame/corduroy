@@ -1,0 +1,50 @@
+import type { World } from './world';
+import type { Post, Wall } from '../sim/machines';
+
+/** How high buildings count as solid for the camera. */
+const ROOF = 7.5;
+
+/** Everything a camera or machine can bump into, looked up near a point. */
+export class Obstacles {
+  readonly posts: Post[] = [];
+  private pool: Post[] = [];
+  constructor(private readonly w: World) {}
+
+  /** Tree trunks and lift towers within r metres. Brush is too small to stop a machine. */
+  near(x: number, z: number, r: number): Post[] {
+    const out = this.posts, f = this.w.forest;
+    out.length = 0;
+    let n = 0;
+    f.around(x, z, r, 0, (i) => {
+      if (f.run[i] && f.scale[i] < 0.42) return;
+      const p = (this.pool[n] ??= { x: 0, z: 0, r: 0 });
+      n++;
+      p.x = f.x[i]; p.z = f.z[i]; p.r = 0.12 + 0.2 * f.scale[i];
+      out.push(p);
+    });
+    for (const p of this.w.base.posts) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p);
+    return out;
+  }
+
+  get walls(): Wall[] { return this.w.base.walls; }
+
+  floor(x: number, z: number): number { return this.w.snow.height(x, z); }
+
+  /** Is this point inside something a camera must not enter? */
+  blocked(x: number, y: number, z: number, pad = 0.35): boolean {
+    if (y < this.w.snow.height(x, z) + pad) return true;
+    const base = this.w.terrain.height(x, z);
+    if (z > 140 || z < -240) for (const b of this.walls) {
+      const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z;
+      if (Math.abs(dx * c - dz * s) < b.w / 2 + pad && Math.abs(dx * s + dz * c) < b.d / 2 + pad && y < base + ROOF) return true;
+    }
+    let hit = false;
+    const f = this.w.forest;
+    f.around(x, z, 3.2, 0, (i, dx, dz) => {
+      if (hit) return;
+      const h = f.height(i), up = (y - f.y[i]) / h;
+      if (up < 1 && Math.hypot(dx, dz) < Math.max(0.3, h * 0.15 * (1 - up)) + pad) hit = true;
+    });
+    return hit;
+  }
+}
