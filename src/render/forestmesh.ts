@@ -19,7 +19,8 @@ export class ForestMesh {
   private readonly casters: { geo: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; r: number }[] = [];
   private readonly centre = uniform(new THREE.Vector2(1e9, 1e9));
   private readonly radius = uniform(70);
-  private readonly clearedV = uniform(new THREE.Vector3());
+  /** Where each tree sits in the billboard buffers, so it can be taken out. */
+  private readonly spot: { b: THREE.InstancedBufferAttribute; k: number }[] = [];
   /** Each machine's place (x, z, heading cos and sin) and size (half width, front, back, way it is going). */
   private readonly at = [0, 1].map(() => uniform(new THREE.Vector4(1e6, 1e6, 1, 0)));
   private readonly size = [0, 1].map(() => uniform(new THREE.Vector4(1, 1, 1, 1)));
@@ -29,8 +30,6 @@ export class ForestMesh {
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
-  /** Bit n set means run n has been cleared of brush. */
-  cleared = 0;
   private stale = true;
   near = 0;
 
@@ -134,9 +133,7 @@ export class ForestMesh {
     const flat = normalize(vec3(to.x, 0, to.z));
     const right = vec3(flat.z, 0, flat.x.negate());
     const near = A.xz.sub(this.centre).length();
-    const c0 = this.clearedV, r = B.y;
-    const gone = r.sub(1).abs().lessThan(0.5).select(c0.x, r.sub(2).abs().lessThan(0.5).select(c0.y, r.sub(3).abs().lessThan(0.5).select(c0.z, 0)));
-    const show = near.greaterThan(this.radius).select(float(1), float(0)).mul(float(1).sub(gone));
+    const show = near.greaterThan(this.radius).select(float(1), float(0)).mul(float(1).sub(B.y));
     m.positionNode = Fn(() => {
       const g = positionGeometry;
       // lean the card back a little when seen from above so crowns keep their height
@@ -177,7 +174,7 @@ export class ForestMesh {
       const box = new THREE.Box3();
       ids.forEach((t, k) => {
         a.set([fo.x[t], fo.y[t], fo.z[t], fo.yaw[t]], k * 4);
-        b.set([fo.kind[t], fo.run[t], fo.height(t)], k * 3);
+        b.set([fo.kind[t], fo.gone[t], fo.height(t)], k * 3);
         box.expandByPoint(this.p.set(fo.x[t], fo.y[t], fo.z[t]));
         box.expandByPoint(this.p.set(fo.x[t], fo.y[t] + 20, fo.z[t]));
       });
@@ -186,7 +183,10 @@ export class ForestMesh {
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
       g.setIndex([0, 1, 2, 2, 1, 3]);
       g.setAttribute('tA', new THREE.InstancedBufferAttribute(a, 4));
-      g.setAttribute('tB', new THREE.InstancedBufferAttribute(b, 3));
+      const tb = new THREE.InstancedBufferAttribute(b, 3);
+      tb.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('tB', tb);
+      ids.forEach((t, k) => { this.spot[t] = { b: tb, k }; });
       g.instanceCount = ids.length;
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       g.boundingBox = box;
@@ -228,9 +228,10 @@ export class ForestMesh {
     }
   }
 
-  setCleared(mask: number): void {
-    this.cleared = mask;
-    this.clearedV.value.set(mask & 2 ? 1 : 0, mask & 4 ? 1 : 0, mask & 8 ? 1 : 0);
+  /** Some trees were cut, or a save put them back. Leave ids out to look at every tree. */
+  recut(ids?: Iterable<number>): void {
+    const f = this.forest, set = (t: number) => { const s = this.spot[t]; if (s && s.b.getY(s.k) !== f.gone[t]) { s.b.setY(s.k, f.gone[t]); s.b.needsUpdate = true; } };
+    if (ids) for (const t of ids) set(t); else for (let t = 0; t < f.n; t++) set(t);
     this.stale = true;
   }
 
@@ -242,7 +243,7 @@ export class ForestMesh {
     for (const row of this.lods) for (const m of row) m.count = 0;
     const f = this.forest;
     this.near = 0;
-    f.around(cam.x, cam.z, this.r1, this.cleared, (i, dx, dz) => {
+    f.around(cam.x, cam.z, this.r1, (i, dx, dz) => {
       const l = dx * dx + dz * dz < this.r0 * this.r0 ? 0 : 1;
       let m = this.lods[f.kind[i]][l];
       if (m.count >= m.instanceMatrix.count) m = this.lods[f.kind[i]][1];
@@ -260,7 +261,7 @@ export class ForestMesh {
     for (const c of this.casters) {
       const a = c.a.array as Float32Array, b = c.b.array as Float32Array;
       let n = 0;
-      f.around(cam.x, cam.z, c.r, this.cleared, (i) => {
+      f.around(cam.x, cam.z, c.r, (i) => {
         if (n >= CASTERS) return;
         a.set([f.x[i], f.y[i], f.z[i], f.yaw[i]], n * 4);
         b.set([f.kind[i], f.run[i], f.height(i)], n * 3);

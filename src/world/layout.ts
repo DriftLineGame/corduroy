@@ -11,13 +11,21 @@ export const N = SIZE / CELL + 1; // samples per side
 export const BASE_ALT = 1080;
 export const SUMMIT = 180;
 
-export type RunId = 'green' | 'blue' | 'black';
+/** The three first runs are green, blue and black. Runs the player cuts get ids of their own. */
+export type RunId = string;
+export type Rating = 'green' | 'blue' | 'black';
+export const ratingOf = (r: RunDef): Rating => r.rating ?? (r.id as Rating);
 export interface RunDef {
   id: RunId;
   name: string;
   width: number;
   grade: number;
+  /** Covered in brush at the start. */
   overgrown: boolean;
+  /** Sign on the map: how hard it is. */
+  rating?: Rating;
+  /** Cut by the player. */
+  own?: boolean;
   pts: [number, number][];
 }
 
@@ -147,6 +155,11 @@ export function nearest(p: Path, x: number, z: number, out: Near = { d: 0, s: 0,
 }
 
 export const PATHS = Object.fromEntries(RUNS.map((r) => [r.id, makePath(r.pts)])) as Record<RunId, Path>;
+export const FIRST_RUNS = 3;
+/** Add a run the player drew. */
+export function addRun(r: RunDef): void { RUNS.push(r); PATHS[r.id] = makePath(r.pts); }
+/** Back to the three original runs. */
+export function resetRuns(): void { while (RUNS.length > FIRST_RUNS) delete PATHS[RUNS.pop()!.id]; }
 export const ROAD_PATH = makePath(ROAD);
 
 /** Height along a run: steady grade with eased ends and gentle rollers. */

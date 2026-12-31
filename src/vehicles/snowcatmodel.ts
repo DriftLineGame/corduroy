@@ -59,15 +59,22 @@ export class Weathering {
   wipe = 0;
   /** Angle of the wipers, 0 parked to 1 across. */
   sweep = 0;
+  /** How hard it is snowing on machines right now, 0 to 1. Zero under a roof. */
+  static falling = 0;
+  /** Snow lying on the body, 0 to 1. */
+  cover = 0;
   constructor(readonly look: MachineLook, readonly glass: GlassLook) {}
   update(root: THREE.Object3D, m: Machine, wipers: boolean, dt: number): void {
     // powder thrown up by the blade and tracks lands on the windows
     const throwUp = Math.min(1, Math.abs(m.speed) / 6) * (0.2 + (m.blade.working ? 0.8 : 0) + Math.min(0.6, m.surface.sink(m.body.p.x, m.body.p.z) * 5));
     const s = this.glass.snow as { value: number }, w = this.glass.wiped as { value: number };
-    s.value = Math.min(0.62, Math.max(0.16, s.value + dt * (throwUp * 0.012 - 0.0016)));
+    const roof = Math.abs(m.body.p.x - 33.7) < 3 && Math.abs(m.body.p.z - 236) < 7 ? 0 : 1, fall = Weathering.falling * roof;
+    this.cover = Math.min(0.85, Math.max(0, this.cover + dt * (fall * 0.006 - Math.abs(m.speed) * 0.0012 * this.cover - (roof ? 0 : 0.01))));
+    (this.look.snow as { value: number }).value = this.cover;
+    s.value = Math.min(0.62 + this.cover * 0.3, Math.max(0.16, s.value + dt * (throwUp * 0.012 + fall * 0.010 - 0.0016)));
     if (wipers) { this.wipe += dt * 3.4; w.value = Math.min(1, w.value + dt * 0.9); } else {
       this.wipe += (Math.ceil(this.wipe / Math.PI) * Math.PI - this.wipe) * Math.min(1, dt * 6);
-      w.value = Math.max(0, w.value - dt * (0.004 + throwUp * 0.03));
+      w.value = Math.max(0, w.value - dt * (0.004 + throwUp * 0.03 + fall * 0.04));
     }
     this.sweep = (1 - Math.cos(this.wipe * 2)) / 2;
     root.updateMatrixWorld();

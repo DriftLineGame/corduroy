@@ -19,7 +19,7 @@ export class Obstacles {
     const out = this.posts, f = this.w.forest;
     out.length = 0;
     let n = 0;
-    f.around(x, z, r, 0, (i) => {
+    f.around(x, z, r, (i) => {
       const h = f.height(i);
       if (h < BENDS) return;
       const p = (this.pool[n] ??= { x: 0, z: 0, r: 0 });
@@ -47,7 +47,7 @@ export class Obstacles {
     if (Math.abs(x - GARAGE.x) < GARAGE.w / 2 + 1 && Math.abs(z - GARAGE.z) < GARAGE.d / 2 + 1 && y > base + 3.7 && y < base + ROOF) return true;
     let hit = false;
     const f = this.w.forest;
-    f.around(x, z, 3.2, 0, (i, dx, dz) => {
+    f.around(x, z, 3.2, (i, dx, dz) => {
       if (hit) return;
       const h = f.height(i), up = (y - f.y[i]) / h;
       if (up < 1 && Math.hypot(dx, dz) < Math.max(0.3, h * 0.15 * (1 - up)) + pad) hit = true;

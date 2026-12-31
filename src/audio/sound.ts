@@ -125,6 +125,8 @@ export class Sound {
     this.to(this.tone[k].frequency, E.bright[0] + E.bright[1] * (0.35 * r + 0.65 * s));
   }
 
+  /** Storm outside, 0 to about 1.5. */
+  storm = 0;
   /** Called every frame. m is null when no machine is running nearby; quiet dims everything in menus. */
   update(dt: number, m: MachineSound | null, height: number, quiet: boolean, p: RiderSound | null = null): void {
     this.t += dt;
@@ -156,8 +158,8 @@ export class Sound {
     const gust = 0.5 + 0.28 * Math.sin(this.t * 0.31) + 0.22 * Math.sin(this.t * 0.83 + 1.3);
     // and the rush past your ears when you go fast
     const rush = p ? Math.min(1, p.speed / 24) ** 1.6 : 0;
-    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16) * (0.5 + gust) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
-    this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900, 0.3);
+    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16 + this.storm * 0.30) * (0.5 + gust * (1 + this.storm * 0.4)) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
+    this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900 + this.storm * 260, 0.3);
   }
 
   private note(freq: number, at: number, len: number, level: number, type: OscillatorType = 'sine'): void {

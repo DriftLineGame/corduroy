@@ -1,4 +1,4 @@
-import { BASE, CELL, HALF, LIFT, LOT, N, PATHS, ROAD_PATH, ROAD_W, RUNS, SIZE, SUMMIT, nearest, roadHeight, runHeight, type Near, type RunId } from './layout';
+import { FIRST_RUNS, BASE, CELL, HALF, LIFT, LOT, N, PATHS, ROAD_PATH, ROAD_W, RUNS, SIZE, SUMMIT, nearest, roadHeight, runHeight, type Near, type RunId } from './layout';
 import { clamp, fbm, lerp, ridged, smooth, vnoise } from './noise';
 
 /** What lies under the snow. */
@@ -202,4 +202,5 @@ export function bilinear(a: Float32Array, x: number, z: number): number {
   return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + N] * (1 - u) + a[k + N + 1] * u) * v;
 }
 
-export const RUN_ZONE: Record<RunId, number> = { green: 1, blue: 2, black: 3 };
+/** Grid zone of each run: 1 to 3 for the first three, 10 and up for new ones. */
+export const zoneOf = (id: RunId): number => { const i = RUNS.findIndex((r) => r.id === id); return i < FIRST_RUNS ? i + 1 : i - FIRST_RUNS + 10; };
