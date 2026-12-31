@@ -1,0 +1,92 @@
+# Corduroy: design notes
+
+Read this first if you are picking the project up in a new session. The brief is `ski-hill-sim-build-prompt.md`.
+
+## Status
+
+Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. The owner approved the look on December 31, 2026.
+`main` holds the approved build, which is also the public one. Work in progress stays on branches until the owner approves it.
+Both were built in one unattended night session, with the owner's permission to skip the stops for that session only.
+Chunk 3 (ski and walk) has not been started and needs the owner's go-ahead.
+
+## 3D tools and asset sources (checked in this environment)
+
+| Source | Usable? | Notes |
+|---|---|---|
+| Blender 4.5.9 LTS, no window, driven by Python | **Yes** | From `download.blender.org`. Modelling, cloth, rigging, Cycles baking (CPU only) and GLB export all work |
+| Blender Studio "Human Base Meshes" bundle v1.4.1 | **Yes** | CC0 (checked in the file's own asset data). Real anatomical male and female bodies, used under the riders' clothes |
+| three.js 0.188.0 with `WebGPURenderer` and TSL | **Yes** | Pinned. Both WebGPU and the WebGL 2 fallback run here, but only on a software renderer |
+| Poly Haven | **No** | The catalogue API answers, but the files are on `dl.polyhaven.org`, which this environment blocks |
+| ambientCG | **No** | The site answers, but downloads redirect to `acg-download.struffelproductions.com`, which is blocked |
+| Motion capture libraries | Not used | None reachable that I could verify the licence of |
+
+**Choice:** Blender scripts for every important model, with materials baked to textures (base colour, normal, roughness, metal, AO).
+Textures are made by our own scripts, so nothing depends on the blocked sites. The CC0 human meshes give the riders real proportions.
+Nothing important falls back to basic Three.js shapes.
+
+**Would help later:** allowing `dl.polyhaven.org` in the environment's network settings (scanned bark, rock and wood textures).
+
+## Swapping a model
+
+1. Models are made by `tools/blender/*.py` and written as GLB files. `node tools/pack-models.mjs` compresses them into `public/models`.
+2. To use a different model, replace the GLB and keep the names of its moving parts (tracks, wheels, blade, tiller, wipers, needles, lamps).
+3. Everything that knows those names is in one file per machine: `src/vehicles/snowcatmodel.ts` and `truckmodel.ts`. Both follow `MachineView` in `view.ts`.
+4. Physics never reads the model. Sizes are in `src/sim/machines.ts`, so a new look cannot change how a machine drives.
+
+Models face +Z, and their +X is the machine's **left**.
+
+## File layout
+
+| Folder | What is in it |
+|---|---|
+| `src/world` | Terrain, layout (buildings, runs, parking), forest, snow grid, run grades, lift line. No drawing |
+| `src/sim` | Rigid body, tracks and wheels, blade, plow, tiller, the two machines, test autopilot. No drawing |
+| `src/render` | Quality presets, pipeline, sky, snow surface, tool marks, trees, shadows, spray, materials |
+| `src/vehicles` | Links each machine's physics to its model: moving parts, cab glass, wipers, gauges, lamps |
+| `src/game` | The game itself (`game.ts`), base area, clock, cameras, saves, settings, benchmark, title scene |
+| `src/ui`, `src/input`, `src/audio` | Menus and HUD, controller and keyboard, synthesized sound |
+| `tests` | `npm test` |
+| `tools/play` | Scripts that play the real game through a simulated PS4 controller |
+
+## Decisions
+
+- **Snow:** one grid of 2 m cells holds the truth (depth, density, quality, direction, ice, bumps) and is what gets saved. Near the camera, tool marks are drawn at high resolution on top.
+- **Physics** runs in steps of 1/120 s at most, whatever the frame rate. Snow work happens per distance travelled, so grooming does not depend on frame rate either. Parked machines sleep.
+- **The blade floats.** "Down" holds the edge 13 cm above the tracks' own level, which skims off humps. In the simulated full groom, digging down to 4 cm dropped the grade from S to B.
+- **A clean pass** is 90 m in a row that is straight, slow enough and overlaps the last pass.
+- **Lights** come on at dusk and go off at sunrise by themselves. The quick wheel overrides that until the next change.
+- **Anti-aliasing on High is MSAA**, not the TAA in the brief. TAA was not tried, so compare the two on the iPad if fine lines shimmer.
+- **See-through materials** must blend into the normals target (`setBlendMode` in `pipeline.ts`), or they leave dark squares.
+- **Sound** is synthesized, so there are no audio files or licences. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
+- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 2, and old versions step up through `MIGRATE` in `save.ts`.
+- **Triangle does nothing yet**, so it is not shown anywhere.
+
+## Testing
+
+| Command | What it checks |
+|---|---|
+| `npm test` | Snow, blade, plow, grading, physics, collisions, reset, cameras, saves, migration, clock |
+| `node tools/play/chunk2.cjs drive`, `groom` or `sound` | Driving and tools by controller; groom the green run, save, load, reload, export, import; sound levels |
+| `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
+| `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |
+| `node tools/play/look.cjs OUT "name:js" high 960x540 [webgpu]` | Screenshots of any situation |
+| `URL=http://.../ node tools/play/smoke.cjs [webgpu]` | A built copy: loads, plays, saves, asks no other site for anything |
+
+The `tools/play` scripts need `npm run dev` running, except `smoke.cjs`, which takes the address of a built copy. `?test` in the address exposes `window.game`, `?webgl` forces WebGL 2, `?lite` stops drawing.
+The Chromium switches for WebGPU without a graphics card are in `tools/play/pad.cjs`.
+
+## Publishing
+
+`.github/workflows/pages.yml` tests and builds every pull request to `main`. Every push to `main` is also published to GitHub Pages at `/corduroy/`.
+Settings > Pages > Source must be set to "GitHub Actions" once. Merging to `main` replaces the public build, so merge only what the owner has approved.
+Paths in the build are relative (`base: './'`), so it works from any folder. To check one, use `smoke.cjs` above.
+
+## Known issues
+
+- **Never run on real graphics hardware.** Frame rates here come from a software renderer and say nothing about the iPad.
+- The snowcat drives through small saplings on the two overgrown runs without knocking them down. Clearing comes in a later chunk.
+- The plow lamps overexpose the snow just behind the plow at night.
+- Ski racks by the lodge look too dark.
+- Tiller spray shows as soft round blobs against the dark tiller.
+- Fuel drops slowly on the gauge, but it stops at 5% and running low has no effect yet.
+- Overgrown runs can already be groomed and graded, although they cannot open.

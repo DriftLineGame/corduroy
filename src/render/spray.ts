@@ -1,0 +1,72 @@
+import * as THREE from 'three/webgpu';
+import { TSL } from './tsl';
+import { keepNormals } from './materials';
+import type { Sky } from './sky';
+
+const { attribute, cameraViewMatrix, float, mix, positionGeometry, smoothstep, uv, vec3, vec4, varying, cameraProjectionMatrix } = TSL;
+const MAX = 420;
+
+/** Loose snow thrown up by tracks, plow and tiller. One pool, one draw call. */
+export class Spray {
+  readonly mesh: THREE.Mesh;
+  private readonly a = new Float32Array(MAX * 4); // x, y, z, size
+  private readonly b = new Float32Array(MAX * 2); // opacity, seed
+  private readonly v = new Float32Array(MAX * 3);
+  private readonly life = new Float32Array(MAX * 2);
+  private readonly A: THREE.InstancedBufferAttribute;
+  private readonly B: THREE.InstancedBufferAttribute;
+  private next = 0;
+  private alive = 0;
+  readonly lamp = TSL.uniform(0);
+
+  constructor(sky: Sky) {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.A = new THREE.InstancedBufferAttribute(this.a, 4); this.B = new THREE.InstancedBufferAttribute(this.b, 2);
+    this.A.setUsage(THREE.DynamicDrawUsage); this.B.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('pa', this.A); g.setAttribute('pb', this.B);
+    g.instanceCount = MAX;
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: true });
+    const pa: any = attribute('pa', 'vec4'), pb: any = attribute('pb', 'vec2');
+    m.vertexNode = cameraProjectionMatrix.mul((cameraViewMatrix as any).mul(vec4(pa.xyz, 1)).add(vec4(positionGeometry.xy.mul(pa.w), 0, 0)));
+    const o = varying(pb.x);
+    const r = uv().sub(0.5).length().mul(2);
+    // lit by the sky, a little by the sun, and by the machine's own lamps at night
+    const amb = mix((sky as any).horizon, (sky as any).zenith, 0.45).mul(0.72).add((sky.sunColor as any).mul(0.10));
+    m.colorNode = amb.add(vec3(1.0, 0.86, 0.66).mul(this.lamp.mul(0.10)));
+    m.opacityNode = smoothstep(1.0, 0.1, r).mul(o).mul(float(1));
+    m.mrtNode = keepNormals();
+    this.mesh = new THREE.Mesh(g, m);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
+    this.mesh.visible = false;
+  }
+
+  emit(p: THREE.Vector3, vx: number, vy: number, vz: number, size: number, opacity: number, life: number): void {
+    const i = this.next, r = Math.random;
+    this.next = (i + 1) % MAX;
+    this.a[i * 4] = p.x + (r() - 0.5) * 0.4; this.a[i * 4 + 1] = p.y + r() * 0.1; this.a[i * 4 + 2] = p.z + (r() - 0.5) * 0.4; this.a[i * 4 + 3] = size * (0.6 + r() * 0.8);
+    this.v[i * 3] = vx + (r() - 0.5) * 0.8; this.v[i * 3 + 1] = vy * (0.6 + r() * 0.8); this.v[i * 3 + 2] = vz + (r() - 0.5) * 0.8;
+    this.life[i * 2] = this.life[i * 2 + 1] = life * (0.7 + r() * 0.6);
+    this.b[i * 2 + 1] = opacity;
+  }
+
+  update(dt: number): void {
+    this.alive = 0;
+    const drag = Math.exp(-2.2 * dt);
+    for (let i = 0; i < MAX; i++) {
+      const l = (this.life[i * 2] -= dt);
+      if (l <= 0) { this.b[i * 2] = 0; this.a[i * 4 + 3] = 0; continue; }
+      this.alive++;
+      const u = l / this.life[i * 2 + 1];
+      this.v[i * 3] *= drag; this.v[i * 3 + 1] = this.v[i * 3 + 1] * drag - 1.9 * dt; this.v[i * 3 + 2] *= drag;
+      for (let k = 0; k < 3; k++) this.a[i * 4 + k] += this.v[i * 3 + k] * dt;
+      this.a[i * 4 + 3] += dt * 0.55;
+      this.b[i * 2] = this.b[i * 2 + 1] * u * Math.min(1, (1 - u) * 8);
+    }
+    this.mesh.visible = this.alive > 0;
+    if (this.alive) this.A.needsUpdate = this.B.needsUpdate = true;
+  }
+}

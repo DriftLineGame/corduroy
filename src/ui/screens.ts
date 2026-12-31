@@ -1,0 +1,191 @@
+import type { Game } from '../game/game';
+import { SLOTS, store, type SlotId, type SlotInfo } from '../game/save';
+import { SPEEDS, dateText, timeText } from '../game/clock';
+import { RUNS } from '../world/layout';
+import { h } from './dom';
+import { glyph, type Glyph } from './icons';
+import { button, choice, slider, toggle, type Screen } from './menu';
+import { splashMark } from './splash';
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const by = () => h('span.by', null, splashMark(), 'Powered by SCODE');
+const hint = (g: Glyph, t: string, key?: string) => h('span', null, glyph(g, key), t);
+const menuHints = (...more: HTMLElement[]) => h('div.hints', null, ...more, hint('cross', 'Choose', 'Enter'), hint('circle', 'Back', 'Esc'));
+const played = (s: number) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min played` : `${(s / 3600).toFixed(1)} h played`);
+
+export function titleScreen(g: Game, saves: SlotInfo[]): Screen {
+  const newest = saves.slice().sort((a, b) => b.head.saved - a.head.saved)[0];
+  const list = h('div.list', null,
+    newest ? button('Continue', () => g.loadSlot(newest.id), { first: true, note: `${newest.head.name}, ${dateText(newest.head.day)}` }) : null,
+    button('New game', () => g.newGame(saves), { first: !newest }),
+    saves.length ? button('Load game', () => g.menus.push(slotsScreen(g, 'load'))) : button('Import a save', () => g.menus.push(slotsScreen(g, 'load'))),
+    button('Settings', () => g.menus.push(sheet(g, ['Settings']))),
+    button('Controls', () => g.menus.push(sheet(g, ['Controls']))));
+  return {
+    el: h('div.screen.title-screen', null,
+      h('div', null, h('h1.wordmark', null, 'Corduroy'), h('p.place', null, 'Tideline Mountain, British Columbia')),
+      list,
+      h('div.foot', null, by(), h('span', null, `Version ${__VERSION__}`))),
+  };
+}
+
+export function pressScreen(): HTMLElement {
+  return h('div.screen.title-screen', null,
+    h('div', null, h('h1.wordmark', null, 'Corduroy'), h('p.place', null, 'Tideline Mountain, British Columbia')),
+    h('p.pressany', null, 'Press any button'),
+    h('div.foot', null, by(), h('span', null, `Version ${__VERSION__}`)));
+}
+
+export function dialog(title: string, text: string, buttons: HTMLElement[], back?: () => void): Screen {
+  return { el: h('div.screen.dialog', null, h('div', { role: 'dialog', 'aria-label': title }, h('h2', null, title), h('p', null, text), h('div.list', { style: 'padding-left:.95rem' }, ...buttons))), back };
+}
+
+type Tab = 'Overview' | 'Map' | 'Clock' | 'Settings' | 'Controls';
+/** The management tablet. The same sheet, with fewer tabs, serves the title screen. */
+export function sheet(g: Game, tabs: Tab[] = ['Overview', 'Map', 'Clock', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
+  let at = tabs.indexOf(start);
+  const page = h('div.page');
+  const bar = h('div.tabs');
+  const pages: Record<Tab, () => HTMLElement> = { Overview: () => overview(g), Map: () => mapPage(g), Clock: () => clockPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
+  const draw = () => {
+    bar.replaceChildren(
+      ...(tabs.length > 1 ? [glyph('l1'), ...tabs.map((t, i) => h(`button${i === at ? '.on' : ''}`, { type: 'button', onclick: () => { at = i; draw(); g.menus.first(); } }, t)), glyph('r1')] : [h('button.on', { type: 'button' }, tabs[0])]));
+    page.replaceChildren(pages[tabs[at]]());
+    page.scrollTop = 0;
+  };
+  draw();
+  const s: Screen = {
+    el: h('div.screen.tablet', null, h('div.sheet', null, bar, page, h('div.foot', null, by(), menuHints()))),
+    back: () => (g.playing && g.menus.top === s ? g.resume() : g.menus.pop()),
+    tab: tabs.length > 1 ? (d) => { at = (at + d + tabs.length) % tabs.length; draw(); g.menus.first(); } : undefined,
+  };
+  return s;
+}
+
+function overview(g: Game): HTMLElement {
+  return h('div.two', null,
+    h('div.list', { style: 'padding-left:.95rem' },
+      button('Resume', () => g.resume(), { first: true }),
+      button('Save', () => g.save(g.slot).then(() => g.menus.refocus('Save')), { note: `Slot ${g.slot}` }),
+      button('Save to another slot', () => g.menus.push(slotsScreen(g, 'save'))),
+      button('Load game', () => g.menus.push(slotsScreen(g, 'load'))),
+      button('Save and quit to title', () => g.quit())),
+    h('div', null, h('h2', null, `${g.clock.date}, ${g.clock.time}`), runsTable(g)));
+}
+
+function runsTable(g: Game): HTMLElement {
+  return h('table.runs', null,
+    h('tr', null, h('th', null, 'Run'), h('th', null, 'Groomed'), h('th', null, 'Grade'), h('th', null, 'Snow')),
+    ...RUNS.map((r) => {
+      const s = g.scores.score(r.id);
+      return h('tr', null, h('td', null, r.name, h('small', null, ` ${r.id}${r.overgrown ? ', overgrown' : ''}`)), h('td', null, `${s.percent.toFixed(0)}%`), h('td', null, s.grade === '-' ? 'None' : s.grade), h('td', null, `${Math.round(s.depth * 100)} cm`));
+    }));
+}
+
+function mapPage(g: Game): HTMLElement {
+  g.map.draw(g.pins());
+  return h('div.two', null, h('div.mapbox', null, g.map.el), h('div', null, h('h2', null, 'Runs'), runsTable(g),
+    h('p', { style: 'margin-top:1rem;color:var(--mist);line-height:1.45' }, 'Amber with stripes is groomed snow. The stripes show which way the machine went.'),
+    h('div.list', { style: 'padding:1rem 0 0 .95rem' }, button('Close map', () => g.resume(), { first: true }))));
+}
+
+function clockPage(g: Game): HTMLElement {
+  const now = h('h2', null, `${g.clock.date}, ${g.clock.time}`);
+  const go = (f: () => void) => () => { f(); g.timeJumped(); now.textContent = `${g.clock.date}, ${g.clock.time}`; };
+  return h('div', null, now,
+    choice('Clock speed', SPEEDS.map((s) => [s, s === 1 ? 'Real time' : `${s}x`] as [typeof s, string]), g.clock.speed, (v) => { g.clock.speed = v; }, 'Only the clock changes. Machines always move in real time.'),
+    toggle('Hold the clock to 12x while operating a machine', g.settings.slowClock, (v) => { g.settings.slowClock = v; g.changed(); }),
+    h('div.list.inset', { style: 'padding-top:1rem' },
+      button('Skip to opening', go(() => g.clock.skipTo(9)), { note: '9:00' }),
+      button('Skip to closing', go(() => g.clock.skipTo(15.5)), { note: '15:30' }),
+      button('Skip one hour', go(() => g.clock.add(1)))));
+}
+
+function settingsPage(g: Game): HTMLElement {
+  const s = g.settings, on = <K extends keyof typeof s>(k: K) => (v: (typeof s)[K]) => { s[k] = v; g.changed(); };
+  return h('div', null,
+    h('h3', null, 'Picture'),
+    choice('Graphics', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as [typeof s.preset, string][], s.preset, (v) => { g.wantPreset(v!); }, 'Applied when you leave this screen. The game saves and reloads.'),
+    toggle('Lower the resolution to keep it smooth', s.dynamicRes, on('dynamicRes')),
+    h('div.list.inset', null, button('Test this device again', () => g.retest(), { note: 'Picks the graphics level for you' })),
+    toggle('Performance readout', s.debug, on('debug')),
+    h('h3', null, 'Sound'),
+    slider('Machines', s.machines, 0, 1, 0.05, pct, on('machines')),
+    slider('Wind and snow', s.ambience, 0, 1, 0.05, pct, on('ambience')),
+    slider('Menus and chimes', s.interface, 0, 1, 0.05, pct, on('interface')),
+    h('h3', null, 'Controls'),
+    slider('Look speed', s.look, 0.3, 2, 0.1, (v) => `${v.toFixed(1)}x`, on('look')),
+    toggle('Invert up and down', s.invertY, on('invertY')),
+    toggle('Rumble', s.rumble, on('rumble'), 'If the controller and browser support it'),
+    h('h3', null, 'Reading'),
+    slider('Text size', s.textScale, 0.8, 1.4, 0.05, pct, on('textScale')),
+    choice('On-screen readings', [['quiet', 'Fade when calm'], ['always', 'Always shown']], s.hud, on('hud')),
+    toggle('Reduce camera motion', s.reduceMotion, on('reduceMotion')));
+}
+
+function controlsPage(g: Game): HTMLElement {
+  const k = (gl: Glyph[], t: string, key?: string) => [h('div', null, ...gl.map((x) => glyph(x, key))), h('div', null, t)];
+  const drive = g.machines.length ? [h('div', null, h('h2', null, 'Driving'), h('div.keys', null,
+    ...k(['r2'], 'Go'), ...k(['l2'], 'Brake, then reverse'), ...k(['lstick'], 'Steer'), ...k(['rstick'], 'Look around'),
+    ...k(['cross'], 'Main tool: tiller, or plow on the truck'), ...k(['square'], 'Blade down or up (snowcat)'),
+    ...k(['dpadv'], 'Raise or lower the blade'), ...k(['dpadh'], 'Angle the blade'), ...k(['circle'], 'Tap for the handbrake'),
+    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['l1', 'r1'], 'Previous or next machine'), ...k(['options'], 'Tablet and pause')))] : [];
+  return h('div.two', null, ...drive, h('div', null, h('h2', null, 'Fly camera'), h('div.keys', null,
+    ...k(['lstick'], 'Move', 'W A S D'), ...k(['rstick'], 'Look'), ...k(['r2', 'l2'], 'Rise and sink', 'E Q'), ...k(['cross'], 'Hold to go faster', 'Shift'), ...(g.machines.length ? k(['r1'], 'Back to a machine', '1 or 2') : []), ...k(['circle'], 'Hold for the quick wheel', 'Tab'), ...k(['options'], 'Tablet and pause')),
+    h('p', { style: 'margin-top:1.4rem;color:var(--mist);line-height:1.45' }, 'Pair a PS4 controller over Bluetooth, then press any button on it. Keyboard and mouse always work too. Click the picture to look around with the mouse.')));
+}
+
+export function slotsScreen(g: Game, mode: 'load' | 'save'): Screen {
+  const page = h('div.page');
+  const msg = h('p', { style: 'color:var(--warn);min-height:1.4em;margin-top:.8rem', role: 'status' });
+  const file = h('input', { type: 'file', accept: '.corduroy,application/octet-stream', style: 'display:none' }) as HTMLInputElement;
+  const draw = async (focus?: string) => {
+    let list: SlotInfo[] = [];
+    try { list = await store.list(); } catch (e) { msg.textContent = (e as Error).message; }
+    const ids: SlotId[] = mode === 'save' ? [...SLOTS] : [...SLOTS, 'auto'];
+    const cards = ids.map((id) => {
+      const s = list.find((x) => x.id === id);
+      const name = id === 'auto' ? 'Autosave' : `Slot ${id}`;
+      return h('button.slot', { type: 'button', 'data-f': id, disabled: mode === 'load' && !s, onclick: () => (mode === 'load' ? pick(id, s!) : write(id, s)) },
+        s ? h('img', { src: s.thumb, alt: '' }) : h('div.none', null, 'Empty'),
+        h('b', null, name),
+        s ? h('small', null, `${s.head.name}, ${dateText(s.head.day)} ${timeText(s.head.hour)}`) : h('small', null, ' '),
+        s ? h('small', null, `${played(s.head.playSeconds)}, saved ${new Date(s.head.saved).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`) : h('small', null, ' '));
+    });
+    page.replaceChildren(h('h2', null, mode === 'load' ? 'Load game' : 'Choose a slot to save in'), h('div.slots', null, ...cards),
+      mode === 'load' ? h('div.list', { style: 'padding:1rem 0 0 .95rem' }, button('Import a save file', () => choose(), { key: 'import' })) : h('span'), msg, file);
+    g.menus.refocus(focus);
+  };
+  const choose = () => {
+    // browsers only open a file window for a real tap, click or key
+    if (navigator.userActivation && !navigator.userActivation.isActive) { msg.textContent = 'Tap or click the import button for this one. Browsers do not let a controller open files.'; return; }
+    file.click();
+  };
+  file.onchange = async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    try {
+      const id = await g.importFile(new Uint8Array(await f.arrayBuffer()));
+      msg.textContent = `Imported into slot ${id}.`;
+      await draw(id);
+    } catch (e) { msg.textContent = (e as Error).message; }
+    file.value = '';
+  };
+  const pick = (id: SlotId, s: SlotInfo) => {
+    const name = id === 'auto' ? 'Autosave' : `Slot ${id}`;
+    g.menus.push(dialog(name, `${s.head.name}, ${dateText(s.head.day)} at ${timeText(s.head.hour)}.`, [
+      button('Load', () => g.loadSlot(id), { first: true }),
+      button('Export as a file', async () => { await g.exportFile(id); g.menus.pop(); msg.textContent = 'Exported. Check your downloads.'; }),
+      button('Delete', () => g.menus.push(dialog(`Delete ${name.toLowerCase()}?`, 'This save will be gone for good.', [
+        button('Keep it', () => g.menus.pop(), { first: true }),
+        button('Delete', async () => { await store.remove(id); g.menus.pop(); g.menus.pop(); await draw(); })], () => g.menus.pop()))),
+    ], () => g.menus.pop()));
+  };
+  const write = (id: SlotId, s?: SlotInfo) => {
+    const go = async () => { g.slot = id; const ok = await g.save(id); if (ok) await draw(id); };
+    if (!s || id === g.slot) return void go();
+    g.menus.push(dialog(`Replace slot ${id}?`, `It holds ${s.head.name}, ${dateText(s.head.day)}.`, [button('Keep it', () => g.menus.pop(), { first: true }), button('Replace', async () => { g.menus.pop(); await go(); })], () => g.menus.pop()));
+  };
+  void draw();
+  return { el: h('div.screen.tablet', null, h('div.sheet', null, h('div.tabs', null, h('button.on', { type: 'button' }, 'Saves')), page, h('div.foot', null, by(), menuHints()))), back: () => g.menus.pop(), shown: () => {} };
+}
