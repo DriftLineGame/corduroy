@@ -4,7 +4,8 @@ Read this first if you are picking the project up in a new session. The brief is
 
 ## Status
 
-Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. **The look has not been approved yet**, so there is no approved build to keep apart.
+Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. The owner approved the look on December 31, 2026.
+`main` holds the approved build, which is also the public one. Work in progress stays on branches until the owner approves it.
 Both were built in one unattended night session, with the owner's permission to skip the stops for that session only.
 Chunk 3 (ski and walk) has not been started and needs the owner's go-ahead.
 
