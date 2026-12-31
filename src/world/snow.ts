@@ -1,4 +1,5 @@
 import { APRONS, BUILDINGS, CELL, HALF, N, PATHS, RUNS, WORKSHOP, footprint, nearest, type Near, type RunId } from './layout';
+import { FineSnow } from './finesnow';
 import { angDiff, clamp, fbm, lerp, smooth } from './noise';
 import { Ground, RUN_ZONE, type Terrain } from './terrain';
 
@@ -27,12 +28,16 @@ export class SnowGrid {
   /** Goes up with every edit, so scores know when to refresh. */
   version = 0;
 
+  /** Piles, windrows and ruts, close up. */
+  readonly fine = new FineSnow(this);
+
   constructor(readonly terrain: Terrain) {
     this.reset();
   }
 
   /** December 1: natural snow in the woods, a thin but skiable green run. */
   reset(): void {
+    this.fine.clear();
     const near: Near = { d: 0, s: 0, side: 0, i: 0 };
     const { h, zone, ground } = this.terrain;
     for (let j = 0; j < N; j++) {
@@ -87,9 +92,13 @@ export class SnowGrid {
     return clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1);
   }
 
-  /** Bilinear snow surface height. */
+  /** Snow surface height, piles and ruts included. */
   height(x: number, z: number): number {
-    return this.sample(this.surface, x, z);
+    return this.sample(this.surface, x, z) + this.fine.height(x, z);
+  }
+  /** Snow depth at a point, piles and ruts included. */
+  depthAt(x: number, z: number): number {
+    return Math.max(0, this.sample(this.depth, x, z) + this.fine.height(x, z));
   }
 
   sample(a: Float32Array | Uint8Array, x: number, z: number): number {
@@ -102,7 +111,7 @@ export class SnowGrid {
   mass(): number {
     let m = 0;
     for (let k = 0; k < this.depth.length; k++) m += this.depth[k] * this.density[k];
-    return (m * AREA) / 1000;
+    return (m * AREA + this.fine.mass()) / 1000;
   }
 
   /**
@@ -167,7 +176,12 @@ export class SnowGrid {
     this.dir[k] = encodeDir(heading);
     this.bumps[k] = this.bumps[k] * (1 - 0.9 * f);
     this.ice[k] = this.ice[k] * (1 - 0.6 * f);
-    this.compact(k, lerp(this.density[k], GROOMED, target), f);
+    if (this.density[k] > GROOMED) {
+      // hard ruts are chewed loose again, back to a groomed bed
+      const d = this.density[k], nd = d + (GROOMED - d) * f;
+      this.depth[k] *= d / nd;
+      this.density[k] = nd;
+    } else this.compact(k, lerp(this.density[k], GROOMED, target), f);
     this.touch(k);
   }
 
@@ -204,13 +218,14 @@ export class SnowGrid {
 /** Groom headings are the same forwards and backwards, so store a half turn. */
 /** The whole grid as small byte blocks: millimetres of depth, and one byte for everything else. */
 export function packSnow(g: SnowGrid): Record<string, Uint8Array> {
+  g.fine.settle();
   const n = g.depth.length, d = new Uint8Array(n * 2), den = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const mm = Math.min(65535, Math.max(0, (g.depth[i] * 1000 + 0.5) | 0));
     d[i] = mm & 255; d[n + i] = mm >> 8;
     den[i] = Math.min(255, Math.max(0, (g.density[i] / 2.5 + 0.5) | 0));
   }
-  return { depth: d, density: den, quality: new Uint8Array(g.quality), dir: new Uint8Array(g.dir), ice: new Uint8Array(g.ice), bumps: new Uint8Array(g.bumps) };
+  return { depth: d, density: den, quality: new Uint8Array(g.quality), dir: new Uint8Array(g.dir), ice: new Uint8Array(g.ice), bumps: new Uint8Array(g.bumps), fine: g.fine.pack() };
 }
 export function unpackSnow(g: SnowGrid, b: Record<string, Uint8Array>): void {
   const n = g.depth.length;
@@ -221,6 +236,7 @@ export function unpackSnow(g: SnowGrid, b: Record<string, Uint8Array>): void {
     g.surface[i] = g.terrain.h[i] + g.depth[i];
   }
   g.quality.set(b.quality); g.dir.set(b.dir); g.ice.set(b.ice); g.bumps.set(b.bumps);
+  g.fine.unpack(b.fine);
   g.markAll();
 }
 

@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.5 – To-do list
+- New "To do" tab in the tablet, also on the quick wheel: what to do, how to do it, and what is done. Progress is saved.
+- The current job stays on screen as one line. Pick another job in the list to follow that one instead.
+- Clearing Saltwind and Widowmaker, skiing, weather and the rest are marked "Coming later".
+- The picture stays fully sharp when a device holds the game to 30 frames a second, as Low Power Mode does. It used to shrink for no gain.
+
+## 2.4 – Real engines
+- The snowcat and truck now use real recordings, all CC0, listed in `CREDITS.md`.
+- Each machine has its own idle, pulling and high-rev sounds, blended by engine speed and load.
+- The snowcat has steel tracks, a hydraulic whine and a tiller. The truck has tires on snow and an electric plow pump.
+- Pushing snow sounds dull under the snowcat's blade and scrapes under the plow.
+
+## 2.3 – Snow you can push
+- Snow now moves at the blade the moment it touches. It heaps up against the face, rolls forward, spills off the ends and leaves rows behind.
+- Turn the blade and the snow slides off to that side.
+- A full blade slows the machine: the snowcat drops from about 20 to 12 km/h.
+- Wet snow stands tall and is heavy. Dry snow runs out flat and smokes. Packed snow only shaves off.
+- The plow scrapes down to bare asphalt, and what it moves stays where you leave it.
+- Grooming keeps its old setting, feel and grade.
+
+## 2.2 – Wheels on the snow
+- Tyres and tracks now rest on the snow you can see. Tyres used to sit about 20 cm deep; now it is around 1 cm on firm snow, and at most a few centimetres on bumps.
+- Each truck wheel moves on its own spring, and tyres feel bumps along their whole contact patch.
+- Tracks and tyres press real ruts into soft snow, and those ruts affect driving.
+- Close to the machine, the snow is now simulated and drawn in 25 cm cells instead of 2 m ones.
+- Saves keep ruts and piles. Older saves still load.
+
+## 2.1 – Solid things are solid
+- Light poles, lift towers, buildings, trees and parked machines now stop every part of a machine, including the blade, plow and tiller. Before, only the body was solid.
+- The lodge deck and steps, the lift's motor shed and the operator's stand are solid too.
+- Saplings bend flat under a machine and spring back behind it.
+
 ## 2.0 – Drive and groom
 - Drive the old snowcat and the old plow truck. R1 and L1 switch between them, and each stays where you left it with its brake on.
 - The snow is real: tracks sink, the blade and plow carry and spill it, and the tiller leaves corduroy.

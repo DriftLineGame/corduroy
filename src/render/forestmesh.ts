@@ -4,6 +4,7 @@ import { HALF, SIZE } from '../world/layout';
 import { Forest } from '../world/forest';
 import { image, model } from './assets';
 import type { GridTextures } from './groundtex';
+import type { Machine } from '../sim/machines';
 
 const { Fn, attribute, cameraPosition, cameraViewMatrix, atan, cos, float, floor, hash, mix, normalize, positionGeometry, sin, smoothstep, texture, uniform, varying, vec2, vec3, vertexColor, uv, max, mod, normalViewGeometry } = TSL;
 
@@ -19,6 +20,10 @@ export class ForestMesh {
   private readonly centre = uniform(new THREE.Vector2(1e9, 1e9));
   private readonly radius = uniform(70);
   private readonly clearedV = uniform(new THREE.Vector3());
+  /** Each machine's place (x, z, heading cos and sin) and size (half width, front, back, way it is going). */
+  private readonly at = [0, 1].map(() => uniform(new THREE.Vector4(1e6, 1e6, 1, 0)));
+  private readonly size = [0, 1].map(() => uniform(new THREE.Vector4(1, 1, 1, 1)));
+  private readonly wide = [0, 1].map(() => uniform(new THREE.Vector4(1, 1, 0, 0)));
   private readonly mtx = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly p = new THREE.Vector3();
@@ -48,6 +53,7 @@ export class ForestMesh {
     mat.alphaTest = 0.42;
     if (msaa) mat.alphaToCoverage = true;
     mat.normalNode = normalViewGeometry;
+    mat.positionNode = f.bend();
     for (let v = 0; v < 5; v++) {
       const row: THREE.InstancedMesh[] = [];
       for (let l = 0; l < 2; l++) {
@@ -61,6 +67,9 @@ export class ForestMesh {
           geo.setAttribute(k, new THREE.BufferAttribute(out, 3));
         }
         geo.applyMatrix4(g.matrixWorld);
+        const base = new THREE.InstancedBufferAttribute(new Float32Array((l ? 260 : 90) * 4), 4);
+        base.setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute('aBase', base);
         const m = new THREE.InstancedMesh(geo, mat, l ? 260 : 90);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.count = 0;
@@ -75,6 +84,38 @@ export class ForestMesh {
     f.buildImpostors(tex, col, nrm, msaa, farShadow);
     f.buildCasters(col, lightDir);
     return f;
+  }
+
+  /** Saplings are pressed flat under a machine and spring back behind it; branches of bigger trees are pushed aside. */
+  private bend(): any {
+    return Fn(() => {
+      const base = attribute('aBase', 'vec4') as any, p = (TSL.positionLocal as any).toVar();
+      for (let k = 0; k < 2; k++) {
+        const M = this.at[k] as any, S = this.size[k] as any, W = this.wide[k] as any;
+        const local = (x: any, z: any) => { const dx = x.sub(M.x), dz = z.sub(M.y); return vec2(dx.mul(M.z).sub(dz.mul(M.w)), dx.mul(M.w).add(dz.mul(M.z))); };
+        // sapling: is its foot under the hull, the blade or the tiller?
+        const b = local(base.x, base.z).toVar(), hy = max(p.y.sub(base.y), 0).toVar();
+        const half = b.y.greaterThan(S.y.sub(0.9)).select(W.x, b.y.lessThan(S.z.negate().add(1.2)).select(W.y, S.x));
+        const gone = smoothstep(half.add(0.7), half, b.x.abs()).mul(smoothstep(S.y.add(0.5), S.y.sub(0.1), b.y)).mul(smoothstep(S.z.add(2.6).negate(), S.z.negate(), b.y)).mul(base.w.lessThan(3.1).select(float(1), float(0))).toVar();
+        const lie = hy.mul(gone).mul(0.8).mul(S.w);
+        p.assign(vec3(p.x.add(M.w.mul(lie)), p.y.sub(hy.mul(gone).mul(0.94)), p.z.add(M.z.mul(lie))));
+        // branch: slide out sideways to the edge of the body
+        const q = local(p.x, p.z).toVar();
+        const inZ = smoothstep(S.y.add(0.4), S.y.sub(0.4), q.y).mul(smoothstep(S.z.add(0.4).negate(), S.z.negate().add(0.4), q.y));
+        const out = max(S.x.sub(q.x.abs()), 0).mul(inZ).mul(smoothstep(3.6, 3.0, p.y.sub(base.y))).mul(base.w.greaterThan(3.1).select(float(1), float(0))).mul(b.x.greaterThan(0).select(float(1), float(-1)));
+        const push = out;
+        p.assign(vec3(p.x.add(M.z.mul(push)), p.y, p.z.sub(M.w.mul(push))));
+      }
+      return p;
+    })();
+  }
+
+  /** Tell the trees where a machine is. */
+  part(k: number, m: Machine): void {
+    const b = m.body, h = b.heading, c = Math.cos(h), s = Math.sin(h), cat = m.id === 'cat';
+    this.at[k].value.set(b.p.x, b.p.z, c, s);
+    this.size[k].value.set(cat ? 2.05 : 1.1, cat ? 3.5 : 3.2, cat ? 4.3 : 2.9, m.speed < -0.2 ? -1 : 1);
+    this.wide[k].value.set(cat ? 2.85 : 1.25, cat ? 4.15 : 1.1, 0, 0);
   }
 
   private buildImpostors(tex: GridTextures, col: THREE.Texture, nrm: THREE.Texture, msaa: boolean, farShadow: any): void {
@@ -201,11 +242,12 @@ export class ForestMesh {
       if (m.count >= m.instanceMatrix.count) return;
       this.q.setFromAxisAngle(this.up, f.yaw[i]);
       this.mtx.compose(this.p.set(f.x[i], f.y[i], f.z[i]), this.q, this.s.setScalar(f.scale[i]));
+      (m.geometry.getAttribute('aBase') as THREE.BufferAttribute).setXYZW(m.count, f.x[i], f.y[i], f.z[i], f.height(i));
       m.setMatrixAt(m.count++, this.mtx);
       this.near++;
     });
     for (const row of this.lods) for (const m of row) {
-      m.instanceMatrix.needsUpdate = true;
+      m.instanceMatrix.needsUpdate = m.geometry.getAttribute('aBase').needsUpdate = true;
       m.visible = m.count > 0;
     }
     for (const c of this.casters) {

@@ -1,6 +1,9 @@
 import type { World } from './world';
 import { GARAGE } from '../world/layout';
-import type { Post, Wall } from '../sim/machines';
+import type { Post, Wall } from '../world/solids';
+
+/** Saplings under this height bend out of the way; anything taller stops a machine. */
+export const BENDS = 3.1;
 
 /** How high buildings count as solid for the camera. */
 const ROOF = 7.5;
@@ -11,16 +14,17 @@ export class Obstacles {
   private pool: Post[] = [];
   constructor(private readonly w: World) {}
 
-  /** Tree trunks and lift towers within r metres. Brush is too small to stop a machine. */
+  /** Tree trunks and lift towers within r metres. Saplings bend instead. */
   near(x: number, z: number, r: number): Post[] {
     const out = this.posts, f = this.w.forest;
     out.length = 0;
     let n = 0;
     f.around(x, z, r, 0, (i) => {
-      if (f.run[i] && f.scale[i] < 0.42) return;
+      const h = f.height(i);
+      if (h < BENDS) return;
       const p = (this.pool[n] ??= { x: 0, z: 0, r: 0 });
       n++;
-      p.x = f.x[i]; p.z = f.z[i]; p.r = 0.12 + 0.2 * f.scale[i];
+      p.x = f.x[i]; p.z = f.z[i]; p.r = 0.12 + 0.024 * h; // trunk, and the stiff lower branches round it
       out.push(p);
     });
     for (const p of this.w.base.posts) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p);

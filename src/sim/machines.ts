@@ -1,9 +1,11 @@
 import { Vector3 } from 'three';
 import { CELL, GARAGE, HALF, LIFT, N, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import type { SnowGrid } from '../world/snow';
+import { BARE, FineSnow } from '../world/finesnow';
 import { Ground } from '../world/terrain';
 import { Stroke } from '../render/strokes';
 import { Body, type BodySpec, type Surface } from './body';
+import type { Post, Wall } from '../world/solids';
 import { Blade, Tiller, Trail, type Marks } from './tools';
 
 export interface Controls {
@@ -16,32 +18,54 @@ export const IDLE: Controls = { throttle: 0, brake: 0, steer: 0, lift: 0, angle:
 
 /** The snow grid as something to drive on. soft is how far this machine sinks into loose snow. */
 export class SnowSurface implements Surface {
-  constructor(readonly snow: SnowGrid, private readonly soft: number, private readonly ref: number) {}
+  constructor(readonly snow: SnowGrid, private readonly soft: number, private readonly ref: number, private readonly crush = 0.12) {}
+  /** How far tracks have to push through the snow, for drag. */
   sink(x: number, z: number): number {
+    const s = this.snow.fine.state(x, z);
+    return s === BARE ? 0 : s > 0 ? Math.min(0.4, s) : this.soak(x, z);
+  }
+  private soak(x: number, z: number): number {
     const d = this.snow.sample(this.snow.depth, x, z);
     if (d < 0.02) return 0;
     const den = this.snow.sample(this.snow.density, x, z);
     return Math.min(d - 0.01, d * Math.max(0, 1 - den / this.ref) * this.soft);
   }
+  /** How much further the snow here will give under this machine. Pressed and scraped snow holds. */
+  give(x: number, z: number): number {
+    const s = this.snow.fine.state(x, z);
+    if (s === BARE) return 0;
+    if (s > 0) return Math.min(0.3, s * 0.5);
+    return Math.max(0, this.soak(x, z) + s);
+  }
   height(x: number, z: number): number {
-    return this.snow.height(x, z) - this.sink(x, z);
+    return this.snow.height(x, z) - this.give(x, z);
+  }
+  /** Squash the snow under a track or tyre, so the rut you see is the one it stands in. top is as high as the snow may stay. */
+  press(x: number, z: number, top: number): void {
+    const f = this.snow.fine, i = FineSnow.cell(x), j = FineSnow.cell(z), s = f.s(i, j);
+    if (s === BARE) return;
+    const px = FineSnow.pos(i), pz = FineSnow.pos(j), h = f.h(i, j);
+    const surface = this.snow.sample(this.snow.surface, px, pz) + h, depth = this.snow.sample(this.snow.depth, px, pz) + h;
+    let by = this.give(px, pz);
+    // lumps that stick up through the belt or tyre are crushed as well
+    by = Math.min(Math.max(by, Math.min(this.crush, surface - top)), depth - 0.012);
+    if (by < 0.002) return;
+    f.set(i, j, h - by, s > 0 ? -0.06 : s - by);
   }
   normal(x: number, z: number, out: Vector3): void {
     const s = this.snow, e = 1;
     out.set(s.height(x - e, z) - s.height(x + e, z), 2 * e, s.height(x, z - e) - s.height(x, z + e)).normalize();
   }
   grip(x: number, z: number): number {
-    const s = this.snow, k = s.index(x, z), d = s.depth[k];
+    const s = this.snow, k = s.index(x, z), d = s.depthAt(x, z);
     if (d < 0.03) return s.terrain.ground[k] === Ground.Asphalt ? 1.7 : 1.4;
-    const firm = Math.min(1, Math.max(0, (s.density[k] - 120) / 230));
+    const firm = s.fine.state(x, z) < -0.02 ? 1 : Math.min(1, Math.max(0, (s.density[k] - 120) / 230));
     return (0.78 + 0.22 * firm) * (1 - 0.72 * (s.ice[k] / 255)) + (s.quality[k] / 255) * 0.04;
   }
 }
 
-/** Something solid to bump into: a circle at x, z. */
-export interface Post { x: number; z: number; r: number }
-/** A solid box standing on the ground. */
-export interface Wall { x: number; z: number; w: number; d: number; rot: number; open?: [number, number, number] }
+/** A rounded bar: two ends in model space and a thickness. */
+export interface Bar { x0: number; z0: number; x1: number; z1: number; r: number }
 
 export type MachineId = 'cat' | 'truck';
 export interface MachineState {
@@ -69,14 +93,15 @@ export abstract class Machine {
   /** Distance each track or wheel has rolled. */
   readonly travel: Float64Array;
   protected acc = 0;
-  /** Bumpers: circles at these z positions, with this radius, are kept out of trees and walls. */
-  abstract readonly hull: { r: number; z: number[] };
+  /** Everything solid about the machine: rounded bars from (x0, z0) to (x1, z1) in model space. */
+  readonly bars: Bar[] = [];
+  protected abstract shape(): void;
   protected readonly a = new Vector3(); protected readonly b = new Vector3(); protected readonly fv = new Vector3();
   private readonly lastP = new Vector3();
 
   constructor(protected readonly snow: SnowGrid, spec: BodySpec, soft: number, ref: number, blade: Blade, tiller?: Tiller) {
     this.body = new Body(spec);
-    this.surface = new SnowSurface(snow, soft, ref);
+    this.surface = new SnowSurface(snow, soft, ref, tiller ? 0.25 : 0.12);
     this.blade = blade;
     this.tiller = tiller;
     this.travel = new Float64Array(spec.units);
@@ -97,7 +122,7 @@ export abstract class Machine {
   /** One physics step. */
   step(dt: number): void {
     this.control(dt);
-    this.blade.move(dt, this.controls.lift, this.controls.angle);
+    this.blade.move(dt, this.controls.lift, this.controls.angle, this.body, this.snow);
     this.tiller?.move(dt);
     if (this.blade.drag > 0 && this.body.speed > 0.05) {
       const at = this.body.at(0, 0.35, this.blade.spec.z, this.a);
@@ -118,7 +143,7 @@ export abstract class Machine {
     if (Math.abs(ds) < 0.12) { if (this.tiller) this.tiller.chime = false; return; }
     this.lastP.copy(p);
     if (Math.abs(ds) > 3) return; // teleported
-    this.blade.work(this.snow, this.body, marks, ds);
+    this.blade.work(this.snow, this.body, marks, ds, temp);
     this.tracks(marks, ds);
     this.tiller?.work(this.snow, this.body, marks, ds, this.body.speed, temp);
   }
@@ -126,52 +151,74 @@ export abstract class Machine {
   /** Push out of posts and walls, losing speed into them. Returns the bump speed. */
   collide(posts: Post[], walls: Wall[]): number {
     let hit = 0;
-    const b = this.body;
-    for (const hz of this.hull.z) {
-      const c = b.at(0, 0.6, hz, this.a);
-      const fix = (nx: number, nz: number, depth: number) => {
-        b.p.x += nx * depth; b.p.z += nz * depth;
-        const r = this.b.copy(c).sub(b.p);
-        const vx = b.v.x + b.w.y * r.z, vz = b.v.z - b.w.y * r.x;
-        const vn = vx * nx + vz * nz;
-        if (vn < 0) {
-          hit = Math.max(hit, -vn);
-          const rn = r.z * nx - r.x * nz;
-          const j = (-vn * 1.05) / (1 / b.spec.mass + (rn * rn) / b.spec.inertia[1]);
-          b.v.x += (nx * j) / b.spec.mass; b.v.z += (nz * j) / b.spec.mass;
-          b.w.y += (rn * j) / b.spec.inertia[1];
-          for (let u = 0; u < b.unitV.length; u++) b.unitV[u] *= 0.6;
-        }
-        c.x += nx * depth; c.z += nz * depth;
-      };
+    if (!posts.length && !walls.length) return 0;
+    this.shape();
+    for (const bar of this.bars) {
+      const bx = bar.x1 - bar.x0, bz = bar.z1 - bar.z0, l2 = bx * bx + bz * bz;
       for (const o of posts) {
-        const dx = c.x - o.x, dz = c.z - o.z, d = Math.hypot(dx, dz), min = this.hull.r + o.r;
-        if (d < min && d > 1e-4) fix(dx / d, dz / d, min - d);
+        const A = this.body.at(bar.x0, 0.6, bar.z0, this.a), B = this.body.at(bar.x1, 0.6, bar.z1, this.b);
+        const ex = B.x - A.x, ez = B.z - A.z, t = Math.min(1, Math.max(0, ((o.x - A.x) * ex + (o.z - A.z) * ez) / (ex * ex + ez * ez || 1)));
+        const px = A.x + ex * t, pz = A.z + ez * t, dx = px - o.x, dz = pz - o.z, d = Math.hypot(dx, dz), min = bar.r + o.r;
+        if (d < min && d > 1e-4) hit = Math.max(hit, this.shove(px, pz, dx / d, dz / d, min - d));
       }
-      for (const w of walls) {
+      const n = Math.max(1, Math.ceil(Math.sqrt(l2) / 0.9));
+      for (const w of walls) for (let i = 0; i <= n; i++) {
+        const c = this.body.at(bar.x0 + (bx * i) / n, 0.6, bar.z0 + (bz * i) / n, this.a);
         const cs = Math.cos(w.rot), sn = Math.sin(w.rot), dx = c.x - w.x, dz = c.z - w.z;
         const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
         const qx = Math.max(-w.w / 2, Math.min(w.w / 2, lx)), qz = Math.max(-w.d / 2, Math.min(w.d / 2, lz));
         let ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez), depth: number;
-        if (d > this.hull.r) continue;
+        if (d > bar.r) continue;
         if (d < 1e-4) {
           // inside: leave by the nearest side
           const sx = w.w / 2 - Math.abs(lx), sz = w.d / 2 - Math.abs(lz);
-          if (sx < sz) { ex = Math.sign(lx) || 1; ez = 0; depth = sx + this.hull.r; } else { ex = 0; ez = Math.sign(lz) || 1; depth = sz + this.hull.r; }
+          if (sx < sz) { ex = Math.sign(lx) || 1; ez = 0; depth = sx + bar.r; } else { ex = 0; ez = Math.sign(lz) || 1; depth = sz + bar.r; }
           d = 1;
-        } else depth = this.hull.r - d;
+        } else depth = bar.r - d;
         ex /= d; ez /= d;
-        fix(ex * cs + ez * sn, -ex * sn + ez * cs, depth);
+        hit = Math.max(hit, this.shove(c.x, c.z, ex * cs + ez * sn, -ex * sn + ez * cs, depth));
       }
     }
     this.bump = Math.max(this.bump, hit);
     return hit;
   }
+  /** Something solid touches at (x, z) and pushes along n. */
+  private shove(x: number, z: number, nx: number, nz: number, depth: number): number {
+    const b = this.body, rx = x - b.p.x, rz = z - b.p.z;
+    b.p.x += nx * depth; b.p.z += nz * depth;
+    const vn = (b.v.x + b.w.y * rz) * nx + (b.v.z - b.w.y * rx) * nz;
+    if (vn >= 0) return 0;
+    const rn = rz * nx - rx * nz;
+    const j = (-vn * 1.05) / (1 / b.spec.mass + (rn * rn) / b.spec.inertia[1]);
+    b.v.x += (nx * j) / b.spec.mass; b.v.z += (nz * j) / b.spec.mass;
+    b.w.y += (rn * j) / b.spec.inertia[1];
+    for (let u = 0; u < b.unitV.length; u++) b.unitV[u] *= 0.6;
+    return -vn;
+  }
+  /** The bar along a blade, wherever it is swung to. */
+  protected bladeBar(o: Bar): void {
+    const s = this.blade.spec, c = Math.cos(this.blade.yaw), n = Math.sin(this.blade.yaw), h = s.half - o.r * 0.5;
+    o.x0 = -h * c; o.z0 = s.z + h * n; o.x1 = h * c; o.z1 = s.z - h * n;
+  }
+
+  private readonly boxes: Wall[] = [];
+  /** This machine as boxes other machines can bump into: hull, blade and tiller. */
+  solids(): readonly Wall[] {
+    this.shape();
+    const h = this.body.heading;
+    this.bars.forEach((o, i) => {
+      const w = (this.boxes[i] ??= { x: 0, z: 0, w: 0, d: 0, rot: 0 }), c = this.body.at((o.x0 + o.x1) / 2, 0.6, (o.z0 + o.z1) / 2, this.a);
+      w.x = c.x; w.z = c.z;
+      w.w = Math.hypot(o.x1 - o.x0, o.z1 - o.z0) + o.r * 2; w.d = o.r * 2;
+      w.rot = h - Math.atan2(o.z1 - o.z0, o.x1 - o.x0);
+    });
+    return this.boxes;
+  }
 
   /** Put the machine back on safe, open snow nearby. */
   reset(): void {
     const s = safeSpot(this.body.p.x, this.body.p.z);
-    this.blade.load = 0;
+    this.blade.idle();
     this.blade.goal = this.blade.set = this.blade.spec.up;
     if (this.tiller) { this.tiller.on = false; this.tiller.drop = 0; }
     this.place(s.x, s.z, s.heading);
@@ -218,11 +265,18 @@ export function safeSpot(x: number, z: number): { x: number; z: number; heading:
 
 const box = (m: number, w: number, h: number, l: number): [number, number, number] => [(m * (h * h + l * l)) / 12, (m * (w * w + l * l)) / 12, (m * (w * w + h * h)) / 12];
 
+/** How far the springs sit down under the machine's own weight. Contacts start this much lower, so at rest the tracks and tyres touch the snow instead of sinking into it. */
+const SQUASH_CAT = 0.045;
+export const SQUASH_TRUCK = 0.10;
+
 /** The old snowcat: heavy, loud, 20 km/h, steers with its tracks. Unit 0 is the left track (+x). */
 export class Snowcat extends Machine {
   readonly id = 'cat' as const;
   readonly name = 'Old snowcat';
-  readonly hull = { r: 1.75, z: [2.0, 0, -1.9] };
+  override readonly bars: Bar[] = [
+    { x0: -1.05, z0: 1.55, x1: 1.05, z1: 1.55, r: 0.95 }, { x0: -1.05, z0: 0, x1: 1.05, z1: 0, r: 0.95 }, { x0: -1.05, z0: -1.55, x1: 1.05, z1: -1.55, r: 0.95 },
+    { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.3 }, { x0: -3.95, z0: -3.75, x1: 3.95, z1: -3.75, r: 0.4 }];
+  protected shape(): void { this.bladeBar(this.bars[3]); }
   static readonly TOP = 5.56;
   private cmd = 0;
   private turn = 0;
@@ -232,14 +286,14 @@ export class Snowcat extends Machine {
     const c: BodySpec['contacts'] = [];
     for (const u of [0, 1]) {
       const x = u ? -1.36 : 1.36;
-      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: 0, z, unit: u });
+      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z, unit: u });
       c.push({ x, y: 0.31, z: 2.1, unit: u }, { x, y: 0.33, z: -2.15, unit: u });
     }
     super(snow, {
-      mass: 6800, com: [0, 0.82, -0.05], inertia: box(6800, 2.6, 1.9, 4.8), contacts: c, squash: 0.045, damping: 0.5,
+      mass: 6800, com: [0, 0.82, -0.05], inertia: box(6800, 2.6, 1.9, 4.8), contacts: c, squash: SQUASH_CAT, damping: 0.5,
       units: 2, unitMass: 1300, gripLong: 0.68, gripSide: 0.36, sinkDrag: 0.45, roll: 0.045,
     }, 0.34, 470,
-    new Blade({ half: 2.78, z: 3.16, height: 1.12, lo: -0.28, hi: 0.95, down: 0.13, up: 0.72, yaw: 0.42, scrape: false }),
+    new Blade({ half: 2.78, z: 3.16, height: 1.12, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: 0.42, scrape: false }),
     new Tiller(4.08, -3.6, 4.7));
   }
 
@@ -277,9 +331,12 @@ export class Snowcat extends Machine {
       const x = u ? -1.36 : 1.36, t = u ? this.tr : this.tl;
       if (b.load[u * 7] <= 0) { t.lift(); continue; }
       const slip = Math.min(1, Math.abs(b.slip[u * 7 + 2]) / 1.5);
+      for (let z = -1.95; z <= 1.95; z += 0.2) for (let dx = -0.58; dx <= 0.6; dx += 0.193) {
+        const p = b.at(x + dx, Math.abs(z) > 1.6 ? 0.12 : 0, z, this.a);
+        this.surface.press(p.x, p.z, p.y);
+      }
       for (const z of [-1.4, 0, 1.4]) for (const dx of [-0.4, 0.4]) {
         const p = b.at(x + dx, 0, z, this.a), k = this.snow.index(p.x, p.z);
-        this.snow.compact(k, 400, 0.035 * Math.min(1, Math.abs(ds) * 2));
         this.snow.wear(k, (0.012 + 0.10 * slip) * Math.min(1, Math.abs(ds) * 2) * (hidden ? 0.3 : 1));
       }
       if (hidden) { t.lift(); continue; }
@@ -294,7 +351,10 @@ export class Snowcat extends Machine {
 export class Truck extends Machine {
   readonly id = 'truck' as const;
   readonly name = 'Old plow truck';
-  readonly hull = { r: 1.0, z: [2.3, 0.8, -0.8, -1.9] };
+  override readonly bars: Bar[] = [
+    { x0: 0, z0: 1.7, x1: 0, z1: -1.7, r: 1.0 }, { x0: -0.72, z0: 2.1, x1: 0.72, z1: 2.1, r: 0.3 }, { x0: -0.72, z0: -2.55, x1: 0.72, z1: -2.55, r: 0.3 },
+    { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.25 }];
+  protected shape(): void { this.bladeBar(this.bars[3]); }
   static readonly TOP = 16;
   wheelAngle = 0;
   gear = 1;
@@ -304,11 +364,11 @@ export class Truck extends Machine {
     super(snow, {
       mass: 2700, com: [0, 0.72, 0.15], inertia: box(2700, 1.9, 1.5, 4.9),
       contacts: [
-        { x: 0.8, y: 0, z: 1.62, unit: 0, steer: true, mu: 0.96 }, { x: -0.8, y: 0, z: 1.62, unit: 1, steer: true, mu: 0.96 },
-        { x: 0.8, y: 0, z: -1.72, unit: 2 }, { x: -0.8, y: 0, z: -1.72, unit: 3 },
+        { x: 0.8, y: -SQUASH_TRUCK, z: 1.62, unit: 0, steer: true, mu: 0.96, wheel: 0.405 }, { x: -0.8, y: -SQUASH_TRUCK, z: 1.62, unit: 1, steer: true, mu: 0.96, wheel: 0.405 },
+        { x: 0.8, y: -SQUASH_TRUCK, z: -1.72, unit: 2, wheel: 0.405 }, { x: -0.8, y: -SQUASH_TRUCK, z: -1.72, unit: 3, wheel: 0.405 },
         { x: 0.7, y: 0.5, z: 2.4, unit: -1, mu: 0.4 }, { x: -0.7, y: 0.5, z: 2.4, unit: -1, mu: 0.4 }, { x: 0.7, y: 0.5, z: -2.6, unit: -1, mu: 0.4 }, { x: -0.7, y: 0.5, z: -2.6, unit: -1, mu: 0.4 },
       ],
-      squash: 0.10, damping: 0.42, units: 4, unitMass: 170, gripLong: 0.46, gripSide: 0.52, sinkDrag: 0.75, roll: 0.022,
+      squash: SQUASH_TRUCK, damping: 0.42, units: 4, unitMass: 170, gripLong: 0.46, gripSide: 0.52, sinkDrag: 0.75, roll: 0.022,
     }, 0.62, 480,
     new Blade({ half: 1.18, z: 3.0, height: 0.78, lo: -0.5, hi: 0.4, down: -0.5, up: 0.3, yaw: 0.5, scrape: true }));
   }
@@ -346,14 +406,20 @@ export class Truck extends Machine {
 
   protected tracks(marks: Marks, ds: number): void {
     const b = this.body;
+    for (let w = 0; w < 4; w++) if (b.load[w] > 0) {
+      const c = b.spec.contacts[w], up = b.pen[w] - SQUASH_TRUCK;
+      for (let z = -0.24; z <= 0.25; z += 0.12) for (const dx of [-0.1, 0.1]) {
+        const p = b.at(c.x + dx, up + 0.405 - Math.sqrt(0.405 ** 2 - z * z), c.z + z, this.a);
+        this.surface.press(p.x, p.z, p.y);
+      }
+    }
     for (const u of [0, 1]) {
       const x = u ? -0.8 : 0.8, t = u ? this.tr : this.tl;
       if (b.load[2 + u] <= 0) { t.lift(); continue; }
       const p = b.at(x, 0, -1.72, this.a), k = this.snow.index(p.x, p.z);
       const spin = Math.min(1, Math.abs(b.slip[2 + u]) / 3);
-      this.snow.compact(k, 430, 0.03 * Math.min(1, Math.abs(ds) * 2));
       this.snow.wear(k, (0.02 + 0.12 * spin) * Math.min(1, Math.abs(ds) * 2));
-      if (this.snow.depth[k] < 0.03) { t.lift(); continue; }
+      if (this.snow.depthAt(p.x, p.z) < 0.03) { t.lift(); continue; }
       const soft = Math.min(1, 0.35 + this.surface.sink(p.x, p.z) * 6);
       const l = b.at(x + 0.13, 0, -1.72, this.a), r = b.at(x - 0.13, 0, -1.72, this.b);
       t.mark(marks, l.x, l.z, r.x, r.z, Stroke.Wheel, soft, ds);

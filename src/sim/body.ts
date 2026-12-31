@@ -1,7 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 
 /** One spot where a machine touches the snow. unit picks the track or wheel that drives it, -1 for bare hull. */
-export interface Contact { x: number; y: number; z: number; unit: number; steer?: boolean; mu?: number }
+export interface Contact { x: number; y: number; z: number; unit: number; steer?: boolean; mu?: number;
+  /** Wheel radius: the ground is felt under the whole tyre, not just its lowest point. */
+  wheel?: number }
 
 export interface BodySpec {
   mass: number;
@@ -147,7 +149,14 @@ export class Body {
       const ct = cs[i];
       const r = this.r.set(ct.x, ct.y, ct.z).sub(this.com).applyQuaternion(this.q);
       const P = this.P.copy(this.p).add(r);
-      const h = s.height(P.x, P.z);
+      let h = s.height(P.x, P.z);
+      if (ct.wheel) {
+        const hx = this.forward.x, hz = this.forward.z, R = ct.wheel;
+        for (let e = -2; e <= 2; e++) if (e) {
+          const d = e * R * 0.36, y = s.height(P.x + hx * d, P.z + hz * d) - (R - Math.sqrt(R * R - d * d));
+          if (y > h) h = y;
+        }
+      }
       s.normal(P.x, P.z, this.n);
       const pen = (h - P.y) * this.n.y;
       this.pen[i] = pen;

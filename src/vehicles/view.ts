@@ -8,6 +8,8 @@ export interface MachineView {
   readonly root: Group;
   readonly lamps: Lamps;
   readonly views: CamView[];
+  /** How far the driver's head moves up and forward to watch the blade, metres. */
+  readonly lean: [number, number];
   readonly chase: { dist: number; up: number };
   /** How much the cab shakes. */
   readonly rough: number;

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Btn, Input } from '../input/input';
 import { Pipeline } from '../render/pipeline';
 import { QUALITY, type Preset, type Quality } from '../render/quality';
+import type { Wall } from '../world/solids';
 import { PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import { RunScorer, packSnow, unpackSnow } from '../world/snow';
 import { Clock, temperature } from './clock';
@@ -9,6 +10,7 @@ import { FlyCam } from './flycam';
 import { MachineCam } from './machinecam';
 import { Obstacles } from './obstacles';
 import { Perf } from './perf';
+import { snowKind } from '../sim/tools';
 import { SLOTS, VERSION, decode, store, type SaveData, type SlotId, type SlotInfo } from './save';
 import { saveSettings, type Settings } from './settings';
 import { World } from './world';
@@ -18,8 +20,9 @@ import { Hud } from '../ui/hud';
 import { HillMap, type Pin } from '../ui/map';
 import { Menus, button } from '../ui/menu';
 import { Wheel, type WheelItem } from '../ui/wheel';
-import { dialog, pressScreen, sheet, titleScreen } from '../ui/screens';
-import { Snowcat, Truck, lotCleared, type Machine, type Wall } from '../sim/machines';
+import { dialog, pressScreen, sheet, titleScreen, type Tab } from '../ui/screens';
+import { JobList, type Facts } from './jobs';
+import { Snowcat, Truck, lotCleared, type Machine } from '../sim/machines';
 import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
 import { LampRig, glow } from '../vehicles/lamprig';
@@ -39,6 +42,7 @@ export class Game {
   readonly fly = new FlyCam(this.ob);
   readonly mcam = new MachineCam(this.ob);
   readonly scores = new RunScorer(this.world.snow);
+  readonly jobs = new JobList();
   readonly hud = new Hud();
   readonly wheel = new Wheel();
   readonly menus: Menus;
@@ -53,13 +57,12 @@ export class Game {
   name = 'Tideline';
   playSeconds = 0;
   sound: Sound | null = null;
-  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, inside: 0 };
+  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0 };
   private rig!: LampRig;
   private spray!: Spray;
   private scoreWait = 0;
   private gearWait = 0;
   private scored: { id: string; percent: number; grade: string } = { id: '', percent: 0, grade: '-' };
-  private lot = 0;
   private readonly tmp = new THREE.Vector3();
   private readonly boxes: Wall[] = [];
   private asked = false;
@@ -85,7 +88,7 @@ export class Game {
     input.onDevice = (d) => document.documentElement.classList.toggle('pad', d === 'pad');
     input.onLost = () => this.padLost();
     input.onFound = () => { if (this.lost) { this.lost = false; this.menus.pop(); } };
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) { void this.autosave(); if (!this.menus.open) this.pause(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.perf.retry(); if (document.hidden && this.playing) { void this.autosave(); if (!this.menus.open) this.pause(); } });
     addEventListener('resize', () => this.resize());
     this.apply();
   }
@@ -128,6 +131,7 @@ export class Game {
       Object.assign(m.controls, { throttle: 0, brake: 0, steer: 0, lift: 0, angle: 0 });
     }
   }
+  get driving(): Machine['id'] | null { return this.me?.id ?? null; }
   private get me(): Machine | null { return this.at < 0 ? null : this.machines[this.at]; }
 
   // ------------------------------------------------------------------ picture
@@ -240,6 +244,7 @@ export class Game {
       this.world.clearMarks();
       this.clock.day = 14; this.clock.hour = 6.6; this.clock.speed = 12;
       this.freshStart();
+      this.jobs.load();
       this.enter();
     };
     if (free) return go(free);
@@ -274,7 +279,7 @@ export class Game {
     this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['r1'], 'Back to a machine']]);
   }
 
-  pause(tab?: 'Map'): void {
+  pause(tab?: Tab): void {
     if (!this.playing || this.menus.open) return;
     this.wheel.hide();
     this.menus.push(sheet(this, undefined, tab ?? 'Overview'));
@@ -320,7 +325,7 @@ export class Game {
     return {
       head: {
         format: 'corduroy', version: VERSION, name: this.name, slot: this.slot, saved: Date.now(), playSeconds: Math.round(this.playSeconds), day: this.clock.day, hour: this.clock.hour, speed: this.clock.speed,
-        cash: 0, stars: 0, camera: this.fly.get(), current: this.at < 0 ? 'fly' as const : this.machines[this.at].id, machines: this.machines.map((m) => m.save()), cleared: 0, groomed,
+        cash: 0, stars: 0, camera: this.fly.get(), current: this.at < 0 ? 'fly' as const : this.machines[this.at].id, machines: this.machines.map((m) => m.save()), cleared: 0, groomed, jobs: this.jobs.save(),
       },
       blocks: { ...packSnow(this.world.snow), marks: new Uint8Array(marks.buffer, marks.byteOffset, marks.byteLength) },
     };
@@ -334,6 +339,7 @@ export class Game {
     this.clock.day = hd.day; this.clock.hour = hd.hour; this.clock.speed = hd.speed;
     this.name = hd.name; this.slot = hd.slot; this.playSeconds = hd.playSeconds;
     this.freshStart();
+    this.jobs.load(hd.jobs);
     this.fly.set(hd.camera);
     for (const m of hd.machines) this.machines.find((x) => x.id === m.id)?.load(m);
     this.at = this.machines.length ? this.machines.findIndex((m) => m.id === hd.current) : -1;
@@ -443,6 +449,7 @@ export class Game {
   protected wheelItems(): WheelItem[] {
     return [
       { label: 'Clock speed', state: () => (this.clock.speed === 1 ? 'Real time' : `${this.clock.speed}x`), run: () => { this.clock.cycle(); this.showClock(); this.hud.poke(); } },
+      { label: 'To do', run: () => this.pause('To do') },
       { label: 'Map', run: () => this.pause('Map') },
       ...this.machineItems(),
     ];
@@ -522,7 +529,7 @@ export class Game {
       const p = m.body.p, posts = this.ob.near(p.x, p.z, 7);
       this.boxes.length = 0;
       for (const w of this.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.boxes.push(w);
-      for (const o of this.machines) if (o !== m) this.boxes.push(this.hullOf(o));
+      for (const o of this.machines) if (o !== m && o.body.p.distanceToSquared(p) < 200) this.boxes.push(...o.solids());
       let hit = 0;
       for (let s = 0; s < n; s++) {
         m.step(h);
@@ -537,13 +544,6 @@ export class Game {
     });
     if (this.me) this.throwSnow(this.me, dt);
     this.spray.update(dt);
-  }
-  private readonly hulls = new Map<Machine, Wall>();
-  private hullOf(m: Machine): Wall {
-    let w = this.hulls.get(m);
-    if (!w) this.hulls.set(m, (w = { x: 0, z: 0, w: m.id === 'cat' ? 3.4 : 2, d: m.id === 'cat' ? 6.4 : 5.4, rot: 0 }));
-    w.x = m.body.p.x; w.z = m.body.p.z; w.rot = m.body.heading;
-    return w;
   }
   private rumbleWait = 0;
   private shakePad(m: Machine, dt: number): void {
@@ -567,13 +567,16 @@ export class Game {
       if (m.tiller.drop > 0.9 && v > 0.5) make(26, () => { b.at((Math.random() * 2 - 1) * m.tiller!.half * 0.95, 0.25, -4.3, P); this.spray.emit(P, -f.x * 1.2, 0.8, -f.z * 1.2, 0.30, 0.17, 0.9); });
       make(v * 4 * deep, () => { b.at(Math.random() < 0.5 ? 1.4 : -1.4, 0.35, -2.4, P); this.spray.emit(P, -f.x * v * 0.5, 1.3, -f.z * v * 0.5, 0.22, 0.24, 0.8); });
     } else make(v * 3 * deep, () => { b.at(Math.random() < 0.5 ? 0.85 : -0.85, 0.15, -2.0, P); this.spray.emit(P, -f.x * v * 0.3, 0.9 + v * 0.08, -f.z * v * 0.3, 0.22, 0.22, 0.8); });
-    if (m.blade.working && v > 0.6) {
-      const s = m.blade.spec, side = m.blade.yaw > 0.06 ? 1 : m.blade.yaw < -0.06 ? -1 : 0;
-      make(8 + v * 5, () => {
-        const u = side || (Math.random() < 0.5 ? 1 : -1);
-        m.blade.edge(b, u * (0.7 + Math.random() * 0.4), 0.2, P);
-        P.y += 0.25;
-        this.spray.emit(P, f.x * v * 0.8 + f.z * u * v * 0.5, 0.7 + v * 0.16, f.z * v * 0.8 - f.x * u * v * 0.5, 0.25 + s.height * 0.12, 0.26, 0.8);
+    if (m.blade.heap > 0.04 && v > 0.4) {
+      // powder and crumbs tumble down the front of the heap; dry snow smokes, wet snow hardly does
+      const B = m.blade, s = B.spec, { wet, dry } = snowKind(this.temp), big = Math.min(1, B.heap / s.height), loose = (1 - 0.75 * wet) * (1 + 0.8 * dry);
+      make((10 + v * 11) * (0.35 + big) * loose, () => {
+        const u = Math.random() * 2 - 1, out = B.yaw > 0.06 ? 1 : B.yaw < -0.06 ? -1 : Math.sign(u);
+        const edge = Math.random() < 0.35;
+        B.edge(b, edge ? out * (0.85 + Math.random() * 0.3) : u, 0.25 + Math.random() * 0.8, P);
+        P.y = this.world.snow.height(P.x, P.z) + 0.06;
+        const side = edge ? out * v * 0.45 : u * 0.4;
+        this.spray.emit(P, f.x * v * 0.9 + f.z * side, 0.35 + v * 0.14 + dry * 0.3, f.z * v * 0.9 - f.x * side, 0.12 + s.height * 0.12 + big * 0.10, 0.22, 0.6 + dry * 0.4);
       });
     }
   }
@@ -591,19 +594,25 @@ export class Game {
     if ((this.scoreWait -= dt) > 0) return;
     this.scoreWait = 0.5;
     const p = m.body.p, r = this.runAt(p.x, p.z);
-    if (m.tiller && r) {
+    if (m.tiller && r && !r.overgrown) {
       const s = this.scores.score(r.id), was = this.scored;
       if (was.id === r.id && was.grade !== s.grade && s.grade !== '-' && s.grade < (was.grade === '-' ? 'Z' : was.grade === 'S' ? '@' : was.grade)) this.hud.toast(`${r.name}: grade ${s.grade}`);
       this.scored = { id: r.id, percent: s.percent, grade: s.grade };
       const t = m.tiller;
       const pass = !t.on ? '' : t.fault === 'fast' ? (Math.abs(m.speed) > t.best ? 'Slow down for a better finish' : 'Rough snow, go over it again') : t.fault === 'thin' ? 'Snow is thin here, raise the blade' : t.fault === 'weave' ? 'Hold a straighter line' : t.fault === 'gap' ? 'Leaving a gap between passes' : t.fault === 'overlap' ? 'Overlapping too much' : t.tidy > 12 ? 'Clean so far' : '';
       this.hud.setScore({ run: r.name, percent: s.percent, grade: s.grade, pass });
-      this.hud.setTask(r.overgrown ? `${r.name} is overgrown. It needs clearing before it can open.` : s.percent > 95 ? `${r.name} is done` : t.on ? `Groom ${r.name}` : `Groom ${r.name}: turn on the tiller`);
-    } else if (m.tiller) this.hud.setTask('Lantern is the run to the left of the lift');
-    else {
-      this.lot = lotCleared(this.world.snow);
-      this.hud.setTask(this.lot > 85 ? 'The lot is clear' : `Plow the lot: ${this.lot.toFixed(0)}% clear`);
     }
+    const f = this.facts();
+    for (const j of this.jobs.update(f)) this.hud.toast(`Done: ${j.title}`, 4);
+    this.hud.setTask(r?.overgrown ? `${r.name} is overgrown. Clearing it is coming later` : this.jobs.line(f));
+  }
+  /** What the job list needs to know. */
+  facts(): Facts {
+    const cat = this.machines[0], m = this.me, s = this.scores.score('green'), p = cat.body.p;
+    return {
+      machine: m?.id ?? null, away: Math.hypot(p.x - PARKING.cat[0], p.z - PARKING.cat[1]), tiller: !!m?.tiller?.on, blade: !!m?.blade.isDown,
+      onLantern: !!m && this.runAt(m.body.p.x, m.body.p.z)?.id === 'green', streak: cat.tiller?.streak ?? 0, groomed: s.percent, grade: s.grade, lot: lotCleared(this.world.snow),
+    };
   }
 
   private wasDark = false;
@@ -617,6 +626,12 @@ export class Game {
       const bare = s.height(e.x, e.z) - s.sample(s.depth, e.x, e.z);
       v.sync(m, dt, b.set + (bare + 0.02 - e.y));
       glow(v, k === this.at && m.lights);
+      this.world.trees.part(k, m);
+      if (k === this.at || (this.at < 0 && !k)) {
+        const F = this.world.fine, l = b.edge(m.body, 1, 0, this.tmp), lx = l.x, lz = l.z, r = b.edge(m.body, -1, 0, this.tmp), d = Math.hypot(lx - r.x, lz - r.z) || 1;
+        F.bladeHalf.value = b.heap > 0.02 ? d / 2 : -1;
+        F.blade.value.set((lx + r.x) / 2, (lz + r.z) / 2, -(lz - r.z) / d, (lx - r.x) / d);
+      }
     });
     const on = this.at >= 0 && this.machines[this.at].lights;
     this.rig.set(on);
@@ -634,12 +649,17 @@ export class Game {
       this.focus.copy(this.camera.position);
     }
   }
+  private held = NaN;
   private hear(dt: number): void {
     const m = this.playing ? this.me : null, n = this.noise;
     if (m) {
       n.kind = m.id; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;
       n.tiller = m.tiller ? m.tiller.drop * (m.tiller.on ? 1 : 0) : 0;
-      n.blade = m.blade.working ? Math.min(1, Math.abs(m.speed) / 3) : 0;
+      n.blade = m.blade.working ? Math.min(1, Math.abs(m.speed) / 3) * (0.45 + 0.55 * Math.min(1, m.blade.heap / m.blade.spec.height)) : 0;
+      // cylinders are moving when the blade or tiller is on its way somewhere
+      const b = m.blade, at = b.set + b.yaw + (m.tiller?.drop ?? 0), moved = dt > 0 && !Number.isNaN(this.held) ? Math.abs(at - this.held) / dt : 0;
+      this.held = at;
+      n.hydraulic += (Math.min(1, moved * 5) - n.hydraulic) * Math.min(1, dt * 14);
       let slip = 0;
       for (const s of m.body.slip) slip = Math.max(slip, Math.abs(s));
       n.slip = Math.min(1, Math.max(0, slip - 0.6) / 3);
@@ -652,7 +672,7 @@ export class Game {
     if (this.swap) {
       this.swap.t += dt;
       f.value = Math.min(1, this.swap.t / 0.13);
-      if (this.swap.t > 0.15) { this.at = this.swap.to; this.swap = null; this.mcam.reset(); this.select(); this.hints(); this.hud.poke(); }
+      if (this.swap.t > 0.15) { this.at = this.swap.to; this.swap = null; this.held = NaN; this.mcam.reset(); this.select(); this.hints(); this.hud.poke(); }
     } else f.value = Math.max(0, f.value - dt / 0.22);
   }
 }

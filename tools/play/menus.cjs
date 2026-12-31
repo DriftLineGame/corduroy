@@ -18,10 +18,10 @@ const out = process.argv[2];
   await g.tap('up'); await g.tap('up'); say('up:', await focus());
   await g.tap('cross'); await g.p.waitForFunction('game.playing'); await g.frames(4); await g.shot(`${out}/m4_play.jpg`);
   await g.tap('options'); await g.frames(3); await g.shot(`${out}/m5_tablet.jpg`, 0); say('tablet:', await focus());
-  for (const n of ['map', 'clock', 'settings', 'controls']) { await g.tap('r1'); await g.shot(`${out}/m6_${n}.jpg`, 0); }
+  for (const n of ['todo', 'map', 'clock', 'settings', 'controls']) { await g.tap('r1'); await g.shot(`${out}/m6_${n}.jpg`, 0); }
   say('tab:', await g.ev(() => document.querySelector('.tabs .on').textContent));
   } else {
-  await g.toTitle(); await g.tap('cross'); await g.p.waitForFunction('game.playing'); await g.tap('options'); await g.tap('r1'); await g.tap('r1'); await g.tap('down');
+  await g.toTitle(); await g.tap('cross'); await g.p.waitForFunction('game.playing'); await g.tap('options'); await g.tap('r1'); say('todo focus:', await focus()); await g.tap('down'); await g.tap('cross'); say('picked:', await g.ev(() => game.jobs.picked)); await g.tap('r1'); await g.tap('r1'); await g.tap('down');
   await g.tap('down'); say('clock focus:', await focus()); const t = await g.ev(() => game.clock.day + ' ' + game.clock.hour); await g.tap('cross'); say('skip:', t, '->', await g.ev(() => game.clock.day + ' ' + game.clock.hour));
   await g.tap('circle'); say('open after back:', await g.ev(() => game.menus.open));
   await g.btn('circle'); await g.p.waitForTimeout(600); await g.axes(0.05, -0.9, 0, 0); await g.frames(3); await g.shot(`${out}/m7_wheel.jpg`, 0);
