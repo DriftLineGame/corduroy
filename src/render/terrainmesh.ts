@@ -64,7 +64,7 @@ export class Ground {
     g.setIndex(idx);
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4);
     this.inst.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('patch', this.inst);
+    g.setAttribute('aPatch', this.inst);
 
     const nearC = stamps.near.centre, nearS = stamps.near.span, nearT = stamps.near.rt.texture;
     const farC = stamps.far.centre, farS = stamps.far.span, farT = stamps.far.rt.texture;
@@ -82,7 +82,7 @@ export class Ground {
     };
 
     const m = (this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 }));
-    const P = attribute('patch', 'vec4');
+    const P = attribute('aPatch', 'vec4');
     m.positionNode = Fn(() => {
       const size = P.z;
       const cell = size.div(GRID);
