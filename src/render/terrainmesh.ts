@@ -7,7 +7,7 @@ import type { Stamps } from './stamps';
 import type { FineTexture } from './finetex';
 import type { Sky } from './sky';
 
-const { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, float, floor, fract, fwidth, int, ivec2, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, textureLoad, uniform, vec2, vec3, hash, sin } = TSL;
+const { Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, float, floor, fract, fwidth, int, ivec2, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, textureLoad, uniform, vec2, vec3, hash, sin } = TSL;
 
 const GRID = 16; // quads along a patch
 const ROOT = 256;
@@ -104,13 +104,16 @@ export class Ground {
       const h0 = heightAt(w0);
       const dist = vec3(w0.x, h0, w0.y).sub(this.eye).length();
       const range = size.mul(RANGE);
-      const k = smoothstep(range.mul(0.62), range.mul(0.94), dist);
+      // A finer patch can reach (RANGE + 2.83) / (2 RANGE) of the way into this one's range. Morphing any earlier would pull their shared edge apart.
+      const k = smoothstep(range.mul((RANGE + 2.83) / (2 * RANGE) + 0.003), range.mul(0.995), dist);
       const snap = fract(gi.mul(0.5)).mul(2);
       const w = P.xy.add(gi.sub(snap.mul(k)).mul(cell));
       const h = heightAt(w);
       const uv = nUV(w);
-      const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, cell));
-      const f = texture(fine.tex, pUV(beside(w))).level(0).rg.mul(close(w)).mul(smoothstep(2.2, 0.9, cell)).toVar();
+      // detail fades with how far this vertex has morphed, so it matches the coarser patch next door exactly and no crack opens
+      const wide = cell.mul(k.add(1));
+      const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, wide));
+      const f = texture(fine.tex, pUV(beside(w))).level(0).rg.mul(close(w)).mul(smoothstep(4.2, 1.6, wide)).toVar();
       // turned snow is soft, with only a little unevenness
       const lump = texture(detail, w.mul(LUMP)).level(1).b.sub(0.45).mul(smoothstep(0.05, 0.35, f.g)).mul(0.07);
       return vec3(w.x, h.add(d.mul(smoothstep(0.12, 0.02, f.g))).add(f.r).add(lump), w.y);
@@ -130,7 +133,7 @@ export class Ground {
     const near = beside(xz);
     const f1 = texture(fine.tex, pUV(near)).rg.mul(shut);
     const loose = smoothstep(0.015, 0.12, f1.g), scraped = smoothstep(-0.55, -0.9, f1.g);
-    const depth = max(surf.a.mul(surf.a).mul(2).add(f1.r), 0);
+    const depth = max(surf.a.mul(2).add(f1.r), 0);
     const uv = nUV(xz);
     const nearIn = inside(uv, 0.03);
     const s0 = texture(nearT, uv);
@@ -152,7 +155,20 @@ export class Ground {
     // shape of piles and ruts, and the chunks they are made of
     const fx = vec2(1 / fine.res, 0), fz = vec2(0, 1 / fine.res), fu = pUV(near);
     const fd = vec2(texture(fine.tex, fu.add(fx)).r.sub(texture(fine.tex, fu.sub(fx)).r), texture(fine.tex, fu.add(fz)).r.sub(texture(fine.tex, fu.sub(fz)).r)).div(0.5).mul(shut);
-    sl = sl.add(fd.clamp(-1.6, 1.6).mul(smoothstep(62, 30, dist)));
+    // A heap is drawn as the 2 m grid plus the close-up layer, so it has to be lit by the slope of those two together.
+    // The smoothed slope used for open snow would leave triangles of light and shade on it.
+    const heaped = smoothstep(0.012, 0.07, f1.r.abs().add(fd.length().mul(0.2))).mul(smoothstep(110, 80, dist));
+    sl = sl.add(Fn(() => {
+      const add = vec2(0).toVar();
+      If(heaped.greaterThan(0.01), () => {
+        const gp = clamp(xz.add(HALF).div(2), 0, N - 1.001), c = floor(gp), t = gp.sub(c), ix = int(c.x), iz = int(c.y);
+        const L = (a: number, b: number) => textureLoad(tex.height, ivec2(ix.add(a), iz.add(b)), int(0)).r;
+        const a = L(0, 0).toVar(), b = L(1, 0).toVar(), e = L(0, 1).toVar(), g = L(1, 1).toVar();
+        add.assign(vec2(mix(b.sub(a), g.sub(e), t.y), mix(e.sub(a), g.sub(b), t.x)).mul(0.5).sub(slope).mul(heaped));
+      });
+      return add;
+    })());
+    sl = sl.add(fd.clamp(-1.6, 1.6).mul(smoothstep(110, 60, dist)));
     const c1 = texture(detail, xz.mul(LUMP)), c2 = texture(detail, xz.mul(1 / 0.47).add(0.37));
     sl = sl.add(c1.rg.sub(0.5).mul(0.75).add(c2.rg.sub(0.5).mul(0.45)).mul(loose).mul(smoothstep(60, 20, dist)));
 

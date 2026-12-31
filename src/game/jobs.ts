@@ -61,14 +61,14 @@ export const JOBS: Job[] = [
   },
   {
     id: 'lot', title: `Plow ${LOT_DONE}% of the parking lot`, machine: 'truck',
-    how: [[['r1'], 'Switch to the truck'], [['cross'], 'Plow down'], [['dpadh'], 'Angle the plow so snow slides off to one side'], [[], 'Push the snow to the edges of the lot']],
+    how: [[['r1'], 'Get out, walk to the truck, then press the button below to get in'], [['triangle'], 'Get in'], [['cross'], 'Plow down'], [['dpadh'], 'Angle the plow so snow slides off to one side'], [[], 'Push the snow to the edges of the lot']],
     done: (f) => f.lot >= LOT_DONE, progress: (f) => (f.lot / LOT_DONE) * 100,
     line: (f) => (!f.blade ? 'Plow the lot: lower the plow' : `Plow the lot: ${whole(f.lot)}% of ${LOT_DONE}%`),
   },
   {
-    id: 'gun', title: 'Start the snow gun on a cold night', machine: 'any',
-    how: [[[], 'Walk to the yellow snow gun beside the bottom of Lantern'], [['triangle'], 'Set it to When it is cold. It needs about -2° in damp air'], [['options'], 'The Weather page shows how many cold hours tonight has']],
-    done: (f) => f.gun, line: () => 'Walk to the snow gun at the bottom of Lantern and start it',
+    id: 'gun', title: 'Start a snow gun on a cold night', machine: 'any',
+    how: [[[], 'You have three yellow snow guns, all beside Lantern. The first is near the bottom'], [['triangle'], 'Set it to When it is cold. It needs about -2° in damp air'], [['options'], 'The Weather page shows how many cold hours tonight has']],
+    done: (f) => f.gun, line: () => 'Walk to a snow gun beside Lantern and start it. The first is near the bottom',
   },
   {
     id: 'open', title: 'Open the hill for the winter', machine: 'any',
@@ -122,7 +122,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'run', extra: true, title: 'Ride Lantern from top to bottom', machine: 'ski',
-    how: [[['r1'], 'Switch to the skis or the snowboard. They wait at the top'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
+    how: [[['r1'], 'Get out of the machine, then walk to the lift and ride up'], [['r1', 'l1'], 'On foot: put on skis, or the snowboard'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
     done: (f) => f.ran > 0,
     line: (f) => (f.onTop ? 'Ride to the bottom of the run' : 'To ride it all: open the quick wheel, then Back to the top'),
   },

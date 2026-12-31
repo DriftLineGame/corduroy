@@ -1,5 +1,15 @@
 # Changelog
 
+## 12.4 – Hop in, hop out, and better plowing
+- Get out of any machine where it stands and walk to the next one. Triangle gets in, R1 gets out.
+- Put on skis (R1) or the snowboard (L1) wherever you are standing, and take them off the same way.
+- Speed, info, the current job and the buttons stay on screen. The quick wheel or Settings can put them away until the game is next opened.
+- A new resort has three snow guns, each beside its own water. Older saves get the two extra guns too.
+- Plowed snow holds together: the blade carries a real, rounded mound in front instead of losing it off the sides, and angling the blade lets it run off that end.
+- A plow leaves a thin, patchy skin of snow. A second pass takes off most of it.
+- Banks have smooth sides, with no pyramid spikes, dark triangles or white slivers. Snow spray has ragged edges.
+- The trucks no longer tip over easily, and nothing sinks into the ground on its side.
+
 ## 12.0 – The second mountain
 - Lease Gannet Peak, the mountain behind yours, for $700,000: its own lift and two runs, Skyline and Gale, above the trees.
 - It snows more and melts less up there, and wind stops its lift sooner. Guests ride it, and so can you.

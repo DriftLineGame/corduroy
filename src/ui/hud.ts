@@ -6,7 +6,7 @@ export interface GearInfo {
 }
 export interface ScoreInfo { run: string; percent: number; grade: string; pass: string; what?: string }
 
-/** Small and quiet: each part shows itself when it has news, then fades. */
+/** Clock, money, speed, job and buttons stay on screen. The player can put them away for a while; they come back on the next load. */
 export class Hud {
   private readonly time = h('b'); private readonly date = h('span'); private readonly temp = h('span'); private readonly cash = h('span.cash'); private readonly crowd = h('span');
   private readonly clock = h('div.clock', null, this.time, this.date, this.temp, this.cash, this.crowd);
@@ -22,14 +22,17 @@ export class Hud {
   private readonly prompt = h('div.prompt'); private readonly promptText = h('span');
   private lines: { e: HTMLElement; t: number }[] = [];
   readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt);
-  private readonly wake = { clock: 8, gear: 8, score: 0, task: 8, keys: 12 };
+  /** Seconds the grade stays up after leaving a run. */
+  private graded = 0;
   private noteFor = 0;
-  always = false;
-  private last = { gear: '', score: '', task: '', speed: 0 };
+  private last = { gear: '', task: '' };
+  private away = false;
+  /** Put away by the player. Prompts, news and messages still show. */
+  get hidden(): boolean { return this.away; }
+  set hidden(v: boolean) { this.away = v; this.el.classList.toggle('away', v); }
 
   hints(list: [Glyph[], string][]): void {
     this.keys.replaceChildren(...list.map(([g, t]) => h('span', null, t, ...g.map((k) => glyph(k)))));
-    this.wake.keys = 11;
   }
   toast(text: string, secs = 2.6): void { put(this.note, text); this.noteFor = secs; this.note.classList.add('on'); }
   /** News from the hill, newest at the bottom, gone after a while. */
@@ -42,8 +45,7 @@ export class Hud {
   }
   clear(): void { for (const l of this.lines) l.e.remove(); this.lines = []; this.setPrompt(''); }
   setPrompt(t: string): void { if (!this.prompt.firstChild) this.prompt.append(glyph('triangle'), this.promptText); this.prompt.classList.toggle('on', !!t); if (t) put(this.promptText, t); }
-  setMoney(cash: string, crowd: string): void { if (put(this.cash, cash) || put(this.crowd, crowd)) this.wake.clock = Math.max(this.wake.clock, 4); }
-  poke(): void { this.wake.clock = this.wake.gear = this.wake.task = 6; }
+  setMoney(cash: string, crowd: string): void { put(this.cash, cash); put(this.crowd, crowd); }
 
   setClock(time: string, date: string, temp: number, rate: string): void {
     put(this.time, time); put(this.date, `${date}${rate}`); put(this.temp, `${Math.round(temp)} °C`);
@@ -56,27 +58,20 @@ export class Hud {
     if (key !== this.last.gear) {
       this.last.gear = key;
       this.tools.replaceChildren(...g.tools.map(([t, on]) => h(`span.${on ? 'on' : 'off'}`, null, t)));
-      this.wake.gear = 6;
     }
-    // a big change of pace brings the speed back for a moment
-    if (Math.abs(g.speed - this.last.speed) > 6) { this.last.speed = g.speed; this.wake.gear = Math.max(this.wake.gear, 3); }
   }
   setScore(s: ScoreInfo | null): void {
     if (!s) return;
     put(this.run, s.run); put(this.grade, s.grade === '-' ? '' : s.grade); put(this.pct, `${s.percent.toFixed(s.percent < 10 ? 1 : 0)}% ${s.what ?? 'groomed'}`); put(this.pass, s.pass);
     const w = `${s.percent.toFixed(1)}%`;
     if (this.bar.style.width !== w) this.bar.style.width = w;
-    const key = s.run + s.grade + s.pass + Math.floor(s.percent);
-    if (key !== this.last.score) { this.last.score = key; this.wake.score = 7; }
+    this.graded = 4;
+    this.score.classList.remove('calm');
   }
-  setTask(t: string): void { if (t !== this.last.task) { this.last.task = t; put(this.task, t); this.wake.task = 9; } }
+  setTask(t: string): void { if (t !== this.last.task) { this.last.task = t; put(this.task, t); } }
 
   update(dt: number): void {
-    for (const [k, e] of [['clock', this.clock], ['gear', this.gear], ['score', this.score], ['task', this.task], ['keys', this.keys]] as const) {
-      this.wake[k] -= dt;
-      const calm = this.wake[k] <= 0 && !(this.always && k !== 'keys');
-      if ((e as any)._calm !== calm) { (e as any)._calm = calm; e.classList.toggle('calm', calm); }
-    }
+    if (this.graded > 0 && (this.graded -= dt) <= 0) this.score.classList.add('calm');
     for (const l of [...this.lines]) { l.t -= dt; if (l.t < 0.6) l.e.classList.add('out'); if (l.t <= 0) { l.e.remove(); this.lines.splice(this.lines.indexOf(l), 1); } }
     if (this.noteFor > 0 && (this.noteFor -= dt) <= 0) this.note.classList.remove('on');
   }

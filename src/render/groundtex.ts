@@ -76,7 +76,7 @@ export class GridTextures {
     s[o * 4] = g.quality[k];
     s[o * 4 + 1] = g.ice[k];
     s[o * 4 + 2] = g.bumps[k];
-    s[o * 4 + 3] = clamp(Math.sqrt(g.depth[k] / 2), 0, 1) * 255;
+    s[o * 4 + 3] = clamp(g.depth[k] / 2, 0, 1) * 255;
     const a = i > 0 ? k - 1 : k, b = i < N - 1 ? k + 1 : k, c = j > 0 ? k - N : k, d = j < N - 1 ? k + N : k;
     l[o * 2] = THREE.DataUtils.toHalfFloat((sf[b] - sf[a]) / ((b - a) * CELL));
     l[o * 2 + 1] = THREE.DataUtils.toHalfFloat((sf[d] - sf[c]) / (((d - c) / N) * CELL));

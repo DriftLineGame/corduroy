@@ -9,8 +9,18 @@
   await g.toTitle(); await g.ev(async () => { game.menus.clear(); await game.found('1', 'normal', {}, false, 7); game.clock.hour = 10; game.timeJumped(); }); await wait(400);
   if (part === 'foot') {
     ok((await g.ev('game.driving')) === 'cat', 'a new game still starts in the snowcat');
-    await g.tap('r1'); await wait(500); ok((await g.ev('game.driving')) === 'truck', 'R1: truck'); await g.tap('r1'); await wait(500);
-    let a = await who(); ok(a?.id === 'foot', 'R1 again: on foot, at the garage'); await g.shot(`${out}/foot-1.jpg`);
+    const c0 = await g.ev(() => game.machines[0].body.p.toArray());
+    await g.tap('r1'); await wait(500); let a = await who(); ok(a?.id === 'foot' && flat(a.p, c0) < 4.5, `R1: out of the snowcat, ${flat(a.p, c0).toFixed(1)} m from its middle`); await g.shot(`${out}/foot-0.jpg`);
+    await g.tap('triangle'); await wait(500); ok((await g.ev('game.driving')) === 'cat', 'Triangle: back in');
+    await g.tap('triangle'); await wait(500); ok((await who())?.id === 'foot', 'Triangle: out again');
+    await g.ev(() => { const t = game.machines[1].body.p; game.who.sim.place(t.x + 1.9, t.z, 0); }); await wait(400); ok((await g.ev('game.hill.act?.text')) === 'Get in the old plow truck', 'the prompt names the truck:', await g.ev('game.hill.act?.text'));
+    await g.tap('triangle'); await wait(500); ok((await g.ev('game.driving')) === 'truck', 'Triangle: into the truck');
+    await g.ev(() => { const t = game.machines[1]; t.body.v.set(0, 0, -5); t.hand = false; }); await g.tap('r1'); await wait(400); ok((await g.ev('game.driving')) === 'truck', 'no jumping out of a moving truck'); await g.ev(() => { const t = game.machines[1]; t.body.v.set(0, 0, 0); t.hand = true; }); await wait(300);
+    await g.tap('r1'); await wait(500); a = await who(); await g.tap('r1'); await wait(500); let k = await who(); ok(k?.id === 'ski' && flat(a.p, k.p) < 1, 'R1 on foot: skis, right there'); await g.shot(`${out}/foot-ski.jpg`);
+    await g.tap('r1'); await wait(500); k = await who(); ok(k?.id === 'foot' && flat(a.p, k.p) < 2, 'R1 on skis: back in boots, right there'); await g.tap('l1'); await wait(500); k = await who(); ok(k?.id === 'board' && flat(a.p, k.p) < 2, 'L1 on foot: snowboard'); await g.tap('r1'); await wait(500);
+    ok((await g.ev(() => game.folk.all.filter((p) => p.rider.root.visible).length)) === 1, 'only one of you on the hill');
+    ok(await wheel('Screen info'), 'wheel: screen info'); await wait(200); ok(await g.ev(() => getComputedStyle(document.querySelector('.gear')).visibility === 'hidden'), 'speed and info put away'); ok(await wheel('Screen info'), 'and back'); await wait(200);
+    ok(await wheel('Back to the garage'), 'wheel: back to the garage'); await wait(900); ok((await who())?.id === 'foot', 'on foot, at the garage'); await wait(9500); ok(await g.ev(() => ['.clock', '.gear', '.task', '.controls'].every((q) => { const e = document.querySelector(q), c = getComputedStyle(e); return c.visibility === 'visible' && +c.opacity === 1; })), 'clock, speed, job and buttons are still up after 9 quiet seconds'); a = await who(); await g.shot(`${out}/foot-1.jpg`);
     await g.axes(0, -1, 0, 0); await wait(2500); let b = await who(); ok(flat(a.p, b.p) > 2 && b.v < 8, `walks ${flat(a.p, b.p).toFixed(1)} m at ${b.v.toFixed(1)} km/h`);
     await g.btn('r2'); await wait(1800); b = await who(); ok(b.v > 9, `runs at ${b.v.toFixed(1)} km/h`); await g.btn('r2', 0); await g.shot(`${out}/foot-2.jpg`);
     await g.axes(0, 0, 0, 0); await wait(700); b = await who(); ok(b.v < 0.5, 'stops'); await g.tap('r3'); await wait(1500); b = await who(); ok(b.view === 1 && b.inside > 0.95, 'R3: first person');
@@ -59,7 +69,6 @@
     await at(-4); await g.ev(() => { dev.stand(game, 'green', 300, 0); game.who.sim.view = 2; game.folk.all[0].sim.place(40, 200, 1); game.folk.best.points = 420; game.folk.best.trick = 'Spin'; game.folk.best.runs = { green: 71.2 }; });
     await g.ev(() => game.save('2', true)); const a = await who(); await g.ev(() => { game.folk.home(); game.at = 0; }); await g.ev(() => game.loadSlot('2')); await wait(300); const b = await who();
     ok(b?.id === 'board' && flat(a.p, b.p) < 0.1 && b.view === 2, 'loads on the snowboard, in place, same view'); const f = await g.ev(() => [game.folk.all[0].sim.p.x, game.folk.best]); ok(Math.abs(f[0] - 40) < 0.1 && f[1].points === 420 && f[1].runs.green === 71.2, 'the others and the best scores come back');
-    await g.tap('l1'); await wait(500); ok((await who()).id === 'ski', 'L1: skis'); await g.tap('l1'); await wait(500); ok((await who()).id === 'foot', 'L1: on foot'); await g.tap('l1'); await wait(500); ok((await g.ev('game.driving')) === 'truck', 'L1: round to the truck');
     await at(-3); ok(await wheel('Fly camera'), 'wheel: fly camera'); await wait(500); ok((await g.ev('game.at')) === -1, 'flying'); await g.tap('r1'); await wait(500); ok((await who())?.id === 'ski', 'R1 goes back to the skis');
     await at(-3); await g.ev(() => { game.pause('Map'); }); await wait(300); await g.shot(`${out}/map.jpg`); await g.ev(() => game.resume()); await g.ev(() => game.pause('To do')); await wait(300); await g.shot(`${out}/todo.jpg`); await g.ev(() => game.resume()); await g.ev(() => game.pause('Controls')); await wait(300); await g.shot(`${out}/controls.jpg`);
   }

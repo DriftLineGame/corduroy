@@ -128,7 +128,7 @@ function settingsPage(g: Game): HTMLElement {
     toggle('Rumble', s.rumble, on('rumble'), 'If the controller and browser support it'),
     h('h3', null, 'Reading'),
     slider('Text size', s.textScale, 0.8, 1.4, 0.05, pct, on('textScale')),
-    choice('On-screen readings', [['quiet', 'Fade when calm'], ['always', 'Always shown']], s.hud, on('hud')),
+    toggle('Show speed, info and buttons', !g.hud.hidden, (v) => { g.hud.hidden = !v; }, 'Turning this off lasts until the game is next opened. The quick wheel has it too'),
     toggle('Reduce camera motion', s.reduceMotion, on('reduceMotion')),
     ...(BlackBox.past().length ? [h('h3', null, 'If the game closed by itself'), h('p.quiet', { style: 'line-height:1.5' }, 'Send this to whoever looks after the game:'), ...BlackBox.past().slice(0, 3).map((c) => h('p.quiet', { style: 'line-height:1.5' }, BlackBox.text(c)))] : []));
 }
@@ -139,12 +139,12 @@ function controlsPage(g: Game): HTMLElement {
     ...k(['r2'], 'Go'), ...k(['l2'], 'Brake, then reverse'), ...k(['lstick'], 'Steer'), ...k(['rstick'], 'Look around'),
     ...k(['cross'], 'Main tool: tiller, or plow on the truck'), ...k(['square'], 'Blade down or up (snowcat)'),
     ...k(['dpadv'], 'Raise or lower the blade'), ...k(['dpadh'], 'Angle the blade'), ...k(['circle'], 'Tap for the handbrake'),
-    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['l1', 'r1'], 'On foot, skis, snowboard, then each machine'), ...k(['triangle'], 'Whatever the prompt says: fuel, tow, fix, ride, open'), ...k(['options'], 'Tablet and pause')))] : [];
+    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['r1'], 'Get out, or get off'), ...k(['triangle'], 'Whatever the prompt says: fuel, tow, fix, ride, open'), ...k(['options'], 'Tablet and pause')))] : [];
   const ride = h('div', null, h('h2', null, 'Skis and snowboard'), h('div.keys', null,
     ...k(['lstick'], 'Turn. In the air: spin, and up or down to flip'), ...k(['r2'], 'Push off, then tuck to go faster'), ...k(['l2'], 'Brake'),
     ...k(['cross'], 'Hold, then let go to jump'), ...k(['square'], 'Grab in the air'), ...k(['circle'], 'Tap for a quick stop'), ...k(['circle'], 'Hold for the quick wheel: back to the top, headlamp', 'Tab'),
-    ...k(['dpadv'], 'Zoom'), ...k(['r3'], 'First person, third person, wide')),
-    h('h2', { style: 'margin-top:1.4rem' }, 'On foot'), h('div.keys', null, ...k(['lstick'], 'Walk', 'W A S D'), ...k(['r2'], 'Run', 'Shift'), ...k(['rstick'], 'Look'), ...k(['r3'], 'Third person, first person')));
+    ...k(['dpadv'], 'Zoom'), ...k(['r1'], 'Take off skis or snowboard'), ...k(['r3'], 'First person, third person, wide')),
+    h('h2', { style: 'margin-top:1.4rem' }, 'On foot'), h('div.keys', null, ...k(['lstick'], 'Walk', 'W A S D'), ...k(['r2'], 'Run', 'Shift'), ...k(['rstick'], 'Look'), ...k(['triangle'], 'Get in a machine, or use what is in front of you'), ...k(['r1'], 'Put on skis'), ...k(['l1'], 'Put on the snowboard'), ...k(['r3'], 'Third person, first person')));
   return h('div.two', null, ...drive, ride, h('div', null, h('h2', null, 'Fly camera'), h('div.keys', null,
     ...k(['lstick'], 'Move', 'W A S D'), ...k(['rstick'], 'Look'), ...k(['r2', 'l2'], 'Rise and sink', 'E Q'), ...k(['cross'], 'Hold to go faster', 'Shift'), ...(g.machines.length ? k(['r1'], 'Back to where you were', '1 to 5') : []), ...k(['circle'], 'Hold for the quick wheel', 'Tab'), ...k(['options'], 'Tablet and pause')),
     h('p', { style: 'margin-top:1.4rem;color:var(--mist);line-height:1.45' }, 'Pair a PS4 controller over Bluetooth, then press any button on it. Keyboard and mouse always work too. Click the picture to look around with the mouse.')));

@@ -405,9 +405,11 @@ export class Hill {
       }
       if (still && gun && m.kind !== 'mulcher') return { text: 'Hook up the snow gun', run: () => this.take('gun', gun.uid) };
       if (still && tower && m.kind !== 'mulcher') return { text: 'Hook up the light tower', run: () => this.take('tower', tower.uid) };
-      return null;
+      return still && m.hand ? { text: m.kind === 'sled' ? 'Get off' : 'Get out', run: () => g.hopOff() } : null;
     }
     if (!p) return null;
+    const ride = p.walker ? g.reachable(x, z) : -1;
+    if (ride >= 0) return { text: `${g.machines[ride].kind === 'sled' ? 'Get on' : 'Get in'} the ${g.machines[ride].name.toLowerCase()}`, run: () => g.go(ride) };
     if (gun && p.walker) return { text: `Snow gun: ${this.gunState(gun)}`, run: () => g.gunMenu(gun) };
     if (tower && p.walker) return { text: 'Move the light tower', run: () => this.take('tower', tower.uid) };
     const [lx, lz] = LIFT.bottom, [ux, uz] = PEAK.lift.bottom;

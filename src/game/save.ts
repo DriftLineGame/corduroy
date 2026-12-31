@@ -1,12 +1,13 @@
 import type { MachineId, MachineState } from '../sim/machines';
 import type { PersonId, PersonState } from '../sim/skier';
 import type { Speed } from './clock';
+import { STARTER } from '../resort/resort';
 
 /**
  * A save is a small JSON header plus named binary blocks, gzipped.
  * Raise VERSION and add a step to MIGRATE whenever the shape changes. Never edit an old step.
  */
-export const VERSION = 6;
+export const VERSION = 7;
 export const SLOTS = ['1', '2', '3', '4', '5'] as const;
 export type SlotId = (typeof SLOTS)[number] | 'auto';
 
@@ -45,6 +46,14 @@ export interface SlotInfo { id: SlotId; head: Header; thumb: string }
 export type Raw = { head: any; blocks: Record<string, Uint8Array> };
 /** Step n turns a version n save into version n + 1. */
 export const MIGRATE: Record<number, (s: Raw) => Raw> = {
+  // up to v12 a resort began with one snow gun. Everyone has three now.
+  6: (s) => {
+    const r = s.head.resort?.s;
+    if (r?.guns && r.hydrants) {
+      for (const [i, g] of STARTER.guns.entries()) if (i && !r.guns.some((o: { uid: string }) => o.uid === g.uid)) { r.guns.push({ ...g }); r.hydrants.push([...STARTER.hydrants[i]]); }
+    }
+    return { head: { ...s.head, version: 7 }, blocks: s.blocks };
+  },
   // v3 saves had no business. It starts fresh on the same day, with the mountain as it was left.
   5: (s) => ({ head: { ...s.head, version: 6, resort: null }, blocks: s.blocks }),
   // v2.5 to 2.9 saves had machines only. The three people start in their usual places.

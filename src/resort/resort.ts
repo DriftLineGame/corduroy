@@ -46,6 +46,16 @@ const HOLIDAYS: [number, number, string][] = [[23, 32, 'Christmas holidays'], [7
 const START_VALUE: Record<string, number> = { cat: 30000, truck: 12000 };
 export const POPULAR: [number, number][] = [[1, 22], [1.5, 40], [2, 120], [3, 300], [4, 600], [5, 1000]];
 
+/** What every new resort owns for making snow: three guns up the lower half of Lantern, each beside its own water. */
+export const STARTER: { guns: Gun[]; hydrants: [number, number][] } = {
+  guns: [
+    { uid: 'gun1', model: 'gun', x: -96, z: 178, yaw: -2.0, on: false, auto: false, made: 0 },
+    { uid: 'gunB', model: 'gun', x: -148.5, z: 111.2, yaw: 2.84, on: false, auto: false, made: 0 },
+    { uid: 'gunC', model: 'gun', x: -102, z: 53.8, yaw: 2.75, on: false, auto: false, made: 0 },
+  ],
+  hydrants: [[-104, 188], [-142.8, 112.9], [-96.4, 56]],
+};
+
 /**
  * The business and the living hill. It only ever moves in steps of three minutes, so skipping a night
  * and playing through it run exactly the same code. Snow is never copied: guests, advice and crew all
@@ -99,7 +109,7 @@ export class Resort {
     this.s = {
       seed, year: 0, level, off, t, phase: 'before', runs: ['green'], limit: 0, price: 45, evePrice: 28, evening: false, openDay: -1, daysOpen: 0, loan: LOAN.start, missed: 0, stars: 1.5, weight: 700, reviews: [],
       lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }],
-      guns: [{ uid: 'gun1', model: 'gun', x: -96, z: 178, yaw: -2.0, on: false, auto: false, made: 0 }], hydrants: [[-104, 188]], towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], ignored: 0, dayFell: 0, starsAm: 1.5,
+      guns: STARTER.guns.map((g) => ({ ...g })), hydrants: STARTER.hydrants.map(([x, z]) => [x, z]), towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], ignored: 0, dayFell: 0, starsAm: 1.5,
     };
     this.book.start(D.cash);
     this.from = { loan: LOAN.start, runs: 1, total: 0 }; this.slid = {}; this.fun = 0;

@@ -99,7 +99,7 @@ input[type=range]::-moz-range-thumb { width: 1rem; height: 1rem; border-radius: 
 .hud { position: absolute; inset: 1.5rem 1.9rem; transition: opacity .7s; text-shadow: 0 1px 3px rgba(6, 11, 22, .75), 0 0 14px rgba(6, 11, 22, .5); }
 .hud > * { position: absolute; transition: opacity .6s; }
 .hud .calm { opacity: 0; }
-.hud .task.calm { opacity: .72; background: none; } /* the current job stays readable */
+.hud.away > .clock, .hud.away > .gear, .hud.away > .score, .hud.away > .task, .hud.away > .controls { visibility: hidden; }
 .clock { left: 0; top: 0; display: flex; align-items: baseline; gap: .8rem; font-size: 1.3rem; }
 .clock b { font-size: 2.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gear { left: 0; bottom: 0; display: grid; gap: .1rem; }
@@ -120,7 +120,7 @@ input[type=range]::-moz-range-thumb { width: 1rem; height: 1rem; border-radius: 
 .task:empty { display: none; }
 .toast { left: 50%; top: 13%; transform: translateX(-50%); font-size: 1.5rem; font-weight: 600; opacity: 0; text-align: center; }
 .toast.on { opacity: 1; }
-.controls { right: 0; top: 0; display: grid; gap: .5rem; font-size: 1.1rem; justify-items: end; }
+.controls { right: 0; top: 0; display: grid; gap: .32rem; font-size: 1rem; opacity: .9; justify-items: end; }
 .controls span { display: inline-flex; gap: .5rem; align-items: center; }
 
 /* quick wheel */
