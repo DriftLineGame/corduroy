@@ -1,9 +1,9 @@
-import { CELL, HALF, N, PATHS, RUNS, nearest, type Near, type RunId } from './layout';
+import { APRONS, BUILDINGS, CELL, HALF, N, PATHS, RUNS, WORKSHOP, footprint, nearest, type Near, type RunId } from './layout';
 import { angDiff, clamp, fbm, lerp, smooth } from './noise';
 import { Ground, RUN_ZONE, type Terrain } from './terrain';
 
 /** Snow densities, kg per cubic metre. */
-export const FRESH = 110, SETTLED = 250, GROOMED = 460, MAX_DENSITY = 620;
+export const FRESH = 110, SETTLED = 250, GROOMED = 430, MAX_DENSITY = 620;
 const AREA = CELL * CELL;
 
 /** Groomed quality at which a cell counts as groomed. */
@@ -50,8 +50,13 @@ export class SnowGrid {
           const sx = i > 0 && i < N - 1 ? (h[k + 1] - h[k - 1]) / 4 : 0, sz = j > 0 && j < N - 1 ? (h[k + N] - h[k - N]) / 4 : 0;
           d *= 1 - 0.95 * smooth(0.75, 1.25, Math.hypot(sx, sz));
         }
+        if (z > 190 && z < 290 && x > -70 && x < 150) {
+          for (const b of BUILDINGS) if (b.w > 3.9) d = lerp(0.05, d, smooth(0.5, 4, footprint(b, x, z)));
+          d = lerp(0.05, d, smooth(0.5, 4, footprint(WORKSHOP, x, z)));
+          for (const [ax, az, hw, hd] of APRONS) d = lerp(Math.min(d, 0.13 + fine * 0.03), d, smooth(0, 5, footprint({ x: ax, z: az, w: hw * 2, d: hd * 2 }, x, z)));
+        }
         this.depth[k] = Math.max(0.04, d);
-        this.density[k] = zn === 1 ? 230 : 180;
+        this.density[k] = zn === 1 ? 290 : 180;
         this.quality[k] = 0;
         this.dir[k] = 0;
         this.ice[k] = 0;

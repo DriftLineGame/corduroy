@@ -39,6 +39,40 @@ export const RUNS: RunDef[] = [
 export const LIFT = { bottom: [-22, 168] as [number, number], top: [-14, -262] as [number, number], corridor: 9, towers: 8 };
 export const LOT = { x: 96, z: 252, w: 66, d: 38 };
 export const GARAGE = { x: 28, z: 236, w: 22, d: 14, rot: 0 };
+/** Everything built at the base. rot turns the model's front (its +Z side) to face that way, in radians. */
+export interface Building { part: string; model: 'garage' | 'lodge'; x: number; z: number; rot: number; w: number; d: number; solid: boolean }
+const UP = Math.PI; // facing the hill
+export const BUILDINGS: Building[] = [
+  { part: 'garage', model: 'garage', x: 28, z: 236, rot: UP, w: 22, d: 14, solid: true },
+  { part: 'lodge', model: 'lodge', x: -38, z: 223, rot: UP, w: 17, d: 11, solid: true },
+  { part: 'hut', model: 'lodge', x: -13, z: 213, rot: UP, w: 4, d: 3.2, solid: true },
+  { part: 'mapboard', model: 'lodge', x: -4, z: 206, rot: UP, w: 3.4, d: 0.5, solid: true },
+  { part: 'rack', model: 'lodge', x: -27, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
+  { part: 'rack', model: 'lodge', x: -21.5, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
+  { part: 'bench', model: 'lodge', x: -52, z: 211, rot: UP + 0.3, w: 1.9, d: 1.8, solid: true },
+  { part: 'bench', model: 'lodge', x: -56, z: 216, rot: UP - 0.5, w: 1.9, d: 1.8, solid: true },
+  { part: 'tank', model: 'lodge', x: 52, z: 226, rot: UP, w: 2.8, d: 1.4, solid: true },
+  { part: 'sign', model: 'lodge', x: 137, z: 251, rot: 1.05, w: 4.6, d: 0.6, solid: true },
+  { part: 'lamppost', model: 'lodge', x: 80, z: 230.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'lodge', x: 112, z: 230.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'lodge', x: 80, z: 273.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'lodge', x: 112, z: 273.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'lodge', x: 6, z: 212, rot: 0, w: 0.4, d: 0.4, solid: true },
+];
+/** The workshop bay is a lean-to on the garage; it needs its own box for collisions. */
+export const WORKSHOP = { x: 42.2, z: 237.2, w: 6.8, d: 10 };
+/** Kept clear of deep snow at the start so doors open and machines can roll out: x, z, half width, half depth. */
+export const APRONS: [number, number, number, number][] = [[31, 218, 16, 13], [-13, 207, 5, 5], [56, 238, 14, 9], [-38, 205, 9, 6]];
+/** Where machines start: x, z, heading. */
+export const PARKING = { cat: [33.7, 221, Math.PI] as [number, number, number], truck: [23, 220, Math.PI] as [number, number, number] };
+
+/** How far a point is outside a building's footprint; 0 or less is inside. */
+export function footprint(b: { x: number; z: number; w: number; d: number; rot?: number }, x: number, z: number): number {
+  const c = Math.cos(b.rot ?? 0), s = Math.sin(b.rot ?? 0), dx = x - b.x, dz = z - b.z;
+  const lx = Math.abs(dx * c - dz * s) - b.w / 2, lz = Math.abs(dx * s + dz * c) - b.d / 2;
+  return lx > 0 && lz > 0 ? Math.hypot(lx, lz) : Math.max(lx, lz);
+}
+
 export const BASE = { x: 40, z: 226, rx: 112, rz: 56 };
 export const ROAD: [number, number][] = [[129, 262], [170, 272], [224, 300], [276, 352], [318, 428], [378, 500], [452, 560], [524, 640], [566, 740], [640, 840], [752, 910], [880, 960], [1010, 1040], [1160, 1130]];
 export const ROAD_W = 8;

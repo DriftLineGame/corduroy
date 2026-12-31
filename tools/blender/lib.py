@@ -13,6 +13,15 @@ os.makedirs(CACHE, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
 
 
+PARK = None  # set to [] to keep finished parts out of the scene until assemble()
+
+
+def park():
+    global PARK
+    PARK = []
+    return PARK
+
+
 def args():
     return sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
@@ -63,6 +72,10 @@ def finish(o, mat=None, bevel=0.0, seg=2, part=None, smooth=40, extra=None):
     if smooth:
         bpy.ops.object.shade_smooth_by_angle(angle=math.radians(smooth))
     o['part'] = part or 'body'
+    if PARK is not None:
+        # operators slow down with every object in the scene, so finished parts wait outside it
+        bpy.context.scene.collection.objects.unlink(o)
+        PARK.append(o)
     return o
 
 
@@ -412,6 +425,10 @@ def simple(name, color, rough=0.5, metal=0.0, emit=0.0, alpha=1.0, transmission=
 
 def assemble(parts, root='root'):
     """Join objects by their 'part' tag. parts: {name: (pivot (x,f,z), parent or None)}."""
+    global PARK
+    for o in PARK or []:
+        link(o)
+    PARK = None
     groups = {}
     for o in list(bpy.context.scene.objects):
         if o.type == 'MESH' and 'part' in o:
@@ -627,3 +644,92 @@ def shot(path, eye, look, lens=50, size=(860, 560), samples=12):
     sc.render.image_settings.quality = 88
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
+
+
+# ---------------------------------------------------------------- vehicle bodies
+
+def cut(o, cutters):
+    """Subtract helper objects from o and delete them."""
+    active(o)
+    for c in cutters:
+        m = o.modifiers.new('c', 'BOOLEAN')
+        m.operation = 'DIFFERENCE'
+        m.solver = 'EXACT'
+        m.object = c
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    for c in cutters:
+        bpy.data.objects.remove(c, do_unlink=True)
+    return o
+
+
+def panel(f0, f1, z0, z1, xf, mat, part='body', thick=.02, nf=8, nz=7, side=1, arches=(), bevel=.007, edge=None, name='panel'):
+    """Curved side panel between two stations. xf(f, z) gives the half width; edge(u, v) may shift (f, z)."""
+    outer, inner = [], []
+    for i in range(nf + 1):
+        for j in range(nz + 1):
+            u, v = i / nf, j / nz
+            f, z = f0 + (f1 - f0) * u, z0 + (z1 - z0) * v
+            if edge:
+                f, z = edge(f, z, u, v)
+            x = xf(f, z)
+            outer.append(P(side * x, f, z))
+            inner.append(P(side * (x - thick), f, z))
+    n = len(outer)
+    row = nz + 1
+    fs = []
+    for i in range(nf):
+        for j in range(nz):
+            a = i * row + j
+            fs.append((a, a + 1, a + row + 1, a + row))
+            fs.append((n + a, n + a + row, n + a + row + 1, n + a + 1))
+    ring = [i * row for i in range(nf + 1)] + [nf * row + j for j in range(1, row)] + [i * row + nz for i in range(nf - 1, -1, -1)] + [j for j in range(nz - 1, 0, -1)]
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        fs.append((a, b, n + b, n + a))
+    o = mesh(name, outer + inner, fs)
+    cs = []
+    for f, z, r in arches:
+        vs = []
+        k = 28
+        for x in (side * .3, side * 1.6):
+            for i in range(k):
+                an = 2 * math.pi * i / k
+                vs.append(P(x, f + r * math.cos(an), z + r * math.sin(an)))
+        cs.append(mesh('cutter', vs, [tuple(range(k)), tuple(range(2 * k - 1, k - 1, -1))] + [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)]))
+    if cs:
+        cut(o, cs)
+    return finish(o, mat, bevel, 2, part, 35)
+
+
+def loft(rows, mat, part='body', bevel=0, smooth=40, closed=False, name='loft'):
+    """Skin a grid of (x, f, z) points, one list per row."""
+    n = len(rows[0])
+    vs = [P(*p) for r in rows for p in r]
+    fs = []
+    for i in range(len(rows) - 1):
+        for j in range(n if closed else n - 1):
+            k = (j + 1) % n
+            fs.append((i * n + j, i * n + k, (i + 1) * n + k, (i + 1) * n + j))
+    if closed:
+        fs += [tuple(range(n)), tuple(range(len(vs) - 1, len(vs) - n - 1, -1))]
+    return finish(mesh(name, vs, fs), mat, bevel, 2, part, smooth)
+
+
+def tyre(c, r, w, part, rubber, rim, side=1, lugs=0, hub=None, rr=.60, verts=36):
+    """Road tyre with tread blocks and a steel rim. c is the (x, f, z) centre; side is the outward x."""
+    h = w / 2
+    x, f, z = c
+    lathe([(r * rr, -h * .82), (r * .78, -h), (r * .93, -h * .96), (r * .985, -h * .78), (r, -h * .5), (r, h * .5), (r * .985, h * .78), (r * .93, h * .96), (r * .78, h), (r * rr, h * .82)], c, (1, 0, 0), rubber, part, verts)
+    s = side
+    lathe([(0, h * .30), (r * .17, h * .30), (r * .19, h * .10), (r * .30, h * .12), (r * .42, h * .34), (r * .50, h * .30), (r * .54, h * .55), (r * (rr + .02), h * .80), (r * (rr + .035), h * .86), (r * (rr + .035), h * .74), (r * rr * .98, h * .1), (r * rr * .98, -h * .7), (r * (rr + .03), -h * .84)],
+          c, (s, 0, 0), rim, part, max(20, verts - 8))
+    if hub:
+        lathe([(0, h * .52), (r * .11, h * .50), (r * .125, h * .30)], c, (s, 0, 0), hub, part, 16)
+        for i in range(6):
+            a = i * math.pi / 3
+            p = (x + s * h * .14, f + math.cos(a) * r * .24, z + math.sin(a) * r * .24)
+            cyl(r * .028, p, (p[0] + s * h * .14, p[1], p[2]), hub, part, 6, 0, 1)
+    for i in range(lugs):
+        for k, dx in enumerate((-.62, -.2, .24, .66)):
+            a = 2 * math.pi * (i + (.5 if k % 2 else 0)) / lugs
+            o = box((w * .20, 2 * math.pi * r / lugs * .62, r * .045), (0, 0, r * 1.005), rubber, part, rot=(0, 0, 14 if k % 2 else -14), bevel=0)
+            o.data.transform(Matrix.Translation(P(x + dx * h, f, z)) @ Matrix.Rotation(a, 4, 'X'))

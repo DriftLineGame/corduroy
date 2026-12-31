@@ -4,7 +4,8 @@ import { HALF } from '../world/layout';
 
 const { Fn, attribute, float, floor, fract, mix, positionGeometry, sin, smoothstep, step, uniform, varying, vec4, abs, max, hash, vec3, select } = TSL;
 
-export const enum Stroke { Tiller = 0, CatTrack = 1, Wheel = 2, Blade = 3, Berm = 4, Ski = 5 }
+import { Stroke } from './strokes';
+export { Stroke };
 
 /** Floats per logged segment: left/right edges at both ends (8), type, strength, along0, along1. */
 const F = 12;
