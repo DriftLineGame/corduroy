@@ -52,10 +52,13 @@ export function snowKind(temp: number): { wet: number; dry: number } {
 /** Work area for snow around a blade: fine cells in a square that always covers it. */
 const W = 60;
 const wH = new Float32Array(W * W), wS = new Float32Array(W * W), wB = new Float32Array(W * W), wU = new Float32Array(W * W), wA = new Float32Array(W * W), wOH = new Float32Array(W * W), wOS = new Float32Array(W * W);
-const act = new Int32Array(W * W), wM = new Float32Array(W * W);
+const act = new Int32Array(W * W), wM = new Float32Array(W * W), wF = new Float32Array(W * W), wG = new Float32Array(W * W);
+const NEAR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const NEAR8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [-1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, -1, Math.SQRT2]] as const;
-/** Steepest a heap of worked snow stands, a little different everywhere so it breaks up in lumps. */
-const steep = (i: number, j: number) => { const h = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453; return 0.60 + 0.34 * (h - Math.floor(h)); };
+/** Steepest a heap of worked snow stands. It drifts slowly from place to place, so heaps are soft shapes and not perfect cones. */
+const steep = (i: number, j: number) => 0.66 + 0.07 * Math.sin(i * 0.31 + j * 0.17) * Math.cos(j * 0.27 - i * 0.11);
+/** Slices along a blade, for drawing the snow that rolls in front of it. */
+export const SLICES = 24;
 
 /**
  * A blade or plow. It moves real snow in the fine layer: whatever stands above the edge is shoved to the
@@ -73,12 +76,19 @@ export class Blade {
   /** Height of the heap against the blade, metres. */
   heap = 0;
   working = false;
+  /** Snow standing against each slice of the blade, metres above its edge, from u = -1 to 1. */
+  readonly roll = new Float32Array(SLICES);
+  private readonly tall = new Float32Array(SLICES);
+  /** How far snow has rolled over the blade, metres, so the drawn folds move with it. */
+  rolled = 0;
   private readonly a = new Vector3(); private readonly b = new Vector3();
   private readonly cut = new Trail(0.5);
 
   constructor(readonly spec: BladeSpec) { this.set = this.goal = spec.up; }
 
   get isDown(): boolean { return this.goal < (this.spec.up + this.spec.down) / 2; }
+  /** Raised all the way for driving. It bounces over bumps then instead of scooping holes in the run. */
+  get stowed(): boolean { return this.goal > this.spec.up - 0.02 && this.goal < this.spec.up + 0.02; }
   toggle(): void { this.goal = this.isDown ? this.spec.up : this.spec.down; }
 
   /** Average snow depth just ahead, which the levelled blade works to. Below 0: not measured yet. */
@@ -122,13 +132,13 @@ export class Blade {
   }
 
   /** Forget the heap, after a reset or when parked. The snow itself stays where it is. */
-  idle(): void { this.bed = -1; this.load = this.drag = this.heap = 0; this.working = false; this.cut.lift(); }
+  idle(): void { this.roll.fill(0); this.bed = -1; this.load = this.drag = this.heap = 0; this.working = false; this.cut.lift(); }
 
   work(snow: SnowGrid, body: Body, marks: Marks, ds: number, temp: number): void {
     const s = this.spec, fine = snow.fine;
     const l = this.edge(body, 1, 0, this.a), r = this.edge(body, -1, 0, this.b);
     const mx = (l.x + r.x) / 2, mz = (l.z + r.z) / 2;
-    const free = Math.max(l.y, r.y) - snow.height(mx, mz) > 0.75, cutting = ds > 0 && !free;
+    const free = Math.max(l.y, r.y) - snow.height(mx, mz) > 0.75, cutting = ds > 0 && !free && !this.stowed;
     if (!cutting) { this.drag = 0; this.working = false; this.cut.lift(); }
     // backing away or lifting off leaves the heap without its wall, so it falls to its own angle
     if (cutting || this.heap > 0.01) {
@@ -205,6 +215,32 @@ export class Blade {
         wH[q] -= m; wS[q] = Math.max(0, wS[q] - m) || -0.05;
         wH[to] += m; wS[to] = Math.max(0, wS[to]) + m;
       }
+      // ---- flow: moving snow behaves like a thick liquid. Neighbours even out, which rounds off every ridge and corner
+      const thin = 0.17 * (1 - 0.6 * wet + 0.25 * dry);
+      if (moved > 0) {
+        for (let e = 0; e < n; e++) {
+          const q = act[e];
+          wF[q] = 0;
+          // only the snow being pushed flows; rows already left behind stand still
+          if (wS[q] < 0.01 || wA[q] < 0 || Math.abs(wU[q]) > half + 0.3) continue;
+          const col = q % W, row = (q / W) | 0;
+          if (col === 0 || row === 0 || col === W - 1 || row === W - 1) continue;
+          const front = wA[q] > 0, inU = Math.abs(wU[q]) < half + 0.1;
+          for (const [di, dj] of NEAR4) {
+            const p = q + dj * W + di;
+            if (wB[p] !== wB[p] || (inU && wA[p] > 0 !== front)) continue;
+            // the slope of the hill itself is left alone
+            const over = wH[q] - wB[q] - (wH[p] - wB[p]);
+            if (over > 0) { const m = Math.min(wS[q] * 0.2, over * thin); wF[q] -= m; wG[p] += m; }
+          }
+        }
+        for (let e = 0; e < n; e++) {
+          const q = act[e], d = wF[q] + wG[q];
+          wG[q] = 0;
+          if (!d) continue;
+          wH[q] += d; wS[q] = d > 0 ? Math.max(0, wS[q]) + d : Math.max(0, wS[q] + d) || -0.05;
+        }
+      }
       // ---- keep it, and see how much is riding in front
       let heap = 0, load = 0, cols = 0;
       for (let e = 0; e < n; e++) {
@@ -218,17 +254,24 @@ export class Blade {
         if (wA[q] > 0 && Math.abs(wU[q]) < half && wS[q] > 0) {
           load += wS[q];
           if (wA[q] < 0.5) { heap += wS[q]; cols++; }
+          if (wA[q] < 0.75) { const c = Math.min(SLICES - 1, Math.max(0, Math.floor((wU[q] / half + 1) * 0.5 * SLICES))), y = wH[q] - (my + dy * wU[q]); this.tall[c] = Math.max(this.tall[c], y); }
         }
       }
       const k = cutting ? Math.min(1, ds * 3) : 0.2;
       if (!cutting) heap = load = 0;
+      if (cutting) this.rolled += ds;
+      for (let c = 0; c < SLICES; c++) {
+        const y = cutting ? this.tall[c] : 0;
+        this.roll[c] += (y - this.roll[c]) * (cutting ? Math.min(1, ds * 4) : 0.25);
+        this.tall[c] = 0;
+      }
       this.heap += ((cols ? heap / cols : 0) - this.heap) * k;
       this.load += (load * FINE * FINE * WORKED - this.load) * k;
       this.working = cutting && touch > (len / FINE) * 0.3;
       if (cutting) {
       // dragging the heap, cutting, and throwing the cut snow up to speed, which is what stops a truck charging through deep snow
       const v = Math.max(0, body.speed), flow = (thrown * FINE * FINE * WORKED) / Math.max(0.02, ds);
-      const push = this.load * 9.81 * (s.scrape ? 0.4 : 1.5) * (1 + 0.7 * wet - 0.35 * dry) + ((bite * FINE * FINE * 290) / Math.max(0.02, ds)) * 9 + flow * v * v * 0.3;
+      const push = this.load * 9.81 * (s.scrape ? 0.32 : 1.5) * (1 + 0.7 * wet - 0.35 * dry) + ((bite * FINE * FINE * 290) / Math.max(0.02, ds)) * 9 + flow * v * v * (s.scrape ? 0.16 : 0.3);
       this.drag += (push - this.drag) * Math.min(1, ds * 3);
       if (this.working) this.cut.mark(marks, l.x, l.z, r.x, r.z, Stroke.Blade, 1, ds);
       else this.cut.lift();

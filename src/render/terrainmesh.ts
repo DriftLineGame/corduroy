@@ -109,8 +109,8 @@ export class Ground {
       const uv = nUV(w);
       const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, cell));
       const f = texture(fine.tex, pUV(beside(w))).level(0).rg.mul(close(w)).mul(smoothstep(2.2, 0.9, cell)).toVar();
-      // loose snow is lumpy
-      const lump = texture(detail, w.mul(LUMP)).level(1).b.sub(0.45).mul(smoothstep(0.03, 0.25, f.g)).mul(0.30);
+      // turned snow is soft, with only a little unevenness
+      const lump = texture(detail, w.mul(LUMP)).level(1).b.sub(0.45).mul(smoothstep(0.05, 0.35, f.g)).mul(0.07);
       return vec3(w.x, h.add(d.mul(smoothstep(0.12, 0.02, f.g))).add(f.r).add(lump), w.y);
     })();
 
@@ -152,7 +152,7 @@ export class Ground {
     const fd = vec2(texture(fine.tex, fu.add(fx)).r.sub(texture(fine.tex, fu.sub(fx)).r), texture(fine.tex, fu.add(fz)).r.sub(texture(fine.tex, fu.sub(fz)).r)).div(0.5).mul(shut);
     sl = sl.add(fd.clamp(-1.6, 1.6).mul(smoothstep(62, 30, dist)));
     const c1 = texture(detail, xz.mul(LUMP)), c2 = texture(detail, xz.mul(1 / 0.47).add(0.37));
-    sl = sl.add(c1.rg.sub(0.5).mul(2.6).add(c2.rg.sub(0.5).mul(1.8)).mul(loose).mul(smoothstep(60, 20, dist)));
+    sl = sl.add(c1.rg.sub(0.5).mul(0.75).add(c2.rg.sub(0.5).mul(0.45)).mul(loose).mul(smoothstep(60, 20, dist)));
 
     const e = nearS.div(stamps.near.res);
     const ex = vec2(1 / stamps.near.res, 0), ez = vec2(0, 1 / stamps.near.res);
@@ -177,7 +177,7 @@ export class Ground {
     col = col.mul(mix(0.90, 1.03, drift));
     col = col.mul(mix(float(1), d2.b.mul(0.22).add(0.88), nearFade.mul(wild.mul(0.8).add(0.2))));
     // hollows between the chunks of turned snow
-    col = col.mul(mix(float(1), c1.b.mul(0.9).add(c2.b.mul(0.55)).add(0.22).clamp(0.5, 1.05), loose));
+    col = col.mul(mix(float(1), c1.b.mul(0.30).add(c2.b.mul(0.18)).add(0.76).clamp(0.8, 1.04), loose));
     const groomed = smoothstep(0.08, 0.6, q).mul(float(1).sub(loose));
     col = col.mul(mix(vec3(1), vec3(0.955, 0.97, 0.985), groomed));
     // pressed ridges: shaded valleys up close, a soft average far away

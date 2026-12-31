@@ -1,3 +1,4 @@
+import { follow } from '../src/sim/autopilot';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { terrain } from './world';
@@ -35,21 +36,23 @@ function fit(m: Machine, snow: SnowGrid): { deep: number; gap: number } {
 }
 
 describe('wheels and tracks stay on the snow you can see', () => {
-  for (const [name, M] of [['snowcat', Snowcat], ['truck', Truck]] as const) for (const where of ['fresh snow', 'rough snow', 'the run']) it(`${name} on ${where}`, () => {
+  for (const [name, M] of [['snowcat', Snowcat], ['truck', Truck]] as const) for (const where of ['fresh snow', 'rough snow', 'the run', 'deep powder']) it(`${name} on ${where}`, () => {
     const snow = new SnowGrid(terrain), m = new M(snow), p = PATHS.green;
+    if (where === 'deep powder') for (let k = 0; k < snow.depth.length; k++) { snow.surface[k] += 0.8 - snow.depth[k]; snow.depth[k] = 0.8; snow.density[k] = 110; }
     if (where === 'the run') m.place(p.x[60], p.z[60], Math.atan2(p.x[61] - p.x[60], p.z[61] - p.z[60]));
     else { if (where === 'rough snow') rough(snow, LOT.x - 5, LOT.z, 24); m.place(LOT.x - 26, LOT.z, Math.PI / 2); }
     m.hand = false; m.controls.throttle = 0.45;
     let worst = 0, sum = 0, n = 0, air = 0;
     for (let i = 0; i < 120 * 8; i++) {
+      if (where === 'the run' && i % 6 === 0) follow(m, p, 0, 0.45);
       m.step(H); m.work(log, -6);
       if (i < 120 || i % 4) continue;
       const f = fit(m, snow);
       worst = Math.max(worst, f.deep); sum += f.deep; air += f.gap; n++;
     }
     console.log(name, where, 'deepest', (worst * 100).toFixed(1), 'cm, usually', ((sum / n) * 100).toFixed(1), 'cm, gap', ((air / n) * 100).toFixed(1), 'cm');
-    expect(worst).toBeLessThan(where === 'rough snow' ? 0.16 : 0.09); // a tyre is 81 cm tall: never close to half
-    expect(sum / n).toBeLessThan(0.06);
+    expect(worst).toBeLessThan(where === 'rough snow' ? 0.16 : where === 'deep powder' ? 0.22 : 0.09); // a tyre is 81 cm tall: never close to half
+    expect(sum / n).toBeLessThan(where === 'deep powder' ? 0.12 : 0.06);
     expect(air / n).toBeLessThan(0.06);
   });
 });

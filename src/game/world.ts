@@ -29,13 +29,15 @@ export class World {
   tex!: GridTextures;
   fine!: FineTexture;
   stamps!: Stamps;
+  /** Fine snow texture, shared by everything made of snow. */
+  detail!: THREE.Texture;
   trees!: ForestMesh;
   hour = 7.9;
   day = 0;
 
   async build(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, q: Quality): Promise<void> {
     const detail = snowDetail(q.preset === 'low' ? 256 : 512), noise = noiseTex();
-    setGrit(detail);
+    setGrit(this.detail = detail);
     this.sky = new Sky(noise);
     this.tex = new GridTextures(this.snow, this.terrain, this.forest);
     this.fine = new FineTexture(this.snow.fine);
