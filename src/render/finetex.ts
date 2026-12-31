@@ -3,11 +3,11 @@ import { TSL } from './tsl';
 import { FINE, FineSnow, TILE } from '../world/finesnow';
 
 const { uniform } = TSL;
-const RES = 512, STAGE = 64, GO = 24;
+const RES = 1024, STAGE = 64, GO = 80;
 const half = THREE.DataUtils.toHalfFloat;
 
 /**
- * The close-up snow around the machine, 128 m across at 25 cm. The texture wraps like a treadmill:
+ * The close-up snow around the machine, 256 m across at 25 cm. The texture wraps like a treadmill:
  * a cell always lands on the same texel, so moving only means filling in what came into view.
  * R is height above the 2 m grid; G is how loose (above 0) or pressed (below 0) the snow is.
  */

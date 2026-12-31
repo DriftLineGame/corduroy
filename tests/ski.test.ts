@@ -73,6 +73,8 @@ describe('carving', () => {
   it('tucks to go faster and skates along the flat', () => {
     const m = start(slopes.groomed, 'ski', 15); run(m, 15); const up = m.speed; m.controls.tuck = 1; run(m, 15); expect(m.speed).toBeGreaterThan(up * 1.2);
     const s = new SnowGrid(terrain), w = new Skier(s, 'ski'); w.place(20, 212, 0); w.controls.push = -1; run(w, 4); expect(w.speed).toBeGreaterThan(2);
+    // wet snow drags, but a start still gets going
+    const wet = new Skier(s, 'ski'); wet.place(20, 212, 0); wet.controls.push = -1; run(wet, 3, 5); expect(wet.speed).toBeGreaterThan(1.6);
   });
   it('can follow the green run from top to bottom without falling', () => {
     const s = new SnowGrid(terrain), p = PATHS.green;

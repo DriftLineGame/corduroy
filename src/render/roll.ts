@@ -73,7 +73,7 @@ export class SnowRoll {
 
   /** edge is how high the blade is drawn. */
   update(dt: number, b: Blade, body: Body, edge: number): void {
-    const S = this.size, T = this.soft, top = b.spec.height * 1.6;
+    const S = this.size, T = this.soft, top = b.spec.height * 0.62; // taller heaps are real snow, which this folds in behind
     // slices narrower than a snow cell can come up empty: take the tallest near each, then even them out
     for (let c = 0; c < SLICES; c++) { let y = 0; for (let k = Math.max(0, c - 2); k <= Math.min(SLICES - 1, c + 2); k++) y = Math.max(y, b.roll[k]); T[c] = y; }
     let most = 0;

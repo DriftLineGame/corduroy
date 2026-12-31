@@ -87,4 +87,18 @@ describe('pushing snow', () => {
     expect(wet.v).toBeLessThan(dry.v - 1.5); // and is heavy
     expect(packed.early).toBeLessThan(plain.early * 0.75); // only shaved
   });
+
+  it('the plow keeps its snow together in front, and leaves a thin skin and not bare ground', () => {
+    const s = even(0.25, 220), m = setup(Truck, s, 0), x0 = m.body.p.x, pass = (metres: number) => { const x = m.body.p.x; for (let i = 0; i < 12 / H && m.body.p.x - x < metres; i++) { m.step(H); m.work(log, -5); } };
+    const strip = () => { let d = 0, n = 0, bare = 0; for (let x = x0 + 10; x < x0 + 34; x += 0.5) for (let z = -0.75; z <= 0.76; z += 0.25) { const h = s.depthAt(x, m.body.p.z + z); d += h; n++; if (h < 0.015) bare++; } return { d: d / n, bare: bare / n }; };
+    pass(45);
+    const swept = m.blade.spec.half * 2 * 45 * 0.25 * 220, first = strip();
+    console.log(`plow carries ${m.blade.load.toFixed(0)} kg, ${((100 * m.blade.load) / swept).toFixed(0)}% of what it met; leaves ${(first.d * 100).toFixed(1)} cm`);
+    expect(m.blade.load / swept).toBeGreaterThan(0.18); // it was 8% before
+    expect(first.d).toBeGreaterThan(0.02); expect(first.d).toBeLessThan(0.09); expect(first.bare).toBeLessThan(0.1);
+    m.blade.idle(); m.place(x0, START[1], START[2]); m.hand = false; m.blade.goal = m.blade.set = m.blade.spec.down; m.controls.throttle = 1; pass(45);
+    const again = strip();
+    console.log(`second pass leaves ${(again.d * 100).toFixed(1)} cm`);
+    expect(again.d).toBeLessThan(first.d * 0.75);
+  });
 });

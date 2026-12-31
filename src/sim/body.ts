@@ -5,7 +5,9 @@ export interface Contact { x: number; y: number; z: number; unit: number; steer?
   /** Wheel radius: the ground is felt under the whole tyre, not just its lowest point. */
   wheel?: number;
   /** Half the length of stiff track this spot stands for: it bridges hollows and rides on the highest snow under it. */
-  belt?: number }
+  belt?: number;
+  /** Part of the roof or upper sides: only felt once the machine leans. */
+  top?: boolean }
 
 export interface BodySpec {
   mass: number;
@@ -23,6 +25,8 @@ export interface BodySpec {
   /** Drag per metre of sinkage and base rolling drag. */
   sinkDrag: number;
   roll: number;
+  /** How hard it stays level with the slope under it, in machine weights times metres. */
+  level: number;
 }
 
 export interface Surface {
@@ -97,6 +101,12 @@ export class Body {
     this.unitV.fill(0); this.bf.fill(0); this.bs.fill(0);
   }
 
+  /** Hold it still in an exact place: its model origin at p, turned by q. */
+  pose(p: Vector3, q: Quaternion): void {
+    this.q.copy(q); this.p.copy(p).add(this.t.copy(this.com).applyQuaternion(this.q));
+    this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.unitV.fill(0); this.bf.fill(0); this.bs.fill(0);
+  }
+
   private setAxes(up: Vector3, fwd: Vector3): void {
     const x = this.t.crossVectors(up, fwd);
     const m00 = x.x, m10 = x.y, m20 = x.z, m01 = up.x, m11 = up.y, m21 = up.z, m02 = fwd.x, m12 = fwd.y, m22 = fwd.z;
@@ -135,6 +145,25 @@ export class Body {
     this.torque.add(this.t.copy(at).sub(this.p).cross(f));
   }
 
+  /**
+   * Suspension, weight and a careful driver, all in one: past a small lean the machine is pushed back in line with the slope it is on.
+   * Small bumps still rock it freely. On its side or roof it rolls back onto its wheels.
+   */
+  private level(s: Surface, T: Vector3, touched: number): void {
+    const sp = this.spec, f = this.forward, up = this.up, n = this.n, a = this.s, g = this.t.set(0, 0, 0);
+    for (const [d, e] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) { s.normal(this.p.x + d, this.p.z + e, n); g.add(n); }
+    g.normalize();
+    a.crossVectors(up, g);
+    const c = up.dot(g), sin = a.length(), lean = Math.atan2(sin, c);
+    if (lean < 0.12) return;
+    if (sin < 0.05) a.copy(f); else a.divideScalar(sin);
+    const roll = a.dot(f), push = sp.mass * G * sp.level * Math.min(1, (lean - 0.12) * 1.9) * (touched ? 1 : 0.25);
+    // rolling over is held far harder than nosing up a bank
+    T.addScaledVector(a, push * 0.35).addScaledVector(f, push * 0.65 * roll);
+    const w = this.w.dot(f);
+    T.addScaledVector(f, -w * sp.inertia[2] * 5 * Math.min(1, (lean - 0.12) * 4));
+  }
+
   step(dt: number, s: Surface, drive: (unit: number, v: number) => number): void {
     const sp = this.spec, cs = sp.contacts, n = cs.length;
     this.axes();
@@ -144,7 +173,7 @@ export class Body {
     const k = (sp.mass * G) / (wheels * sp.squash), c = 2 * sp.damping * Math.sqrt(k * (sp.mass / wheels));
     const kb = (sp.mass / wheels) * 260, cb = (sp.mass / wheels) * 22;
     this.unitF.fill(0);
-    let touching = 0;
+    let touching = 0, touched = 0;
     const cSt = Math.cos(this.steer), sSt = Math.sin(this.steer);
     const side = this.s;
     for (let i = 0; i < n; i++) {
@@ -169,11 +198,12 @@ export class Body {
       s.normal(P.x, P.z, this.n);
       const pen = (h - P.y) * this.n.y;
       this.pen[i] = pen;
-      if (pen <= 0) { this.load[i] = 0; this.bf[i] = this.bs[i] = 0; this.slip[i] = 0; continue; }
+      if (pen <= 0 || (ct.top && this.up.y > 0.85)) { this.load[i] = 0; this.bf[i] = this.bs[i] = 0; this.slip[i] = 0; continue; }
       const vp = this.vp.copy(this.w).cross(r).add(this.v);
       const vn = vp.dot(this.n);
       const N = Math.min(sp.mass * G * 1.5, Math.max(0, k * pen - c * vn));
       this.load[i] = N;
+      touched++;
       if (ct.unit >= 0) touching++;
       const f = this.f.copy(this.forward);
       side.crossVectors(this.up, this.forward);
@@ -205,11 +235,7 @@ export class Body {
       T.x += r.y * fz - r.z * fy; T.y += r.z * fx - r.x * fz; T.z += r.x * fy - r.y * fx;
     }
     this.grounded = touching / Math.max(1, wheels);
-    // nobody gets to lie on their roof for good
-    if (this.up.y < 0.62) {
-      const m = sp.mass * 9 * (0.62 - this.up.y + 0.2);
-      T.x += this.up.z * -m; T.z += this.up.x * m;
-    }
+    this.level(s, T, touched);
     for (let u = 0; u < sp.units; u++) {
       if (this.locked[u]) { this.unitV[u] = 0; continue; }
       this.unitV[u] += ((drive(u, this.unitV[u]) - this.unitF[u]) * dt) / sp.unitMass;

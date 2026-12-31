@@ -9,6 +9,7 @@ export { newGameScreen } from './resortpages';
 import { h } from './dom';
 import { glyph, type Glyph } from './icons';
 import { button, choice, slider, toggle, type Screen } from './menu';
+import { helpPage } from './help';
 import { splashMark } from './splash';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -44,9 +45,9 @@ export function dialog(title: string, text: string, buttons: HTMLElement[], back
   return { el: h('div.screen.dialog', null, h('div', { role: 'dialog', 'aria-label': title }, h('h2', null, title), h('p', null, text), h('div.list', { style: 'padding-left:.95rem' }, ...buttons))), back };
 }
 
-export type Tab = 'Overview' | 'To do' | 'Map' | 'Weather' | 'Runs' | 'Crew' | 'Garage' | 'Money' | 'Reviews' | 'Build' | 'Settings' | 'Controls';
+export type Tab = 'Overview' | 'To do' | 'Map' | 'Weather' | 'Runs' | 'Crew' | 'Garage' | 'Money' | 'Reviews' | 'Build' | 'Help' | 'Settings' | 'Controls';
 /** The management tablet. The same sheet, with fewer tabs, serves the title screen. */
-export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weather', 'Runs', 'Crew', 'Garage', 'Money', 'Reviews', 'Build', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
+export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weather', 'Runs', 'Crew', 'Garage', 'Money', 'Reviews', 'Build', 'Help', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
   let at = tabs.indexOf(start);
   const page = h('div.page');
   const bar = h('div.tabs');
@@ -54,7 +55,7 @@ export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weath
   const go = (t: Tab) => { at = tabs.indexOf(t); draw(); top(); };
   const pages: Record<Tab, () => HTMLElement> = {
     Overview: () => overviewPage(g, go, () => g.menus.push(slotsScreen(g, 'save')), () => g.menus.push(slotsScreen(g, 'load'))), 'To do': () => todoPage(g), Map: () => mapPage(g), Weather: () => weatherPage(g), Runs: () => runsPage(g), Crew: () => crewPage(g),
-    Garage: () => garagePage(g), Money: () => moneyPage(g), Reviews: () => reviewsPage(g), Build: () => buildPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
+    Garage: () => garagePage(g), Money: () => moneyPage(g), Reviews: () => reviewsPage(g), Build: () => buildPage(g), Help: () => helpPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
   const draw = () => {
     bar.replaceChildren(
       ...(tabs.length > 1 ? [glyph('l1'), ...tabs.map((t, i) => h(`button${i === at ? '.on' : ''}`, { type: 'button', onclick: () => go(t) }, t)), glyph('r1')] : [h('button.on', { type: 'button' }, tabs[0])]));
@@ -128,7 +129,7 @@ function settingsPage(g: Game): HTMLElement {
     toggle('Rumble', s.rumble, on('rumble'), 'If the controller and browser support it'),
     h('h3', null, 'Reading'),
     slider('Text size', s.textScale, 0.8, 1.4, 0.05, pct, on('textScale')),
-    choice('On-screen readings', [['quiet', 'Fade when calm'], ['always', 'Always shown']], s.hud, on('hud')),
+    toggle('Show speed, info and buttons', !g.hud.hidden, (v) => { g.hud.hidden = !v; }, 'Turning this off lasts until the game is next opened. The quick wheel has it too'),
     toggle('Reduce camera motion', s.reduceMotion, on('reduceMotion')),
     ...(BlackBox.past().length ? [h('h3', null, 'If the game closed by itself'), h('p.quiet', { style: 'line-height:1.5' }, 'Send this to whoever looks after the game:'), ...BlackBox.past().slice(0, 3).map((c) => h('p.quiet', { style: 'line-height:1.5' }, BlackBox.text(c)))] : []));
 }
@@ -139,12 +140,12 @@ function controlsPage(g: Game): HTMLElement {
     ...k(['r2'], 'Go'), ...k(['l2'], 'Brake, then reverse'), ...k(['lstick'], 'Steer'), ...k(['rstick'], 'Look around'),
     ...k(['cross'], 'Main tool: tiller, or plow on the truck'), ...k(['square'], 'Blade down or up (snowcat)'),
     ...k(['dpadv'], 'Raise or lower the blade'), ...k(['dpadh'], 'Angle the blade'), ...k(['circle'], 'Tap for the handbrake'),
-    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['l1', 'r1'], 'On foot, skis, snowboard, then each machine'), ...k(['triangle'], 'Whatever the prompt says: fuel, tow, fix, ride, open'), ...k(['options'], 'Tablet and pause')))] : [];
+    ...k(['circle'], 'Hold for the quick wheel: help, clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['r1'], 'Get out, or get off'), ...k(['triangle'], 'Whatever the prompt says: fuel, tow, fix, ride, open'), ...k(['options'], 'Tablet and pause')))] : [];
   const ride = h('div', null, h('h2', null, 'Skis and snowboard'), h('div.keys', null,
     ...k(['lstick'], 'Turn. In the air: spin, and up or down to flip'), ...k(['r2'], 'Push off, then tuck to go faster'), ...k(['l2'], 'Brake'),
     ...k(['cross'], 'Hold, then let go to jump'), ...k(['square'], 'Grab in the air'), ...k(['circle'], 'Tap for a quick stop'), ...k(['circle'], 'Hold for the quick wheel: back to the top, headlamp', 'Tab'),
-    ...k(['dpadv'], 'Zoom'), ...k(['r3'], 'First person, third person, wide')),
-    h('h2', { style: 'margin-top:1.4rem' }, 'On foot'), h('div.keys', null, ...k(['lstick'], 'Walk', 'W A S D'), ...k(['r2'], 'Run', 'Shift'), ...k(['rstick'], 'Look'), ...k(['r3'], 'Third person, first person')));
+    ...k(['dpadv'], 'Zoom'), ...k(['r1'], 'Take off skis or snowboard'), ...k(['r3'], 'First person, third person, wide')),
+    h('h2', { style: 'margin-top:1.4rem' }, 'On foot'), h('div.keys', null, ...k(['lstick'], 'Walk', 'W A S D'), ...k(['r2'], 'Run', 'Shift'), ...k(['rstick'], 'Look'), ...k(['triangle'], 'Get in a machine, or use what is in front of you'), ...k(['r1'], 'Put on skis'), ...k(['l1'], 'Put on the snowboard'), ...k(['r3'], 'Third person, first person')));
   return h('div.two', null, ...drive, ride, h('div', null, h('h2', null, 'Fly camera'), h('div.keys', null,
     ...k(['lstick'], 'Move', 'W A S D'), ...k(['rstick'], 'Look'), ...k(['r2', 'l2'], 'Rise and sink', 'E Q'), ...k(['cross'], 'Hold to go faster', 'Shift'), ...(g.machines.length ? k(['r1'], 'Back to where you were', '1 to 5') : []), ...k(['circle'], 'Hold for the quick wheel', 'Tab'), ...k(['options'], 'Tablet and pause')),
     h('p', { style: 'margin-top:1.4rem;color:var(--mist);line-height:1.45' }, 'Pair a PS4 controller over Bluetooth, then press any button on it. Keyboard and mouse always work too. Click the picture to look around with the mouse.')));

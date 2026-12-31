@@ -294,6 +294,9 @@ export function safeSpot(x: number, z: number): { x: number; z: number; heading:
 
 const box = (m: number, w: number, h: number, l: number): [number, number, number] => [(m * (h * h + l * l)) / 12, (m * (w * w + l * l)) / 12, (m * (w * w + h * h)) / 12];
 
+/** Corners of the body, doors and roof, mirrored, so a machine that leans rests on them instead of sinking in. */
+const hull = (g: number, pts: [number, number, number][]): BodySpec['contacts'] => pts.flatMap(([x, y, z]) => [x, -x].map((q) => ({ x: q * g, y: y * g, z: z * g, unit: -1, mu: 0.35, top: true })));
+
 /** How far the springs sit down under the machine's own weight. Contacts start this much lower, so at rest the tracks and tyres touch the snow instead of sinking into it. */
 const SQUASH_CAT = 0.045;
 export const SQUASH_TRUCK = 0.10;
@@ -332,9 +335,10 @@ export class Snowcat extends Machine {
       for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z: z * g, unit: u, belt: 0.35 * g });
       c.push({ x, y: 0.31 * g, z: 2.1 * g, unit: u }, { x, y: 0.33 * g, z: -2.15 * g, unit: u });
     }
+    c.push(...hull(g, [[1.6, 1.0, 1.7], [1.6, 1.0, -1.9], [0.95, 2.5, 1.2], [0.95, 2.4, -0.2]]));
     super(snow, {
       mass: M.mass, com: [0, 0.82 * g, -0.05], inertia: box(M.mass, 2.6 * g, 1.9 * g, 4.8 * g), contacts: c, squash: SQUASH_CAT, damping: 0.5,
-      units: 2, unitMass: (1300 * M.mass) / 6800, gripLong: M.long, gripSide: M.side, sinkDrag: 0.45, roll: 0.045,
+      units: 2, unitMass: (1300 * M.mass) / 6800, gripLong: M.long, gripSide: M.side, sinkDrag: 0.45, roll: 0.045, level: 1.9 * g,
     }, 0.34, 470,
     new Blade({ half: M.blade, z: 3.16 * g, height: 1.12 * g, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: M.kind === 'mulcher' ? 0 : 0.42, scrape: false }),
     M.tiller ? new Tiller(M.tiller, -3.6 * g, M.best) : undefined);
@@ -425,13 +429,14 @@ export class Truck extends Machine {
   constructor(snow: SnowGrid, id: MachineId = 'truck', model = 'truck') {
     const M = TRUCKS[model], g = M.size, w = 0.405 * g;
     super(snow, {
-      mass: M.mass, com: [0, 0.72 * g, 0.15], inertia: box(M.mass, 1.9 * g, 1.5 * g, 4.9 * g),
+      mass: M.mass, com: [0, 0.6 * g, 0.15], inertia: box(M.mass, 1.9 * g, 1.5 * g, 4.9 * g),
       contacts: [
         { x: 0.8 * g, y: -SQUASH_TRUCK, z: 1.62 * g, unit: 0, steer: true, mu: 0.96, wheel: w }, { x: -0.8 * g, y: -SQUASH_TRUCK, z: 1.62 * g, unit: 1, steer: true, mu: 0.96, wheel: w },
         { x: 0.8 * g, y: -SQUASH_TRUCK, z: -1.72 * g, unit: 2, wheel: w }, { x: -0.8 * g, y: -SQUASH_TRUCK, z: -1.72 * g, unit: 3, wheel: w },
         ...[[0.7, 2.4], [-0.7, 2.4], [0.7, -2.6], [-0.7, -2.6]].map(([x, z]) => ({ x: x * g, y: 0.5 * g, z: z * g, unit: -1, mu: 0.4 })),
+        ...hull(g, [[0.95, 0.95, 2.0], [0.95, 0.95, 0], [0.95, 0.95, -2.45], [0.72, 1.78, 0.35], [0.72, 1.78, -0.75]]),
       ],
-      squash: SQUASH_TRUCK, damping: 0.42, units: 4, unitMass: (170 * M.mass) / 2700, gripLong: 0.46, gripSide: 0.52, sinkDrag: 0.75, roll: 0.022,
+      squash: SQUASH_TRUCK, damping: 0.42, units: 4, unitMass: (170 * M.mass) / 2700, gripLong: 0.46, gripSide: 0.52, sinkDrag: 0.75, roll: 0.022, level: 2.4 * g,
     }, 0.62, 480,
     new Blade({ half: M.blade, z: 3.0 * g, height: M.height, lo: -0.5, hi: 0.4, down: -0.5, up: 0.3, yaw: 0.5, scrape: true }));
     this.id = id; this.model = model; this.make = M; this.name = M.name; this.size = g;
@@ -511,8 +516,9 @@ export class Sled extends Machine {
         ...[-1.0, -0.55, -0.1].flatMap((z) => [0.19, -0.19].map((x) => ({ x, y: -SQUASH_SLED, z, unit: 0, belt: 0.3 }))),
         { x: 0.49, y: -SQUASH_SLED, z: 1.0, unit: 1, steer: true, belt: 0.34 }, { x: -0.49, y: -SQUASH_SLED, z: 1.0, unit: 1, steer: true, belt: 0.34 },
         { x: 0.4, y: 0.35, z: 1.5, unit: -1, mu: 0.3 }, { x: -0.4, y: 0.35, z: 1.5, unit: -1, mu: 0.3 }, { x: 0, y: 0.45, z: -1.5, unit: -1, mu: 0.3 },
+        ...hull(1, [[0.45, 0.4, 0.8], [0.4, 0.75, 0.5], [0.3, 0.75, -0.9]]),
       ],
-      squash: SQUASH_SLED, damping: 0.55, units: 2, unitMass: 26, gripLong: 1.15, gripSide: 0.95, sinkDrag: 0.30, roll: 0.03,
+      squash: SQUASH_SLED, damping: 0.55, units: 2, unitMass: 26, gripLong: 1.15, gripSide: 0.95, sinkDrag: 0.30, roll: 0.03, level: 0.9,
     }, 0.45, 460, new Blade({ half: 0.2, z: 1.2, height: 0.1, lo: 0.5, hi: 0.5, down: 0.5, up: 0.5, yaw: 0, scrape: false }));
     this.id = id; this.model = 'sled';
   }

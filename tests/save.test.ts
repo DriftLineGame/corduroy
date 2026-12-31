@@ -1,3 +1,4 @@
+import { STARTER } from '../src/resort/resort';
 import { describe, expect, it } from 'vitest';
 import { terrain } from './world';
 import { MIGRATE, VERSION, decode, encode, migrate, type Header } from '../src/game/save';
@@ -54,7 +55,8 @@ describe('saves', () => {
     }
     expect(high).toBeGreaterThan(0.1); // there really is a windrow
     expect(worst).toBeLessThan(0.012);
-    expect(b.fine.state(LOT.x - 10, LOT.z)).toBe(-1); // scraped down behind the plow
+    expect(b.fine.state(LOT.x - 10, LOT.z)).toBeLessThan(-0.02); // packed down behind the plow
+    expect(b.depthAt(LOT.x - 10, LOT.z)).toBeLessThan(0.09);
     const { fine, ...old } = s.blocks;
     expect(fine.length).toBeGreaterThan(1000);
     const v2 = await decode(await encode({ head: { ...head(), version: 2 } as any, blocks: old }));
@@ -109,5 +111,13 @@ describe('settings, clock and frame rate', () => {
     run(16.6, 90);
     expect(p.scale).toBe(1);
     expect([pickPreset(6), pickPreset(15), pickPreset(60)]).toEqual(['high', 'medium', 'low']);
+  });
+
+  it('gives a version 6 resort its second and third snow gun, once, and leaves the rest alone', () => {
+    const s = { ...head(), version: 6, resort: { s: { guns: [{ ...STARTER.guns[0], on: true }, { uid: 'gun2-9', model: 'gun2', x: 5, z: 6, yaw: 0, on: false, auto: true, made: 3 }], hydrants: [[-104, 188], [1, 2]] } } };
+    const out = migrate({ head: JSON.parse(JSON.stringify(s)), blocks: {} }).head.resort.s;
+    expect(out.guns.map((g: any) => g.uid)).toEqual(['gun1', 'gun2-9', 'gunB', 'gunC']);
+    expect(out.guns[0].on).toBe(true);
+    expect(out.hydrants.length).toBe(4);
   });
 });

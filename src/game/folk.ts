@@ -6,7 +6,7 @@ import { Rider, stand, type Outfit, type Pose } from './rider';
 
 export const PEOPLE: PersonId[] = ['foot', 'ski', 'board'];
 export const PERSON_NAME: Record<PersonId, string> = { foot: 'On foot', ski: 'Skis', board: 'Snowboard' };
-/** Where each one waits in a new game: x, z, heading. The walker at the garage, the other two at the top of Lantern. */
+/** Where each kit starts in a new game: x, z, heading. It moves to wherever the player is when it is put on. */
 export const STANDS: Record<PersonId, [number, number, number]> = { foot: [20.5, 224.5, Math.PI], ski: [-34, -299, -1.45], board: [-32, -295.5, -1.45] };
 const STAFF: Outfit = { jacketA: 0x35524a, jacketB: 0xb98a4a, pants: 0x3a3632, helmet: 0x2b3a36, lens: 0x4a3a20, boot: 0x2a2826, bootB: 0x6a4a2c };
 /** Further away than this a waiting person is not drawn. */
@@ -136,7 +136,7 @@ export class Person {
   }
 }
 
-/** The three people you can be. Each waits where you left them. */
+/** One player in three kits: boots, skis and snowboard. Only the one in use is on the hill. */
 export class Folk {
   readonly all: Person[] = [];
   /** Best trick so far, and best time down each run, seconds. */
@@ -159,9 +159,9 @@ export class Folk {
     if (p.walker) { const c = p.walker.controls; c.x = c.z = c.run = 0; } else Object.assign(p.ski!.controls, { steer: 0, push: 0, tuck: 0, brake: 0, jump: false, grab: false, stop: false });
   }
   /** Pose everyone near enough to see. inside: the one whose eyes the camera is in. */
-  sync(dt: number, now: Person | null, eye: THREE.Vector3, fp: number, inside: boolean, playing: boolean): void {
+  sync(dt: number, now: Person | null, here: Person | null, eye: THREE.Vector3, fp: number, inside: boolean, playing: boolean): void {
     for (const p of this.all) {
-      const near = playing && (p === now || p.sim.p.distanceToSquared(eye) < FAR * FAR);
+      const near = playing && p === here && (p === now || p.sim.p.distanceToSquared(eye) < FAR * FAR);
       p.rider.root.visible = near;
       if (!near) continue;
       p.rider.eyes = p === now && inside;

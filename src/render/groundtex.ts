@@ -14,6 +14,7 @@ const STAGE = 64;
 export class GridTextures {
   readonly height: THREE.DataTexture;
   readonly surf: THREE.DataTexture;
+  /** RG is the smoothed slope. BA is the step up to the next grid point in x and z, for lighting heaps as they are drawn. */
   readonly slope: THREE.DataTexture;
   readonly ground: THREE.DataTexture;
   readonly shadow: THREE.DataTexture;
@@ -41,12 +42,12 @@ export class GridTextures {
     };
     this.height = f(new Float32Array(N * N), N, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
     this.surf = f(new Uint8Array(N * N * 4), N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
-    this.slope = f(new Uint16Array(N * N * 2), N, THREE.RGFormat, THREE.HalfFloatType, THREE.LinearFilter);
+    this.slope = f(new Uint16Array(N * N * 4), N, THREE.RGBAFormat, THREE.HalfFloatType, THREE.LinearFilter);
     this.sh = f(new Float32Array(STAGE * STAGE), STAGE, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
     this.ss = f(new Uint8Array(STAGE * STAGE * 4), STAGE, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
-    this.sl = f(new Uint16Array(STAGE * STAGE * 2), STAGE, THREE.RGFormat, THREE.HalfFloatType, THREE.LinearFilter);
+    this.sl = f(new Uint16Array(STAGE * STAGE * 4), STAGE, THREE.RGBAFormat, THREE.HalfFloatType, THREE.LinearFilter);
 
-    this.long = [f(new Float32Array(N * STAGE), N, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter, STAGE), f(new Uint8Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter, STAGE), f(new Uint16Array(N * STAGE * 2), N, THREE.RGFormat, THREE.HalfFloatType, THREE.LinearFilter, STAGE)];
+    this.long = [f(new Float32Array(N * STAGE), N, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter, STAGE), f(new Uint8Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter, STAGE), f(new Uint16Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.HalfFloatType, THREE.LinearFilter, STAGE)];
 
     // what shows where the snow is thin: heath, rock, asphalt, gravel; alpha is forest shade
     const g = new Uint8Array(N * N * 4);
@@ -76,10 +77,11 @@ export class GridTextures {
     s[o * 4] = g.quality[k];
     s[o * 4 + 1] = g.ice[k];
     s[o * 4 + 2] = g.bumps[k];
-    s[o * 4 + 3] = clamp(Math.sqrt(g.depth[k] / 2), 0, 1) * 255;
+    s[o * 4 + 3] = clamp(g.depth[k] / 2, 0, 1) * 255;
     const a = i > 0 ? k - 1 : k, b = i < N - 1 ? k + 1 : k, c = j > 0 ? k - N : k, d = j < N - 1 ? k + N : k;
-    l[o * 2] = THREE.DataUtils.toHalfFloat((sf[b] - sf[a]) / ((b - a) * CELL));
-    l[o * 2 + 1] = THREE.DataUtils.toHalfFloat((sf[d] - sf[c]) / (((d - c) / N) * CELL));
+    l[o * 4] = THREE.DataUtils.toHalfFloat((sf[b] - sf[a]) / ((b - a) * CELL));
+    l[o * 4 + 1] = THREE.DataUtils.toHalfFloat((sf[d] - sf[c]) / (((d - c) / N) * CELL));
+    l[o * 4 + 2] = THREE.DataUtils.toHalfFloat(sf[b] - sf[k]); l[o * 4 + 3] = THREE.DataUtils.toHalfFloat(sf[d] - sf[k]);
   }
 
   /** One band of rows a frame after weather, so a storm over the whole hill never stalls the picture. */
@@ -90,7 +92,7 @@ export class GridTextures {
     const j0 = b * STAGE, n = Math.min(STAGE, N - j0), H = this.height.image.data as Float32Array, S = this.surf.image.data as Uint8Array, L = this.slope.image.data as Uint16Array;
     for (let j = j0; j < j0 + n; j++) for (let i = 0; i < N; i++) this.cell(j * N + i, i, j, H, S, L, j * N + i);
     const [h, s, l] = this.long;
-    (h.image.data as Float32Array).set(H.subarray(j0 * N, (j0 + n) * N)); (s.image.data as Uint8Array).set(S.subarray(j0 * N * 4, (j0 + n) * N * 4)); (l.image.data as Uint16Array).set(L.subarray(j0 * N * 2, (j0 + n) * N * 2));
+    (h.image.data as Float32Array).set(H.subarray(j0 * N, (j0 + n) * N)); (s.image.data as Uint8Array).set(S.subarray(j0 * N * 4, (j0 + n) * N * 4)); (l.image.data as Uint16Array).set(L.subarray(j0 * N * 4, (j0 + n) * N * 4));
     h.needsUpdate = s.needsUpdate = l.needsUpdate = true;
     this.region.min.set(0, 0); this.region.max.set(N, n); this.at.set(0, j0);
     renderer.copyTextureToTexture(h, this.height, this.region, this.at);
@@ -118,7 +120,7 @@ export class GridTextures {
           const from = (bj + j) * N + bi, to = j * STAGE;
           sh.set(H.subarray(from, from + w), to);
           ss.set(S.subarray(from * 4, (from + w) * 4), to * 4);
-          sl.set(L.subarray(from * 2, (from + w) * 2), to * 2);
+          sl.set(L.subarray(from * 4, (from + w) * 4), to * 4);
         }
         this.sh.needsUpdate = this.ss.needsUpdate = this.sl.needsUpdate = true;
         this.region.min.set(0, 0);

@@ -17,7 +17,7 @@ export interface Facts {
   /** The business. A gun is running, the season has started, guests ever, days reported, crew ever used, something rented. */
   gun: boolean; season: boolean; guests: number; reports: number; crew: boolean; rented: boolean;
   /** Runs without trees on them, how far the best overgrown run is cleared, evening skiing, what is owed, and the rating. */
-  runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean;
+  runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean; /** Something is on the trailer behind a truck. */ hauled: boolean;
 }
 export interface Job {
   id: string; title: string;
@@ -61,14 +61,14 @@ export const JOBS: Job[] = [
   },
   {
     id: 'lot', title: `Plow ${LOT_DONE}% of the parking lot`, machine: 'truck',
-    how: [[['r1'], 'Switch to the truck'], [['cross'], 'Plow down'], [['dpadh'], 'Angle the plow so snow slides off to one side'], [[], 'Push the snow to the edges of the lot']],
+    how: [[['r1'], 'Get out, walk to the truck, then press the button below to get in'], [['triangle'], 'Get in'], [['cross'], 'Plow down'], [['dpadh'], 'Angle the plow so snow slides off to one side'], [[], 'Push the snow to the edges of the lot']],
     done: (f) => f.lot >= LOT_DONE, progress: (f) => (f.lot / LOT_DONE) * 100,
     line: (f) => (!f.blade ? 'Plow the lot: lower the plow' : `Plow the lot: ${whole(f.lot)}% of ${LOT_DONE}%`),
   },
   {
-    id: 'gun', title: 'Start the snow gun on a cold night', machine: 'any',
-    how: [[[], 'Walk to the yellow snow gun beside the bottom of Lantern'], [['triangle'], 'Set it to When it is cold. It needs about -2° in damp air'], [['options'], 'The Weather page shows how many cold hours tonight has']],
-    done: (f) => f.gun, line: () => 'Walk to the snow gun at the bottom of Lantern and start it',
+    id: 'gun', title: 'Start a snow gun on a cold night', machine: 'any',
+    how: [[[], 'You have three yellow snow guns, all beside Lantern. The first is near the bottom'], [['triangle'], 'Set it to When it is cold. It needs about -2° in damp air'], [['options'], 'The Weather page shows how many cold hours tonight has']],
+    done: (f) => f.gun, line: () => 'Walk to a snow gun beside Lantern and start it. The first is near the bottom',
   },
   {
     id: 'open', title: 'Open the hill for the winter', machine: 'any',
@@ -106,6 +106,11 @@ export const JOBS: Job[] = [
     done: (f) => f.loan <= 0, line: (f) => `$${Math.round(f.loan).toLocaleString('en-CA')} left on the loan`,
   },
   {
+    id: 'trailer', title: 'Haul something on the trailer', machine: 'any', extra: true,
+    how: [[['l2'], 'Back a truck up to the trailer beside the garage'], [['triangle'], 'Hitch it, then put a snow gun on it by hand, or ride a snowmobile up the ramp']],
+    done: (f) => f.hauled, line: () => 'Hitch the trailer beside the garage and load something',
+  },
+  {
     id: 'evening', title: 'Open for night skiing', machine: 'any', extra: true,
     how: [[[], 'Light a run from top to bottom with towers, then turn on evening skiing on the Runs page']],
     done: (f) => f.evening, line: () => 'Light a run with towers and open in the evening',
@@ -122,7 +127,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'run', extra: true, title: 'Ride Lantern from top to bottom', machine: 'ski',
-    how: [[['r1'], 'Switch to the skis or the snowboard. They wait at the top'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
+    how: [[['r1'], 'Get out of the machine, then walk to the lift and ride up'], [['r1', 'l1'], 'On foot: put on skis, or the snowboard'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
     done: (f) => f.ran > 0,
     line: (f) => (f.onTop ? 'Ride to the bottom of the run' : 'To ride it all: open the quick wheel, then Back to the top'),
   },

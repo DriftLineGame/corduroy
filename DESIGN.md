@@ -9,7 +9,8 @@ Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. v2.1 to v2.5 answer the owner's fir
 Both were built in one unattended night session, with the owner's permission to skip the stops for that session only.
 v2.6 to v2.9 fix the owner's later bug reports: a bouncing plow, missing ground, tires that dug, stiff snow, a slow truck and an awkward snowcat.
 Chunk 3 (v3.0) is live: skis, snowboard and walking. The owner then said the game kept crashing, and that skiing is a side quest, not the main game. v3.1 (live) cuts graphics memory by a third.
-Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. None of it has been tried on real hardware, and it is not on the public page yet.
+Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. v12.0 is the public build, and the owner has played it on an iPad ("so fun", 30 fps).
+v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. They are on the branch and not public yet.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -64,7 +65,7 @@ Models face +Z, and their +X is the machine's **left**.
 - **Anti-aliasing on High is MSAA**, not the TAA in the brief. TAA was not tried, so compare the two on the iPad if fine lines shimmer.
 - **See-through materials** must blend into the normals target (`setBlendMode` in `pipeline.ts`), or they leave dark squares.
 - **Machine sounds** are CC0 recordings (`public/audio`, 1.1 MB), made into steady loops by `tools/sound/build.py` and mixed in `src/audio/sound.ts`: idle, load and high layers per engine, plus tracks or tires, hydraulics and snow. Wind, chimes and menu sounds are still synthesized. OpenGameArt blocks AI tools and Freesound blocks automated search, so find sounds by web search and check each page's licence. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
-- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 6, and old versions step up through `MIGRATE` in `save.ts`.
+- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 7, and old versions step up through `MIGRATE` in `save.ts`.
 - **The to-do list** is `src/game/jobs.ts`. Add a job there when a chunk adds something to do, and take its line out of `LATER`. Finished jobs stay finished.
 - **Frame rate** is never limited by the game. `perf.ts` shrinks the picture when frames are slow, but if that does not help and frames sit at 33 ms, the device is holding the page to 30, so it aims for 30 at full sharpness.
 - **Tires and tracks only press snow.** They never dig (`SnowSurface` in `machines.ts`). A fully raised blade never cuts (`Blade.stowed`), and it is drawn where its edge really is (`Blade.shown`).
@@ -91,6 +92,13 @@ Models face +Z, and their +X is the machine's **left**.
 - **After a crash** `blackbox.ts` offers the autosave and lists what happened at the bottom of Settings.
 - **The headlamp** borrows one of the machine lamps, so no shaders are rebuilt.
 
+- **The trailer** (`sim/trailer.ts`) follows the ball on its truck and has no rigid body of its own. Its weight is taken out of the truck's change of speed. `game/haul.ts` hitches, loads and pins what is on the deck; loaded machines are skipped by the physics.
+- **Lift ends** share one file, `world/liftside.ts`: where people get on and off, the roped line, the booth windows, signs and fences. Drawing, collisions, guests and tests all read it. The rope is level for `LEVEL` metres at each end, the terrain is flat there, and `Hill.pads` keeps the snow `PAD_SNOW` deep so seats meet people at knee height.
+- **Signs, nets and rope posts** are one mesh (`game/liftside.ts`) whose pieces stand on whatever snow is there.
+- **Help** is `ui/help.ts`. `topicHere` picks the page from what is close by. Add a topic when something new needs explaining.
+- **Shaping a jump** (`shape` in `park.ts`) finds how much of the snow beside it to use, then levels the rest. An older version balanced weight instead of height and got stuck near 88% in deep snow.
+- **The snow shader is at its limit** of 16 textures on High. One more and the ground vanishes on WebGPU, while WebGL shows nothing wrong. Put new data in a spare channel, as the slope map does.
+
 ## Testing
 
 | Command | What it checks |
@@ -101,6 +109,9 @@ Models face +Z, and their +X is the machine's **left**.
 | `node tools/play/poses.cjs OUT "name|skier|{lean:.5}"` | Close-ups of any pose, on the look-test page |
 | `npm run winters -- normal 1 5 3` | Plays whole winters automatically: level, first seed, hills, winters each. Prints money, guests and stars |
 | `node tools/play/day.cjs open`, `crew`, `year`, `peak` or `park` | Running the hill by controller: snowmaking, opening, guests, faults, crew, garage, seasons, the second mountain, the park |
+| `node tools/play/haul.cjs OUT load` or `tow` | The trailer: hitch, load, tow, save, unload, and the help page |
+| `node tools/play/guests.cjs OUT base` or `top` | Guests buy tickets, walk the line and sit down; seat height; pictures of both ends of the lift |
+| `node tools/play/limits.cjs OUT high day` | WebGPU errors and textures per shader. Run it for `medium` and `high`, `day` and `night`, after touching any material |
 | `node tools/play/heal.cjs OUT once` | The game repairs a missing ground |
 | `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
 | `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |

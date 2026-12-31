@@ -102,6 +102,21 @@ export class FineSnow {
     if (j < d.j0) d.j0 = j; if (j > d.j1) d.j1 = j;
   }
 
+  /** Loose snow around a grid point loses its sharp tips and edges, the way a fresh heap settles. Nothing is made or lost. */
+  soften(k: number): void {
+    const ci = (k % N) * PER, cj = Math.floor(k / N) * PER, g = this.g;
+    const up = (i: number, j: number) => g.sample(g.surface, FineSnow.pos(i), FineSnow.pos(j)) + this.h(i, j);
+    for (let t = 0; t < 2; t++) for (let b = -PER / 2; b < PER / 2; b++) for (let a = -PER / 2; a < PER / 2; a++) {
+      const i = ci + a, j = cj + b, s = this.s(i, j);
+      if (s < 0.03 || i < 1 || j < 1 || i >= GN - 1 || j >= GN - 1) continue;
+      const e = up(i + 1, j), w = up(i - 1, j), n = up(i, j - 1), q = up(i, j + 1), over = up(i, j) - (e + w + n + q) / 4;
+      if (over < 0.02) continue;
+      const m = Math.min(s, (over - 0.01) * 0.8) / 4;
+      this.set(i, j, this.h(i, j) - m * 4, Math.max(0, s - m * 4) || -0.05); this.carry(i, j, -m * 4 * WORKED);
+      for (const [x, y] of [[i + 1, j], [i - 1, j], [i, j - 1], [i, j + 1]]) { this.set(x, y, this.h(x, y) + m, Math.max(0, this.s(x, y)) + m); this.carry(x, y, m * WORKED); }
+    }
+  }
+
   /** Move one grid point's share of the fine layer into the grid. The drawn surface does not move. */
   fold(k: number): void {
     this.pending.delete(k);
@@ -143,7 +158,9 @@ export class FineSnow {
 
   /** Fold every waiting point that ok allows, or all of them. */
   settle(ok?: (x: number, z: number) => boolean): void {
-    for (const k of [...this.pending]) if (!ok || ok((k % N) * CELL - HALF, Math.floor(k / N) * CELL - HALF)) this.fold(k);
+    const L = [...this.pending].filter((k) => !ok || ok((k % N) * CELL - HALF, Math.floor(k / N) * CELL - HALF));
+    for (const k of L) this.soften(k);
+    for (const k of L) this.fold(k);
   }
 
   /** Mass not folded in yet, kg. */

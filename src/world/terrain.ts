@@ -154,6 +154,8 @@ export class Terrain {
           const t = clamp(((x - LB[0]) * lx + (z - LB[1]) * lz) / ll, 0, 1);
           const dl = Math.hypot(x - LB[0] - lx * t, z - LB[1] - lz * t);
           wild = Math.min(wild, 0.25 + 0.75 * smooth(6, 26, dl));
+          // level ground where people get on and off the lift
+          for (const e of [0, 1]) { const L = Math.sqrt(ll), ox = e ? LT[0] : LB[0], oz = e ? LT[1] : LB[1], u = ((x - ox) * lx + (z - oz) * lz) / L * (e ? -1 : 1), v = Math.abs(((x - ox) * -lz + (z - oz) * lx) / L), out = Math.hypot(Math.max(0, -6 - u, (u - 10) / (e ? 2.4 : 1)), Math.max(0, v - (e ? 10 : 6.5)) / (e ? 1.7 : 1)); if (out < 10) { h = lerp(h, e ? 174.5 : 0.05, smooth(10, 0, out)); wild *= smooth(0, 10, out); } }
         }
         if (x > -870 && x < 30 && z > -750 && z < -240) {
           let up = 0, sum = 0, most = 0;

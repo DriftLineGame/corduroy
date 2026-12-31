@@ -7,6 +7,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 export const MODELS = {
   snowcat: 'models/snowcat.glb',
   truck: 'models/truck.glb',
+  yard: 'models/yard.glb',
   skier: 'models/skier.glb',
   boarder: 'models/boarder.glb',
   trees: 'models/trees.glb',

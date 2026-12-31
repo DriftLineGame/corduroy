@@ -1,5 +1,35 @@
 # Changelog
 
+## 13.0 – A new lift, a real lift line and a ticket booth
+- The lift is remodelled from the ground up: rounded stations over a big wheel that turns, straight round towers with ladders and walkways, and padded chairs on a proper long hanger.
+- Seats come through at knee height at both ends. The ground there is level, and crews keep the snow at the right depth.
+- Both ends have an operator's cabin, someone on duty, signs and safety nets. The second mountain's lift is new too.
+- Guests walk from the lot to a ticket booth with two windows, wait their turn and buy a ticket. People with season passes go straight to the lift.
+- A roped line leads to the lift. Guests walk it two by two, wait at the red board, step up once the chair ahead has passed, and sit down when theirs arrives.
+- Skiers no longer slide sideways when they start a run.
+- You get moving much faster on skis in wet snow.
+- New optional job: haul something on the trailer.
+
+## 12.6 – The trailer
+- A flat trailer waits beside the garage. Back a truck up to it and press Triangle to hitch it.
+- It carries a snowmobile and a snow gun, or two of either. Ride the snowmobile up the ramp; put a gun on by hand or from the tow bar.
+- It follows, folds and backs up like a real one. A load makes the truck slower to start and to stop. It bumps into poles, buildings and machines.
+- "Fetch the trailer" in the quick wheel brings it to your truck if it gets stuck.
+
+## 12.5 – Help with a question mark, and jumps that finish
+- Tap the ? on screen, press Share, or pick ? Help in the quick wheel. It opens on whatever you are standing next to: jumps, grooming, plowing, snow guns, the trailer, opening the hill, or getting around.
+- Fixed: a jump in deep snow stuck at about 88% and lost shape with more presses. Three presses now reach 100%. If there is too little snow beside it, the game says so and how far it can get.
+
+## 12.4 – Hop in, hop out, and better plowing
+- Get out of any machine where it stands and walk to the next one. Triangle gets in, R1 gets out.
+- Put on skis (R1) or the snowboard (L1) wherever you are standing, and take them off the same way.
+- Speed, info, the current job and the buttons stay on screen. The quick wheel or Settings can put them away until the game is next opened.
+- A new resort has three snow guns, each beside its own water. Older saves get the two extra guns too.
+- Plowed snow holds together: the blade carries a real, rounded mound in front instead of losing it off the sides, and angling the blade lets it run off that end.
+- A plow leaves a thin, patchy skin of snow. A second pass takes off most of it.
+- Banks have smooth sides, with no pyramid spikes, dark triangles or white slivers. Snow spray has ragged edges.
+- The trucks no longer tip over easily, and nothing sinks into the ground on its side.
+
 ## 12.0 – The second mountain
 - Lease Gannet Peak, the mountain behind yours, for $700,000: its own lift and two runs, Skyline and Gale, above the trees.
 - It snows more and melts less up there, and wind stops its lift sooner. Guests ride it, and so can you.
