@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1 – Lighter and safer
+- The game uses about a third less graphics memory on High, from 993 to 631 MB at iPad size, and looks the same. Running out of memory is the most likely reason it closed by itself.
+- The picture no longer changes sharpness every few seconds, which kept rebuilding large buffers.
+- If the game still closes by itself, it offers to carry on from the autosave next time, and writes down what happened at the bottom of Settings.
+- One bad frame no longer stops the game, and a stuck game saves and restarts.
+- Autosaves every two minutes instead of three.
+- Skiers and snowboarders fall much less easily.
+
 ## 3.0 – Ski, ride and walk
 - Ski and snowboard the runs you groom. Corduroy holds a hard turn, powder floats and slows you down, ice slides away, and slush drags. The snow's name is on screen next to your speed.
 - Jump anywhere: hold Cross and let go. Spin and flip with the left stick, grab with Square, and land it straight for points.

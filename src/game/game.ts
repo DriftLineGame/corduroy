@@ -6,6 +6,7 @@ import { QUALITY, type Preset, type Quality } from '../render/quality';
 import type { Wall } from '../world/solids';
 import { PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import { RunScorer, packSnow, unpackSnow } from '../world/snow';
+import { BlackBox } from './blackbox';
 import { Clock, temperature } from './clock';
 import { FlyCam } from './flycam';
 import { MachineCam } from './machinecam';
@@ -35,7 +36,7 @@ import { Folk, PEOPLE, PERSON_NAME, type Person } from './folk';
 import { RiderCam, VIEW_NAME } from './ridercam';
 import type { PersonId, SkiEvent } from '../sim/skier';
 
-const AUTOSAVE = 180;
+const AUTOSAVE = 120;
 export const RELOAD = 'corduroy.reload';
 
 export class Game {
@@ -97,6 +98,9 @@ export class Game {
   private readonly focus = new THREE.Vector3();
   private readonly near: Near = { d: 0, s: 0, side: 0, i: 0 };
   private busy = false;
+  private readonly box = new BlackBox();
+  private readonly crash = BlackBox.landed();
+  private stumbles = 0;
 
   constructor(readonly renderer: THREE.WebGPURenderer, readonly input: Input, readonly settings: Settings, ui: HTMLElement) {
     this.q = QUALITY[settings.preset ?? 'medium'];
@@ -251,7 +255,17 @@ export class Game {
     try { saves = await store.list(); } catch (e) { console.warn(e); }
     this.menus.clear();
     this.menus.push({ ...titleScreen(this, saves), shown: () => this.settle() });
+    if (this.crash && !this.told) {
+      this.told = true;
+      const auto = saves.find((s) => s.id === 'auto'), again = BlackBox.past().filter((c) => Date.now() - c.at < 36e5).length > 1 && this.settings.preset !== 'low';
+      this.menus.push(dialog('The game closed by itself last time', `${auto ? 'Your progress was saved just before.' : 'Sorry about that.'} What happened is written down at the bottom of Settings.${again ? ' It has happened more than once today, so a lighter graphics level may help.' : ''}`, [
+        ...(auto ? [button('Carry on where I was', () => void this.loadSlot('auto'), { first: true })] : []),
+        ...(again ? [button(`Use ${this.settings.preset === 'high' ? 'Medium' : 'Low'} graphics`, () => { this.preset = this.settings.preset === 'high' ? 'medium' : 'low'; this.settle(); })] : []),
+        button('Go to the title', () => this.menus.pop())], () => this.menus.pop()));
+    }
   }
+
+  private told = false;
 
   /** Dress the mountain for the title: a fresh corduroy strip with the cat at work on it. */
   private stage(): void {
@@ -525,6 +539,20 @@ export class Game {
     requestAnimationFrame(this.frame);
     const raw = now - this.last;
     this.last = now;
+    try { this.turn(raw); this.stumbles = 0; } catch (e) { this.stumble(e); }
+  };
+  /** One bad frame is skipped. A second of them in a row means something is stuck: save what there is and start again. */
+  private stumble(e: unknown): void {
+    this.box.error = String((e as Error)?.message ?? e).slice(0, 160);
+    if (++this.stumbles === 1) console.error(e);
+    if (this.stumbles !== 60) return;
+    // twice in one visit means restarting does not help, so stop and say so
+    const n = Number(sessionStorage.getItem('corduroy.stuck')) + 1;
+    sessionStorage.setItem('corduroy.stuck', String(n));
+    if (n <= 2) void this.reload(false);
+    else { this.menus.clear(); this.fail('Something in this game is stuck', `${this.box.error}. Load an older save from the title screen. The details are at the bottom of Settings.`); }
+  }
+  private turn(raw: number): void {
     if (raw > 0) this.perf.frame(raw);
     const dt = Math.min(0.066, Math.max(0.001, raw / 1000)), i = this.input;
     i.poll(dt);
@@ -538,7 +566,8 @@ export class Game {
     if (this.perf.adapt(dt, this.settings.dynamicRes)) this.resize();
     const info = this.renderer.info.render as any;
     this.bar.update(dt, this.settings.debug, this.perf, info.drawCalls, info.triangles, (this.dpr() * this.perf.scale).toFixed(2), this.clock.time);
-  };
+    this.box.tick(dt, () => ({ preset: this.q.preset, minutes: Math.round(performance.now() / 60000), pixels: `${this.renderer.domElement.width}x${this.renderer.domElement.height}`, doing: this.playing ? (this.at >= 0 ? `driving the ${this.machines[this.at].id === 'cat' ? 'snowcat' : 'truck'}` : this.who ? PERSON_NAME[this.who.id].toLowerCase() : 'flying') : 'on the title screen' }));
+  }
 
   private play(dt: number): void {
     const i = this.input;

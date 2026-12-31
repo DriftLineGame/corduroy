@@ -8,7 +8,7 @@ import { pickPreset } from './game/perf';
 import { loadSettings, saveSettings } from './game/settings';
 import { Input } from './input/input';
 import { Guard } from './render/guard';
-import { QUALITY } from './render/quality';
+import { setupModels } from './render/assets';
 import { Splash } from './ui/splash';
 import { h } from './ui/dom';
 import { fetchLoops } from './audio/loops';
@@ -25,11 +25,11 @@ async function main(): Promise<void> {
   splash.say('Loading');
   // let the splash paint before the heavy work starts
   await new Promise((r) => setTimeout(r, 120));
-  const q = QUALITY[settings.preset ?? 'medium'];
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: q.msaa, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') || Guard.fallback });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') || Guard.fallback });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
+  setupModels(renderer);
   const game = new Game(renderer, input, settings, ui);
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
     (window as any).game = game;

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
+import { packNormalToRGB, sample, unpackRGBToNormal } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { TSL } from './tsl';
@@ -19,14 +20,16 @@ export class Pipeline {
     renderer.toneMapping = THREE.AgXToneMapping;
     const rp = (this.rp = new (THREE as any).RenderPipeline(renderer));
     rp.outputColorTransform = false;
-    const sp: any = pass(scene, camera);
+    const sp: any = pass(scene, camera, { samples: q.msaa ? 4 : 0 } as any);
     let c: any;
     if (q.gtao) {
       // see-through materials blend into the normals like they do into the colour, so spray and glass leave no trace
-      const targets: any = mrt({ output, normal: normalView });
+      const targets: any = mrt({ output, normal: packNormalToRGB(normalView) });
       targets.setBlendMode('normal', new (THREE as any).BlendMode((THREE as any).MaterialBlending));
       sp.setMRT(targets);
-      const depth = sp.getTextureNode('depth'), nor = sp.getTextureNode('normal');
+      // one byte per part of a normal is plenty here, and halves the second biggest thing in graphics memory
+      const flat = sp.getTexture('normal'); flat.type = THREE.UnsignedByteType; flat.format = THREE.RGBAFormat;
+      const depth = sp.getTextureNode('depth'), packedNor = sp.getTextureNode('normal'), nor: any = sample((at: any) => unpackRGBToNormal(packedNor.sample(at)));
       const a: any = ao(depth, nor, camera as any);
       a.resolutionScale = 0.5;
       a.samples.value = q.aoSamples;

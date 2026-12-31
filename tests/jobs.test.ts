@@ -60,5 +60,10 @@ describe('picture sharpness', () => {
     const p = new Perf(); run(p, (s) => 25 * s * s, 1000 / 60, 60);
     expect(p.held).toBe(false); expect(p.scale).toBeLessThan(0.9); expect(p.scale).toBeGreaterThanOrEqual(0.7); expect(p.average()).toBeLessThan(26);
   });
+  it('does not keep changing the picture size, because every change rebuilds the screen buffers', () => {
+    const p = new Perf(); let n = 0;
+    for (let t = 0; t < 600_000;) { const ms = 17.5 * p.scale * p.scale + 1.6; p.frame(ms); if (p.adapt(ms / 1000, true)) n++; t += ms; }
+    expect(p.scale).toBeGreaterThan(0.75); expect(n).toBeLessThan(12);
+  });
   it('leaves a fast device alone', () => { const p = new Perf(); run(p, () => 9, 1000 / 60, 30); expect(p.scale).toBe(1); });
 });
