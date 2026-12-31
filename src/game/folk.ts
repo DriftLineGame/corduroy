@@ -38,7 +38,11 @@ export class Person {
   get ski(): Skier | null { return this.id === 'foot' ? null : (this.sim as Skier); }
   get walker(): Walker | null { return this.id === 'foot' ? (this.sim as Walker) : null; }
   /** Forget easing, after being put somewhere else. */
-  settle(): void { this.off = 0; this.last = NaN; this.fallen = this.roll = 0; this.rider.change(0); }
+  settle(): void { this.sat = 0; this.pose.sit = 0; this.off = 0; this.last = NaN; this.fallen = this.roll = 0; this.rider.change(0); }
+
+  /** On the chairlift: 0 not, up to 1 when settled in the seat. */
+  private sat = 0;
+  seat(yaw: number, k: number): void { this.sat = k; const s = this.sim as { heading: number; v?: THREE.Vector3 }; s.heading = yaw; s.v?.set(0, 0, 0); }
 
   /** Dress the figure in what the simulation says. fp: 0 to 1, seen through its own eyes. */
   show(dt: number, fp: number): void {
@@ -46,7 +50,11 @@ export class Person {
     this.t += dt;
     p.time = this.t;
     p.fp = fp;
-    if (this.walker) this.afoot(this.walker, dt); else this.riding(this.ski!, dt);
+    if (this.sat > 0) {
+      const root = this.rider.root, y = (this.sim as { heading: number }).heading;
+      Object.assign(p, { sit: this.sat, lean: 0, tip: 0, crouch: 0.1, tuck: 0, wedge: 0, skate: 0, plant: 0, air: 0, grab: 0, twist: 0, gait: 0, left: 0, right: 0, fallen: 0, back: 0 });
+      this.yaw = y; this.q.setFromAxisAngle(UP, y); root.quaternion.setFromAxisAngle(UP, y - (this.id === 'board' ? Math.PI / 2 : 0)); root.position.copy(this.sim.p); this.mid.set(this.sim.p.x, this.sim.p.y + 1.1, this.sim.p.z);
+    } else if (this.walker) this.afoot(this.walker, dt); else this.riding(this.ski!, dt);
     this.rider.pose(p, dt);
     this.rider.root.updateMatrixWorld(true);
   }

@@ -13,6 +13,11 @@ export const MODELS = {
   garage: 'models/base_a.glb',
   lodge: 'models/base_b.glb',
   lift: 'models/lift.glb',
+  sled: 'models/sled.glb',
+  park: 'models/park.glb',
+  props: 'models/props.glb',
+  crowdSki: 'models/crowd_ski.glb',
+  crowdBoard: 'models/crowd_board.glb',
   treeColor: 'models/tree_imp_color.webp',
   treeNormal: 'models/tree_imp_normal.webp',
 } as const;

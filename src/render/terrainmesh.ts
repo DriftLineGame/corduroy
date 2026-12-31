@@ -31,6 +31,8 @@ export class Ground {
   readonly time = uniform(0);
   /** How strongly the long-distance shadow map applies; zero at night so lamps are not dimmed. */
   readonly farShadow = uniform(1);
+  /** Light towers switched on, 0 to 1. */
+  readonly towers = uniform(0);
   private readonly lo: Float32Array;
   private readonly hi: Float32Array;
   private readonly bn = SIZE / BC;
@@ -207,7 +209,7 @@ export class Ground {
     m.roughnessNode = R.rough;
     m.normalNode = normalize(cameraViewMatrix.transformDirection(R.n));
 
-    const farSh = texture(tex.shadow, xz.add(HALF).div(SIZE)).r;
+    const farMap = texture(tex.shadow, xz.add(HALF).div(SIZE)), farSh = farMap.r;
     m.receivedShadowNode = Fn(([s]: any) => s.mul(mix(float(1), farSh, smoothstep(55, 130, dist).mul(this.farShadow))));
 
     // light bleeding through snow: shadows and grazing slopes keep a cold inner glow
@@ -228,6 +230,8 @@ export class Ground {
       })();
       emis = emis.add(sky.sunColor.mul(glint).mul(5.5).mul(mix(float(1), farSh, this.farShadow)));
     }
+    // light towers: warm pools on the snow, a little stronger on slopes that face up
+    emis = emis.add(R.col.mul(vec3(1.0, 0.84, 0.60)).mul(farMap.g.mul(this.towers)).mul(R.n.y.mul(0.5).add(0.1)).mul(0.95));
     m.emissiveNode = emis;
 
     this.mesh = new THREE.Mesh(g, m);

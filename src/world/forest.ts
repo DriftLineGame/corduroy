@@ -15,6 +15,8 @@ export class Forest {
   readonly kind: Uint8Array;
   /** 0 wild, otherwise the run (1 to 3) whose clearing removes it. */
   readonly run: Uint8Array;
+  /** 1 once a tree has been cut or mulched. */
+  readonly gone: Uint8Array;
   /** Canopy height per 8 m cell for long-distance shadows and ground shade. */
   readonly canopy: Float32Array;
   static readonly CG = 8;
@@ -95,17 +97,16 @@ export class Forest {
     this.kind = Uint8Array.from(kd);
     this.run = Uint8Array.from(rn);
     this.y = new Float32Array(n);
+    this.gone = new Uint8Array(n);
     this.yaw = new Float32Array(n);
     this.canopy = new Float32Array(Forest.CN * Forest.CN);
     const counts = new Uint32Array(Forest.BN * Forest.BN + 1);
     for (let i = 0; i < n; i++) {
       this.y[i] = t.height(this.x[i], this.z[i]);
       this.yaw[i] = hash2(i, 9, 9) * Math.PI * 2;
-      const ci = clamp(Math.floor((this.x[i] + HALF) / Forest.CG), 0, Forest.CN - 1), cj = clamp(Math.floor((this.z[i] + HALF) / Forest.CG), 0, Forest.CN - 1);
-      if (!this.run[i]) this.canopy[cj * Forest.CN + ci] += this.height(i) * 0.42;
       counts[this.bucket(this.x[i], this.z[i]) + 1]++;
     }
-    for (let i = 0; i < this.canopy.length; i++) this.canopy[i] = Math.min(16, this.canopy[i]);
+    this.shade();
     for (let i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
     this.bucketStart = counts;
     this.bucketItems = new Uint32Array(n);
@@ -119,13 +120,24 @@ export class Forest {
     return Forest.HEIGHTS[this.kind[i]] * this.scale[i];
   }
 
+  /** Work out the canopy again from the trees still standing. */
+  shade(): void {
+    this.canopy.fill(0);
+    for (let i = 0; i < this.n; i++) {
+      if (this.gone[i] || (this.run[i] && this.run[i] < 4)) continue;
+      const ci = clamp(Math.floor((this.x[i] + HALF) / Forest.CG), 0, Forest.CN - 1), cj = clamp(Math.floor((this.z[i] + HALF) / Forest.CG), 0, Forest.CN - 1);
+      this.canopy[cj * Forest.CN + ci] += this.height(i) * 0.42;
+    }
+    for (let i = 0; i < this.canopy.length; i++) this.canopy[i] = Math.min(16, this.canopy[i]);
+  }
+
   bucket(x: number, z: number): number {
     const i = clamp(Math.floor((x + HALF) / Forest.BG), 0, Forest.BN - 1), j = clamp(Math.floor((z + HALF) / Forest.BG), 0, Forest.BN - 1);
     return j * Forest.BN + i;
   }
 
   /** Call fn for every standing tree within r of a point. */
-  around(x: number, z: number, r: number, cleared: number, fn: (i: number, dx: number, dz: number) => void): void {
+  around(x: number, z: number, r: number, fn: (i: number, dx: number, dz: number) => void): void {
     const g = Forest.BG, bn = Forest.BN;
     const i0 = clamp(Math.floor((x - r + HALF) / g), 0, bn - 1), i1 = clamp(Math.floor((x + r + HALF) / g), 0, bn - 1);
     const j0 = clamp(Math.floor((z - r + HALF) / g), 0, bn - 1), j1 = clamp(Math.floor((z + r + HALF) / g), 0, bn - 1);
@@ -133,7 +145,7 @@ export class Forest {
       const b = j * bn + i;
       for (let k = this.bucketStart[b]; k < this.bucketStart[b + 1]; k++) {
         const t = this.bucketItems[k];
-        if (cleared & (1 << this.run[t]) && this.run[t]) continue;
+        if (this.gone[t]) continue;
         const dx = this.x[t] - x, dz = this.z[t] - z;
         if (dx * dx + dz * dz < r * r) fn(t, dx, dz);
       }

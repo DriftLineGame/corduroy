@@ -1,9 +1,11 @@
 import type { Game } from '../game/game';
 import { SLOTS, store, type SlotId, type SlotInfo } from '../game/save';
-import { SPEEDS, dateText, timeText } from '../game/clock';
+import { dateText, timeText } from '../game/clock';
 import { BlackBox } from '../game/blackbox';
 import { JOBS, LATER, type Job } from '../game/jobs';
-import { RUNS } from '../world/layout';
+import { PEAK, RUNS, ratingOf } from '../world/layout';
+import { badge, buildPage, crewPage, garagePage, moneyPage, overviewPage, reviewsPage, runsPage, weatherPage } from './resortpages';
+export { newGameScreen } from './resortpages';
 import { h } from './dom';
 import { glyph, type Glyph } from './icons';
 import { button, choice, slider, toggle, type Screen } from './menu';
@@ -42,16 +44,20 @@ export function dialog(title: string, text: string, buttons: HTMLElement[], back
   return { el: h('div.screen.dialog', null, h('div', { role: 'dialog', 'aria-label': title }, h('h2', null, title), h('p', null, text), h('div.list', { style: 'padding-left:.95rem' }, ...buttons))), back };
 }
 
-export type Tab = 'Overview' | 'To do' | 'Map' | 'Clock' | 'Settings' | 'Controls';
+export type Tab = 'Overview' | 'To do' | 'Map' | 'Weather' | 'Runs' | 'Crew' | 'Garage' | 'Money' | 'Reviews' | 'Build' | 'Settings' | 'Controls';
 /** The management tablet. The same sheet, with fewer tabs, serves the title screen. */
-export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Clock', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
+export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weather', 'Runs', 'Crew', 'Garage', 'Money', 'Reviews', 'Build', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
   let at = tabs.indexOf(start);
   const page = h('div.page');
   const bar = h('div.tabs');
-  const pages: Record<Tab, () => HTMLElement> = { Overview: () => overview(g), 'To do': () => todoPage(g), Map: () => mapPage(g), Clock: () => clockPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
+  const top = () => { g.menus.first(); page.scrollTop = 0; };
+  const go = (t: Tab) => { at = tabs.indexOf(t); draw(); top(); };
+  const pages: Record<Tab, () => HTMLElement> = {
+    Overview: () => overviewPage(g, go, () => g.menus.push(slotsScreen(g, 'save')), () => g.menus.push(slotsScreen(g, 'load'))), 'To do': () => todoPage(g), Map: () => mapPage(g), Weather: () => weatherPage(g), Runs: () => runsPage(g), Crew: () => crewPage(g),
+    Garage: () => garagePage(g), Money: () => moneyPage(g), Reviews: () => reviewsPage(g), Build: () => buildPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
   const draw = () => {
     bar.replaceChildren(
-      ...(tabs.length > 1 ? [glyph('l1'), ...tabs.map((t, i) => h(`button${i === at ? '.on' : ''}`, { type: 'button', onclick: () => { at = i; draw(); g.menus.first(); } }, t)), glyph('r1')] : [h('button.on', { type: 'button' }, tabs[0])]));
+      ...(tabs.length > 1 ? [glyph('l1'), ...tabs.map((t, i) => h(`button${i === at ? '.on' : ''}`, { type: 'button', onclick: () => go(t) }, t)), glyph('r1')] : [h('button.on', { type: 'button' }, tabs[0])]));
     page.replaceChildren(pages[tabs[at]]());
     page.scrollTop = 0;
   };
@@ -59,27 +65,16 @@ export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Clock
   const s: Screen = {
     el: h('div.screen.tablet', null, h('div.sheet', null, bar, page, h('div.foot', null, by(), menuHints()))),
     back: () => (g.playing && g.menus.top === s ? g.resume() : g.menus.pop()),
-    tab: tabs.length > 1 ? (d) => { at = (at + d + tabs.length) % tabs.length; draw(); g.menus.first(); } : undefined,
+    tab: tabs.length > 1 ? (d) => { at = (at + d + tabs.length) % tabs.length; draw(); top(); } : undefined,
   };
   return s;
-}
-
-function overview(g: Game): HTMLElement {
-  return h('div.two', null,
-    h('div.list', { style: 'padding-left:.95rem' },
-      button('Resume', () => g.resume(), { first: true }),
-      button('Save', () => g.save(g.slot).then(() => g.menus.refocus('Save')), { note: `Slot ${g.slot}` }),
-      button('Save to another slot', () => g.menus.push(slotsScreen(g, 'save'))),
-      button('Load game', () => g.menus.push(slotsScreen(g, 'load'))),
-      button('Save and quit to title', () => g.quit())),
-    h('div', null, h('h2', null, `${g.clock.date}, ${g.clock.time}`), runsTable(g)));
 }
 
 /** The checklist. Choosing a job puts it on the screen while driving. */
 function todoPage(g: Game): HTMLElement {
   const box = h('div.two');
   const row = (j: Job) => {
-    const done = g.jobs.finished.has(j.id), now = g.jobs.current(g.driving)?.id === j.id, fill = done ? 0 : Math.min(100, j.progress?.(g.facts()) ?? 0);
+    const done = g.jobs.finished.has(j.id), now = g.jobs.current(g.facts().machine)?.id === j.id, fill = done ? 0 : Math.min(100, j.progress?.(g.facts()) ?? 0);
     const inside = [h('span.tick', { 'aria-hidden': 'true' }, done ? '✓' : ''), h('div', null, h('b', null, j.title), done ? h('small', null, 'Done') : now ? h('small.now', null, 'On screen now') : null,
       ...(done ? [] : j.how.map(([gl, t]) => h('p', null, ...gl.map((x) => glyph(x)), h('span', null, t)))), fill > 0 ? h('div.bar', { role: 'img', 'aria-label': `${Math.floor(fill)}% there` }, h('i', { style: `width:${fill.toFixed(0)}%` })) : null)];
     return done ? h('div.job.done', null, ...inside)
@@ -90,7 +85,7 @@ function todoPage(g: Game): HTMLElement {
     box.replaceChildren(
       h('div', null, h('h2', null, left ? `To do: ${main.length - left} of ${main.length} done` : 'All jobs done'), ...main.map(row)),
       h('div', null, h('h2', null, 'Extra goals'), ...JOBS.filter((j) => j.extra).map(row),
-        h('h2', { style: 'margin-top:1.4rem' }, 'Coming later'), h('p.quiet', null, 'Not in the game yet, so there is nothing to do here for now.'),
+        h('h2', { style: 'margin-top:1.4rem' }, 'Coming later'),
         ...LATER.map(([t, d]) => h('div.job.later', null, h('span.tick', { 'aria-hidden': 'true' }, '–'), h('div', null, h('b', null, t), h('p', null, h('span', null, d))))),
         h('div.list', { style: 'padding:1rem 0 0 .95rem' }, button('Back to the hill', () => g.resume(), { first: !left }))));
     if (focus) g.menus.refocus(focus);
@@ -99,33 +94,17 @@ function todoPage(g: Game): HTMLElement {
   return box;
 }
 
-function runsTable(g: Game): HTMLElement {
-  return h('table.runs', null,
-    h('tr', null, h('th', null, 'Run'), h('th', null, 'Groomed'), h('th', null, 'Grade'), h('th', null, 'Snow')),
-    ...RUNS.map((r) => {
-      if (r.overgrown) return h('tr', null, h('td', null, r.name, h('small', null, ` ${r.id}`)), h('td', { colSpan: 3 }, h('small', null, 'Overgrown. Clearing it is coming later')));
-      const s = g.scores.score(r.id);
-      return h('tr', null, h('td', null, r.name, h('small', null, ` ${r.id}`)), h('td', null, `${s.percent.toFixed(0)}%`), h('td', null, s.grade === '-' ? 'None' : s.grade), h('td', null, `${Math.round(s.depth * 100)} cm`));
-    }));
-}
-
 function mapPage(g: Game): HTMLElement {
-  g.map.draw(g.pins());
-  return h('div.two', null, h('div.mapbox', null, g.map.el), h('div', null, h('h2', null, 'Runs'), runsTable(g),
-    h('p', { style: 'margin-top:1rem;color:var(--mist);line-height:1.45' }, 'Amber with stripes is groomed snow. The stripes show which way the machine went.'),
-    h('div.list', { style: 'padding:1rem 0 0 .95rem' }, button('Close map', () => g.resume(), { first: true }))));
-}
-
-function clockPage(g: Game): HTMLElement {
-  const now = h('h2', null, `${g.clock.date}, ${g.clock.time}`);
-  const go = (f: () => void) => () => { f(); g.timeJumped(); now.textContent = `${g.clock.date}, ${g.clock.time}`; };
-  return h('div', null, now,
-    choice('Clock speed', SPEEDS.map((s) => [s, s === 1 ? 'Real time' : `${s}x`] as [typeof s, string]), g.clock.speed, (v) => { g.clock.speed = v; }, 'Only the clock changes. Machines always move in real time.'),
-    toggle('Hold the clock to 12x while operating a machine', g.settings.slowClock, (v) => { g.settings.slowClock = v; g.changed(); }),
-    h('div.list.inset', { style: 'padding-top:1rem' },
-      button('Skip to opening', go(() => g.clock.skipTo(9)), { note: '9:00' }),
-      button('Skip to closing', go(() => g.clock.skipTo(15.5)), { note: '15:30' }),
-      button('Skip one hour', go(() => g.clock.add(1)))));
+  const words = { groomed: 'Amber with stripes is groomed snow. The stripes show which way the machine went.', depth: 'Red is bare, orange is under 30 cm, pale blue is enough to open, and deep blue is over a metre.', guns: 'Blue circles are how far each hydrant reaches. Yellow is where each snow gun throws today.', light: 'Yellow circles are lit by towers. The runs need light all the way down to open in the evening.' };
+  const say = h('p.quiet0', null, words[g.map.layer]);
+  const draw = () => { g.map.draw(g.pins()); say.textContent = words[g.map.layer]; };
+  draw();
+  return h('div.two', null, h('div.mapbox', null, g.map.el), h('div', null,
+    ...(g.hill.resort.s.peak ? [choice('Mountain', [[false, 'Tideline'], [true, PEAK.name]] as [boolean, string][], g.map.far, (v) => { g.map.far = v; draw(); })] : []),
+    choice('Show', [['groomed', 'Grooming'], ['depth', 'Snow depth'], ['guns', 'Snowmaking'], ['light', 'Light']] as [typeof g.map.layer, string][], g.map.layer, (v) => { g.map.layer = v; draw(); }), say,
+    h('table.runs', { style: 'margin-top:1rem' }, h('tr', null, h('th', null, 'Run'), h('th', null, 'Groomed'), h('th', null, 'Grade'), h('th', null, 'Snow')),
+      ...RUNS.map((r) => { const n = g.hill.trails.brush(r.id), s = g.scores.score(r.id); return h('tr', null, h('td', null, badge(ratingOf(r)), ` ${r.name}`), ...(n ? [h('td', { colSpan: 2 }, `${n} trees left`)] : [h('td', null, `${s.percent.toFixed(0)}%`), h('td', null, s.grade === '-' ? 'None' : s.grade)]), h('td', null, `${Math.round(s.depth * 100)} cm`)); })),
+    h('div.list', { style: 'padding:1rem 0 0 .95rem' }, button('Back to the hill', () => g.resume(), { first: true }))));
 }
 
 function settingsPage(g: Game): HTMLElement {
@@ -139,10 +118,13 @@ function settingsPage(g: Game): HTMLElement {
     h('h3', null, 'Sound'),
     slider('Machines', s.machines, 0, 1, 0.05, pct, on('machines')),
     slider('Wind and snow', s.ambience, 0, 1, 0.05, pct, on('ambience')),
+    slider('Music', s.music, 0, 1, 0.05, pct, on('music')),
     slider('Menus and chimes', s.interface, 0, 1, 0.05, pct, on('interface')),
     h('h3', null, 'Controls'),
     slider('Look speed', s.look, 0.3, 2, 0.1, (v) => `${v.toFixed(1)}x`, on('look')),
     toggle('Invert up and down', s.invertY, on('invertY')),
+    toggle('Help with driving', s.steady, on('steady'), 'The snowcat holds its line when you let go of the stick'),
+    toggle('Hold the clock to 12x while operating a machine', s.slowClock, on('slowClock')),
     toggle('Rumble', s.rumble, on('rumble'), 'If the controller and browser support it'),
     h('h3', null, 'Reading'),
     slider('Text size', s.textScale, 0.8, 1.4, 0.05, pct, on('textScale')),
@@ -157,7 +139,7 @@ function controlsPage(g: Game): HTMLElement {
     ...k(['r2'], 'Go'), ...k(['l2'], 'Brake, then reverse'), ...k(['lstick'], 'Steer'), ...k(['rstick'], 'Look around'),
     ...k(['cross'], 'Main tool: tiller, or plow on the truck'), ...k(['square'], 'Blade down or up (snowcat)'),
     ...k(['dpadv'], 'Raise or lower the blade'), ...k(['dpadh'], 'Angle the blade'), ...k(['circle'], 'Tap for the handbrake'),
-    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['l1', 'r1'], 'On foot, skis, snowboard, snowcat, truck'), ...k(['options'], 'Tablet and pause')))] : [];
+    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['l1', 'r1'], 'On foot, skis, snowboard, then each machine'), ...k(['triangle'], 'Whatever the prompt says: fuel, tow, fix, ride, open'), ...k(['options'], 'Tablet and pause')))] : [];
   const ride = h('div', null, h('h2', null, 'Skis and snowboard'), h('div.keys', null,
     ...k(['lstick'], 'Turn. In the air: spin, and up or down to flip'), ...k(['r2'], 'Push off, then tuck to go faster'), ...k(['l2'], 'Brake'),
     ...k(['cross'], 'Hold, then let go to jump'), ...k(['square'], 'Grab in the air'), ...k(['circle'], 'Tap for a quick stop'), ...k(['circle'], 'Hold for the quick wheel: back to the top, headlamp', 'Tab'),

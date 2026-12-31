@@ -3,8 +3,8 @@ import type { Quality } from '../render/quality';
 import type { MachineView } from './view';
 
 const WARM = 0xffe2b8;
-// part, direction, candela, cone, tilt down
-const SPOTS = [['light_head', 1, 85, 0.62, 0.07], ['light_rear', -1, 34, 1.0, 0.36], ['light_work', 1, 60, 0.85, 0.22]] as const;
+// part, direction, strength, cone, tilt down. They fade slower than real lamps, or the plow and blade right in front burn out
+const SPOTS = [['light_head', 1, 38, 0.62, 0.07], ['light_rear', -1, 17, 1.0, 0.36], ['light_work', 1, 28, 0.85, 0.22]] as const;
 
 /**
  * One set of real lamps that moves to whichever machine is being driven. The lights always exist,
@@ -18,7 +18,7 @@ export class LampRig {
 
   constructor(q: Quality) {
     for (const [i, [, , , angle]] of SPOTS.entries()) {
-      const l = new THREE.SpotLight(WARM, 0, 160, angle, 0.7, 1.35);
+      const l = new THREE.SpotLight(WARM, 0, 160, angle, 0.7, 1);
       if (i < q.lampShadows) {
         l.castShadow = true;
         l.shadow.camera.layers.enable(2);
@@ -57,7 +57,7 @@ export class LampRig {
     this.on = on; this.worn = worn;
     SPOTS.forEach(([, , power], i) => {
       const l = this.spots[i];
-      l.intensity = !on ? 0 : worn ? (i ? 0 : 46) : power;
+      l.intensity = !on ? 0 : worn ? (i ? 0 : 22) : power;
       l.shadow.autoUpdate = on;
       l.shadow.needsUpdate = true;
     });

@@ -6,17 +6,25 @@ const { float, max, mix, normalMap, normalWorldGeometry, positionWorld, position
 let grit: THREE.Texture;
 export const setGrit = (t: THREE.Texture) => { grit = t; };
 
+/** Repaint: swap one body colour for another, keeping its wear, dirt and shading. */
+export interface Paint { from: 'red' | 'teal'; to: number }
 export interface MachineLook {
+  paint?: Paint;
   /** 0 clean, 1 buried. Machines left out in storms gather snow on everything that faces up. */
   snow: { value: number };
 }
 
 /** Baked machine or building material plus a live layer of settled snow. */
-export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLook, opts: { snowScale?: number } = {}): THREE.MeshStandardNodeMaterial {
+export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLook, opts: { snowScale?: number; /** Each copy has its own paint colour, which must not reach tyres, trim or glass. */ paint?: boolean } = {}): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = src.name;
   const st = uv();
-  const base = src.map ? texture(src.map, st).rgb : vec3(src.color.r, src.color.g, src.color.b);
+  let base: any = src.map ? texture(src.map, st).rgb : vec3(src.color.r, src.color.g, src.color.b);
+  if (look.paint && src.map) {
+    const red = look.paint.from === 'red', c = new THREE.Color(look.paint.to), k = base, main = red ? k.r : k.b, other = red ? k.g : k.r;
+    const on = smoothstep(red ? 0.36 : 0.62, red ? 0.20 : 0.40, other.div(main.max(0.001))).mul(smoothstep(0.02, 0.07, main));
+    base = mix(k, vec3(c.r, c.g, c.b).mul(main.div(red ? 0.42 : 0.125)), on);
+  }
   const orm = src.roughnessMap ? texture(src.roughnessMap, st) : null;
   const k = opts.snowScale ?? 1;
   const n1 = texture(grit, positionLocal.xz.mul(0.35 * k).add(positionLocal.y.mul(0.21))).b;
@@ -25,6 +33,7 @@ export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLo
   const lie = smoothstep(float(1.02).sub(look.snow as any), float(1.16).sub(look.snow as any), up.mul(0.62).add(n1.mul(0.42)).add(n2.mul(0.16))).mul(smoothstep(0.05, 0.35, up));
   m.colorNode = mix(base, vec3(0.88, 0.91, 0.96).mul(n2.mul(0.2).add(0.86)), lie);
   m.roughnessNode = mix(orm ? orm.g : float(src.roughness), 0.85, lie);
+  if (opts.paint) { const own = (TSL as any).varyingProperty('vec3', 'vInstanceColor'), low = base.r.min(base.g).min(base.b), body = smoothstep(0.22, 0.42, low).mul(orm ? float(1).sub(smoothstep(0.2, 0.5, orm.b)) : float(1)).mul(float(1).sub(lie)); m.colorNode = (m.colorNode as any).mul(mix(vec3(1, 1, 1).div(own.max(0.02)), vec3(1, 1, 1), body)); }
   m.metalnessNode = mix(orm ? orm.b : float(src.metalness), 0, lie);
   if (orm) m.aoNode = orm.r;
   if (src.normalMap) m.normalNode = normalMap(texture(src.normalMap, st));

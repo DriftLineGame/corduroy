@@ -6,7 +6,7 @@
   await g.toTitle();
   for (const part of list.split(';;')) {
     const k = part.indexOf(':'), name = part.slice(0, k).trim(), js = part.slice(k + 1);
-    if (name !== 'title') await g.ev((s) => { if (!game.playing) { game.menus.clear(); game.newGame([]); } return new Function('game', s)(game); }, js);
+    if (name !== 'title') await g.ev(async (s) => { if (!game.playing) { game.menus.clear(); await game.found('1', 'normal', {}, false, 7); } return new Function('game', s)(game); }, js);
     await g.lite(1); await g.frames(3);
     const i = await g.ev(() => { const r = game.renderer.info.render; return [r.drawCalls, r.triangles]; });
     await g.lite(); // stop drawing so the capture is quick

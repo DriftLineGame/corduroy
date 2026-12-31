@@ -26,7 +26,7 @@
   if (mode === 'lost') {
     // the graphics chip resets in the middle of a job: the game must come back where it was
     await g.toTitle();
-    const was = await g.ev(() => { game.menus.clear(); game.newGame([]); const m = game.machines[0]; m.place(100, 250, 1); window.old = 1; game.renderer.onDeviceLost({ api: 'test', message: 'made up' }); return m.body.p.toArray(); });
+    const was = await g.ev(async () => { game.menus.clear(); await game.found('1', 'normal', {}, false, 7); const m = game.machines[0]; m.place(100, 250, 1); window.old = 1; game.renderer.onDeviceLost({ api: 'test', message: 'made up' }); return m.body.p.toArray(); });
     await g.p.waitForFunction('!window.old && window.game?.playing', null, { timeout: 60000 });
     const now = await g.ev(() => game.machines[0].body.p.toArray());
     const off = Math.hypot(...now.map((v, k) => v - was[k]));
@@ -34,7 +34,7 @@
     return g.close();
   }
   await g.toTitle();
-  await g.ev(() => { game.menus.clear(); game.newGame([]); });
+  await g.ev(async () => { game.menus.clear(); await game.found('1', 'normal', {}, false, 7); });
   console.log('in game', said.length, g.logs.slice(0, 2).join(' ').slice(0, 300));
   await g.shot(`${out}/heal-${mode}.jpg`);
   const broken = g.logs.filter((l) => /creation failed/.test(l)).length;

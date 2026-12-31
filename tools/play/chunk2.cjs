@@ -6,7 +6,7 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
 (async () => {
   const g = await require('./pad.cjs')({ query: 'webgl&test&lite', size: '640x360' });
   const wait = (ms) => g.p.waitForTimeout(ms), m = (k, i = 0) => g.ev(([k, i]) => { const x = game.machines[i]; return k === 'p' ? x.body.p.toArray() : k === 'kmh' ? x.speed * 3.6 : k === 'on' ? x.tiller.on : k === 'goal' ? x.blade.goal : k === 'yaw' ? x.blade.yaw : k === 'h' ? x.body.heading : x[k]; }, [k, i]);
-  await g.toTitle(); await g.tap('cross'); await g.p.waitForFunction('game.playing'); await wait(300);
+  await g.toTitle(); await g.start(); await wait(300);
   if (part === 'drive') {
     ok((await g.ev('game.at')) === 0 && (await m('hand')), 'starts in the snowcat with the brake on');
     await g.btn('r2'); await wait(4500); const v = await m('kmh'); ok(v > 15 && v < 22, 'R2 drives, km/h', v.toFixed(1));
@@ -23,22 +23,22 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
     await g.tap('cross'); await wait(900); ok((await m('goal', 1)) < 0, 'Cross drops the plow');
     const p1 = await m('p'); ok(Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) < 0.05, 'the snowcat stayed put', Math.hypot(p1[0] - p0[0], p1[2] - p0[2]).toFixed(3), 'truck was', Math.hypot(...(await m('p', 1)).map((v, i) => (i === 1 ? 0 : v - p1[i]))).toFixed(1), 'm away');
     await g.tap('l1'); await wait(500); ok((await g.ev('game.at')) === 0 && (await m('view')) === 1, 'L1 goes back, and its cab view was remembered');
-    const wheel = async (x, y) => { await g.btn('circle'); await wait(450); await g.axes(x, y, 0, 0); await g.frames(4); const f = await g.ev(() => document.querySelector('.wheel .focus')?.firstChild.textContent); await g.btn('circle', 0); await g.axes(0, 0, 0, 0); await g.frames(3); return f; };
-    const at = (i) => [Math.sin((i / 7) * 2 * Math.PI) * 0.95, -Math.cos((i / 7) * 2 * Math.PI) * 0.95];
-    const l0 = await m('lights'); const f1 = await wheel(...at(3)); ok(f1 === 'Lights' && (await m('lights')) !== l0, 'wheel:', f1);
-    const f2 = await wheel(...at(4)); ok(f2 === 'Wipers' && (await g.ev('game.views[0].wipers')), 'wheel:', f2);
-    const t0 = await g.ev('game.clock.hour'); const f3 = await wheel(...at(6)); await wait(200); ok(f3.startsWith('Reset') && (await g.ev('game.clock.hour')) - t0 > 0.15, 'wheel:', f3, 'costs time');
-    const f4 = await wheel(...at(5)); await wait(500); ok(f4 === 'Fly camera' && (await g.ev('game.at')) === -1, 'wheel:', f4); await g.tap('r1'); await wait(500); ok((await g.ev('game.at')) === 0, 'R1 returns to a machine');
+    // hold Circle, point at an item by its name, let go
+    const wheel = async (name) => { await g.btn('circle'); await wait(450); const [i, n] = await g.ev((s) => { const a = [...document.querySelectorAll('.wheel .opt')]; return [a.findIndex((e) => e.textContent.startsWith(s)), a.length]; }, name), t = (i / n) * 2 * Math.PI; await g.axes(Math.sin(t) * 0.95, -Math.cos(t) * 0.95, 0, 0); await g.frames(4); const f = await g.ev(() => document.querySelector('.wheel .focus')?.firstChild.textContent); await g.btn('circle', 0); await g.axes(0, 0, 0, 0); await g.frames(3); return f; };
+    const l0 = await m('lights'); const f1 = await wheel('Lights'); ok(f1 === 'Lights' && (await m('lights')) !== l0, 'wheel:', f1);
+    const f2 = await wheel('Wipers'); ok(f2 === 'Wipers' && (await g.ev('game.views[0].wipers')), 'wheel:', f2);
+    const t0 = await g.ev('game.clock.hour'); const f3 = await wheel('Reset'); await wait(200); ok(f3.startsWith('Reset') && (await g.ev('game.clock.hour')) - t0 > 0.15, 'wheel:', f3, 'costs time');
+    const f4 = await wheel('Fly camera'); await wait(500); ok(f4 === 'Fly camera' && (await g.ev('game.at')) === -1, 'wheel:', f4); await g.tap('r1'); await wait(500); ok((await g.ev('game.at')) === 0, 'R1 returns to a machine');
     // drive hard at the garage: it must be solid, and nothing may end up on its roof for good
     await g.ev(() => { game.machines[1].place(20, 218, 0); }); await g.tap('r1'); await wait(500); await g.btn('r2'); await wait(3500); const w = await m('p', 1); ok(w[2] < 229.5, 'the garage is solid, z', w[2].toFixed(1)); await g.btn('r2', 0);
   }
   if (part === 'groom') {
-    const t = await g.ev(() => { const c = game.machines[0], t0 = performance.now(); c.tiller.on = true; c.blade.goal = c.blade.set = 0.13; const out = []; for (const off of [-8, 0, 8]) { dev.put(game, 'green', 4, off); dev.drive(game, 'green', 200, off); } return performance.now() - t0; });
+    const t = await g.ev(() => { Object.defineProperty(game, 'temp', { get: () => -6, set: () => {} }); const c = game.machines[0], t0 = performance.now(); c.tiller.on = true; c.blade.goal = c.blade.set = 0.13; const out = []; for (const off of [-8, 0, 8]) { dev.put(game, 'green', 4, off); dev.drive(game, 'green', 200, off); } return performance.now() - t0; });
     const s = () => g.ev(() => { const s = game.scores.score('green'), c = game.machines[0], w = game.world; let sum = 0; for (let i = 0; i < w.snow.depth.length; i += 7) sum += w.snow.surface[i]; return { percent: +s.percent.toFixed(3), grade: s.grade, p: c.body.p.toArray().map((v) => +v.toFixed(2)), marks: w.log.count, sum: Math.round(sum * 10) / 10, clock: +game.clock.hour.toFixed(2), on: c.tiller.on, at: game.at }; });
     console.log('groomed the whole green run in', (t / 1000).toFixed(1), 's of computer time');
     const hud = await g.ev(() => document.querySelector('.score').textContent); await wait(700);
     const a = await s(); console.log(JSON.stringify(a), '| HUD:', hud); ok(a.percent > 90 && 'SA'.includes(a.grade), 'grade', a.grade, a.percent);
-    await g.tap('options'); for (let i = 0; i < 4; i++) await g.tap('down'); await g.tap('cross'); await g.p.waitForSelector('.title-screen .item', { timeout: 20000 });
+    await g.tap('options'); await g.frames(3); await g.ev(() => [...document.querySelectorAll('.menus [data-f]')].find((b) => /title/i.test(b.textContent)).click()); await g.p.waitForSelector('.title-screen .item', { timeout: 20000 });
     ok((await g.ev(() => document.querySelector('.menus .focus').textContent)).startsWith('Continue'), 'title offers Continue');
     ok((await g.ev(() => game.scores.score('green').percent)) < 40, 'title scene is its own');
     await g.tap('cross'); await g.p.waitForFunction('game.playing', null, { timeout: 20000 }); const b = await s(); console.log(JSON.stringify(b));

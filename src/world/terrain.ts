@@ -1,4 +1,4 @@
-import { BASE, CELL, HALF, LIFT, LOT, N, PATHS, ROAD_PATH, ROAD_W, RUNS, SIZE, SUMMIT, nearest, roadHeight, runHeight, type Near, type RunId } from './layout';
+import { FIRST_RUNS, BASE, CELL, HALF, LIFT, LINK_PATH, LOT, N, PATHS, PEAK, makePath, type Path, ROAD_PATH, ROAD_W, RUNS, SIZE, SUMMIT, nearest, roadHeight, runHeight, type Near, type RunId } from './layout';
 import { clamp, fbm, lerp, ridged, smooth, vnoise } from './noise';
 
 /** What lies under the snow. */
@@ -36,6 +36,7 @@ function controls(): [number, number, number][] {
   return c;
 }
 
+interface Bed { p: Path; y: Float64Array; half: number }
 const U = (r2: number) => (r2 < 1e-9 ? 0 : 0.5 * r2 * Math.log(r2));
 
 /** Solve a thin-plate spline with light smoothing. Lengths are scaled to keep the matrix well behaved. */
@@ -93,8 +94,18 @@ export class Terrain {
   readonly zone = new Uint8Array(N * N);
   readonly inner: (x: number, z: number) => number;
 
+  /** The bed of a run on the second mountain: the natural hillside, evened out and always falling. */
+  private bed(p: Path, width: number): Bed {
+    const raw = Array.from({ length: p.n }, (_, i) => this.inner(p.x[i], p.z[i])), y = new Float64Array(p.n);
+    for (let i = 0; i < p.n; i++) { const r = Math.min(26, i, p.n - 1 - i); let a = 0; for (let j = i - r; j <= i + r; j++) a += raw[j]; y[i] = a / (2 * r + 1); }
+    for (let i = 1; i < p.n; i++) y[i] = Math.min(y[i], y[i - 1] - 0.05 * (p.s[i] - p.s[i - 1]));
+    return { p, y, half: width / 2 };
+  }
+
   constructor() {
     this.inner = solveTPS(controls(), 0.0006);
+    const beds = [...PEAK.runs.map((r) => this.bed(makePath(r.pts), r.width)), this.bed(LINK_PATH, 14)], pads = [PEAK.lift.top, PEAK.lift.bottom].map(([x, z]) => [x, z, this.inner(x, z)]);
+    const [PB, PT] = [PEAK.lift.bottom, PEAK.lift.top], px = PT[0] - PB[0], pz = PT[1] - PB[1], pl = px * px + pz * pz;
     const g = 8, gn = SIZE / g + 1;
     const coarse = new Float32Array(gn * gn);
     for (let j = 0; j < gn; j++) for (let i = 0; i < gn; i++) coarse[j * gn + i] = this.inner(i * g - HALF, j * g - HALF);
@@ -143,6 +154,20 @@ export class Terrain {
           const t = clamp(((x - LB[0]) * lx + (z - LB[1]) * lz) / ll, 0, 1);
           const dl = Math.hypot(x - LB[0] - lx * t, z - LB[1] - lz * t);
           wild = Math.min(wild, 0.25 + 0.75 * smooth(6, 26, dl));
+        }
+        if (x > -870 && x < 30 && z > -750 && z < -240) {
+          let up = 0, sum = 0, most = 0;
+          for (const b of beds) {
+            nearest(b.p, x, z, near);
+            if (near.d > b.half + 40) continue;
+            const w = smooth(b.half + 22, b.half - 1, near.d), i = near.i, f = b.p.s[i + 1] > b.p.s[i] ? (near.s - b.p.s[i]) / (b.p.s[i + 1] - b.p.s[i]) : 0;
+            wild = Math.min(wild, smooth(b.half, b.half + 34, near.d));
+            if (w > 0) { up += w * (b.y[i] + (b.y[i + 1] - b.y[i]) * f); sum += w; most = Math.max(most, w); }
+          }
+          if (sum > 0 && z < -300) { const y = up / sum; h = lerp(h, y + (h - y) * 0.22, most); } else if (sum > 0) { const q = smooth(-262, -300, z) * most, y = up / sum; h = lerp(h, y, q); }
+          for (const [a, b, y] of pads) { const d = Math.hypot(x - a, z - b); if (d < 34) { h = lerp(h, y, smooth(26, 11, d)); wild *= smooth(10, 34, d); } }
+          const t = clamp(((x - PB[0]) * px + (z - PB[1]) * pz) / pl, 0, 1);
+          wild = Math.min(wild, 0.3 + 0.7 * smooth(6, 26, Math.hypot(x - PB[0] - px * t, z - PB[1] - pz * t)));
         }
         const dx = Math.abs(x - LOT.x) - LOT.w / 2, dz = Math.abs(z - LOT.z) - LOT.d / 2;
         const dLot = Math.max(dx, dz);
@@ -202,4 +227,5 @@ export function bilinear(a: Float32Array, x: number, z: number): number {
   return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + N] * (1 - u) + a[k + N + 1] * u) * v;
 }
 
-export const RUN_ZONE: Record<RunId, number> = { green: 1, blue: 2, black: 3 };
+/** Grid zone of each run: 1 to 3 for the first three, 10 and up for new ones. */
+export const zoneOf = (id: RunId): number => { const i = RUNS.findIndex((r) => r.id === id); return i < FIRST_RUNS ? i + 1 : i - FIRST_RUNS + 10; };

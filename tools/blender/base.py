@@ -550,5 +550,5 @@ if 'review' in A:
 elif 'bake' in A:
     size = int(A[A.index('size') + 1]) if 'size' in A else 2048
     n = 'base_a' if only == 'garage' else 'base_b'
-    bake(n, list(made.values()), size, margin=4)
+    bake(n, list(made.values()), size, margin=4, apart=only != 'garage')
     export(n)

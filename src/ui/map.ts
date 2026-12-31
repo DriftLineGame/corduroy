@@ -1,21 +1,43 @@
 import type { World } from '../game/world';
-import { CELL, HALF, LIFT, N, PATHS, RUNS } from '../world/layout';
+import { CELL, HALF, LIFT, N, PATHS, PEAK, RUNS, ratingOf, type Rating } from '../world/layout';
+import { HYDRANT, TOWER } from '../resort/data';
+import type { Resort } from '../resort/resort';
 import { GROOMED_AT } from '../world/snow';
 import { decodeDir } from '../world/snow';
 
-const X0 = -330, X1 = 300, Z0 = -350, Z1 = 330, K = 2; // metres shown, pixels per metre
+/** West, north, metres across, metres down. Both pictures are the same size on the page. */
+const HERE = [-330, -350, 630, 680] as const, FAR = [-860, -800, 740, 798] as const, PX = 1260, PY = 1360;
+let X0: number = HERE[0], X1 = X0 + HERE[2], Z0: number = HERE[1], Z1 = Z0 + HERE[3], K = PX / HERE[2]; // pixels per metre
+export type Layer = 'groomed' | 'depth' | 'guns' | 'light';
+export interface Sketch { pts: [number, number][]; cursor: { x: number; z: number }; width: number; rating: Rating; ok: boolean }
+const INK: Record<Rating, string> = { green: '#157a3c', blue: '#1c57c9', black: '#101318' };
 export interface Pin { x: number; z: number; heading: number; label: string; me: boolean }
 
 /** A plan of the hill drawn from the real terrain and snow grid. */
 export class HillMap {
   readonly el = document.createElement('canvas');
+  layer: Layer = 'groomed';
+  private away = false;
+  /** Showing the second mountain. */
+  get far(): boolean { return this.away; }
+  set far(on: boolean) { if (on === this.away) return; this.away = on; const B = on ? FAR : HERE; X0 = B[0]; Z0 = B[1]; X1 = X0 + B[2]; Z1 = Z0 + B[3]; K = PX / B[2]; this.stale = true; }
+  /** Keep a point on the picture. */
+  hold(c: { x: number; z: number }): void { c.x = Math.max(X0 + 20, Math.min(X1 - 20, c.x)); c.z = Math.max(Z0 + 20, Math.min(Z1 - 20, c.z)); }
+  private stale = false;
+  /** Trees or runs changed; the picture is drawn again when next looked at. */
+  reshade(): void { this.stale = true; }
+  /** Which place on the mountain is under this point of the screen. */
+  at(px: number, py: number): { x: number; z: number } | null {
+    const b = this.el.getBoundingClientRect(), k = Math.min(b.width / this.el.width, b.height / this.el.height), u = (px - b.left - (b.width - this.el.width * k) / 2) / k, v = (py - b.top - (b.height - this.el.height * k) / 2) / k;
+    return u < 0 || v < 0 || u > this.el.width || v > this.el.height ? null : { x: X0 + u / K, z: Z0 + v / K };
+  }
   private readonly back = document.createElement('canvas');
-  constructor(private readonly w: World) {
+  constructor(private readonly w: World, private readonly resort?: Resort) {
     this.el.className = 'map';
     this.el.setAttribute('role', 'img');
     this.el.setAttribute('aria-label', 'Map of the hill');
-    this.el.width = this.back.width = (X1 - X0) * K;
-    this.el.height = this.back.height = (Z1 - Z0) * K;
+    this.el.width = this.back.width = PX;
+    this.el.height = this.back.height = PY;
     this.shade();
   }
 
@@ -44,7 +66,8 @@ export class HillMap {
     c.drawImage(s, 0, 0, this.back.width, this.back.height);
   }
 
-  draw(pins: Pin[]): void {
+  draw(pins: Pin[], sketch?: Sketch): void {
+    if (this.stale) { this.stale = false; this.shade(); }
     const c = this.el.getContext('2d')!, X = (x: number) => (x - X0) * K, Z = (z: number) => (z - Z0) * K;
     c.drawImage(this.back, 0, 0);
     // groomed snow: warm tint plus little strokes along the groom direction, so it reads without colour
@@ -52,6 +75,8 @@ export class HillMap {
     c.lineWidth = 1.2;
     for (let z = Z0; z < Z1; z += CELL) for (let x = X0; x < X1; x += CELL) {
       const k = s.index(x, z), q = s.quality[k];
+      if (this.layer === 'depth') { if (!s.terrain.zone[k]) continue; const d = s.depth[k]; c.fillStyle = d < 0.04 ? 'rgba(190,42,30,.85)' : d < 0.3 ? 'rgba(240,140,50,.75)' : d < 1 ? 'rgba(130,190,245,.6)' : 'rgba(35,90,200,.65)'; c.fillRect(X(x) - K, Z(z) - K, CELL * K, CELL * K); continue; }
+      if (this.layer !== 'groomed') break;
       if (q < q0) continue;
       c.fillStyle = `rgba(255, 184, 77, ${0.25 + (q / 255) * 0.45})`;
       c.fillRect(X(x) - K, Z(z) - K, CELL * K, CELL * K);
@@ -66,22 +91,38 @@ export class HillMap {
     const label = (t: string, x: number, z: number, fill = '#0d1627') => {
       c.lineWidth = 9; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(t, x, z); c.fillStyle = fill; c.fillText(t, x, z);
     };
+    const R = this.resort, oval = (x: number, z: number, L: number, W: number, yaw: number, fill: string, edge: string) => { c.beginPath(); c.ellipse(X(x), Z(z), L * K, W * K, Math.PI / 2 - yaw, 0, 7); c.fillStyle = fill; c.fill(); c.strokeStyle = edge; c.lineWidth = 4; c.stroke(); };
+    if (R && this.layer === 'guns') {
+      for (const [x, z] of R.s.hydrants) { oval(x, z, HYDRANT.reach, HYDRANT.reach, 0, 'rgba(90,170,240,.22)', '#2a78c4'); c.fillStyle = '#b3261e'; c.fillRect(X(x) - 7, Z(z) - 7, 14, 14); }
+      for (const g of R.s.guns) { const o = R.reach(g); oval(o.x, o.z, o.L, o.W, g.yaw, 'rgba(255,205,70,.38)', '#a86f00'); }
+    }
+    if (R && this.layer === 'light') for (const t of R.s.towers) oval(t.x, t.z, TOWER.reach, TOWER.reach, 0, 'rgba(255,214,90,.42)', '#a86f00');
     c.strokeStyle = '#26364f'; c.lineWidth = 2.5; c.setLineDash([9, 7]);
     c.beginPath(); c.moveTo(X(LIFT.bottom[0]), Z(LIFT.bottom[1])); c.lineTo(X(LIFT.top[0]), Z(LIFT.top[1])); c.stroke();
+    if (R?.s.peak) { c.beginPath(); c.moveTo(X(PEAK.lift.bottom[0]), Z(PEAK.lift.bottom[1])); c.lineTo(X(PEAK.lift.top[0]), Z(PEAK.lift.top[1])); c.stroke(); c.textAlign = 'center'; label('Summit lift', X(PEAK.lift.bottom[0]) + 20, Z(PEAK.lift.bottom[1]) + 60); }
     c.setLineDash([]);
     c.textAlign = 'center';
     for (const r of RUNS) {
-      const p = PATHS[r.id], m = Math.floor(p.n * (r.id === 'green' ? 0.42 : r.id === 'blue' ? 0.5 : 0.62));
+      const p = PATHS[r.id], w = ratingOf(r), m = Math.floor(p.n * (r.id === 'green' ? 0.42 : r.id === 'black' ? 0.62 : 0.5));
       const x = X(p.x[m]), z = Z(p.z[m]);
-      c.fillStyle = r.id === 'green' ? '#157a3c' : r.id === 'blue' ? '#1c57c9' : '#101318';
+      c.fillStyle = INK[w];
       c.strokeStyle = '#fff'; c.lineWidth = 4;
       c.beginPath();
-      if (r.id === 'green') c.arc(x, z, 20, 0, 7); else if (r.id === 'blue') c.rect(x - 18, z - 18, 36, 36); else { c.moveTo(x, z - 24); c.lineTo(x + 24, z); c.lineTo(x, z + 24); c.lineTo(x - 24, z); c.closePath(); }
+      if (w === 'green') c.arc(x, z, 20, 0, 7); else if (w === 'blue') c.rect(x - 18, z - 18, 36, 36); else { c.moveTo(x, z - 24); c.lineTo(x + 24, z); c.lineTo(x, z + 24); c.lineTo(x - 24, z); c.closePath(); }
       c.stroke(); c.fill();
       label(r.name, x, z + 64);
     }
     label('Lift', X(LIFT.bottom[0]) - 60, Z(LIFT.bottom[1]));
     label('Lodge', X(-50), Z(262)); label('Garage', X(26), Z(276)); label('Lot', X(104), Z(268));
+    if (sketch) {
+      const all = [...sketch.pts, [sketch.cursor.x, sketch.cursor.z] as [number, number]];
+      const trace = (n: number) => { c.beginPath(); all.slice(0, n).forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z)))); };
+      c.lineCap = 'round';
+      c.globalAlpha = 0.45; c.strokeStyle = INK[sketch.rating]; c.lineWidth = sketch.width * K; trace(all.length); c.stroke(); c.globalAlpha = 1;
+      c.strokeStyle = '#fff'; c.lineWidth = 5; c.setLineDash([14, 12]); trace(all.length); c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
+      for (const [x, z] of sketch.pts) { c.beginPath(); c.arc(X(x), Z(z), 11, 0, 7); c.fillStyle = INK[sketch.rating]; c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); }
+      const x = X(sketch.cursor.x), z = Z(sketch.cursor.z); c.strokeStyle = '#c2410c'; c.lineWidth = 7; c.beginPath(); c.arc(x, z, 24, 0, 7); c.moveTo(x - 38, z); c.lineTo(x + 38, z); c.moveTo(x, z - 38); c.lineTo(x, z + 38); c.stroke();
+    }
     for (const p of pins) {
       c.save();
       c.translate(X(p.x), Z(p.z));

@@ -1,0 +1,283 @@
+import { FEATURE, deckAt, isJump } from '../resort/park';
+import * as THREE from 'three/webgpu';
+import { CELL, HALF, LOT, N, PATHS, PEAK, ROAD_PATH, nearest, type Path as RunPath } from '../world/layout';
+import { ropeAt } from '../world/liftline';
+import { angDiff, clamp } from '../world/noise';
+import { Crowd, POSES, type Figure } from '../render/crowd';
+import type { Gear, Prop } from '../render/gear';
+import type { RiderKind } from './rider';
+import type { World } from './world';
+import type { Resort } from '../resort/resort';
+import type { Chair } from './base';
+
+type Pt = readonly [number, number];
+type State = 'path' | 'line' | 'wait' | 'chair' | 'ski' | 'stand' | 'gone';
+interface One {
+  kind: RiderKind; rides: 'ski' | 'board'; state: State; x: number; z: number; y: number; yaw: number; v: number;
+  seed: number; skill: number;
+  path: Pt[]; at: number; then: () => void;
+  run: string; s: number; lat: number; wave: number; ph: number; lean: number; shy: number;
+  chair: number; seat: number; t: number; walked: number; leaving: boolean;
+  /** On the lift of the second mountain, and the run they mean to ride there. */
+  up: boolean; goal: string;
+}
+interface Car { slot: number; kind: Prop; color: THREE.Color; path: Pt[]; at: number; x: number; z: number; yaw: number; state: 'in' | 'parked' | 'out' }
+
+/** Where the chair picks people up and lets them off, metres along the line. */
+export const LOAD = 4.5, OFF = 4;
+/** The line for the lift, from the front to the back. */
+const LINE: Pt[] = [[-23.9, 165.6], [-26.9, 168.6], [-27.6, 195], [-30.6, 195], [-30.6, 172], [-33.6, 172], [-33.6, 200], [-36.6, 200], [-36.6, 168]];
+const FROM_LOT: Pt[] = [[64, 240], [58, 214], [12, 201], [-16, 197], [-26, 199]];
+const TOP: Pt[] = [[-19, -268], [-13, -277]];
+const LODGE: Pt = [-40, 205];
+const B2 = PEAK.lift.bottom, U2 = (() => { const [a, b] = PEAK.lift.top, l = Math.hypot(a - B2[0], b - B2[1]); return [(a - B2[0]) / l, (b - B2[1]) / l]; })();
+const PAINT = [0x2f5d7c, 0x8e2f28, 0xd9dcdc, 0x23272b, 0x5c6b4a, 0xb8bcc0, 0xc98a2b, 0x3b3f63, 0x7a3b52, 0xe7e3d6].map((c) => new THREE.Color(c).multiplyScalar(1.9));
+const ROWS: [number, number, number][] = [[235.9, 242.3, 0], [248.7, 242.3, Math.PI], [254.2, 260.6, 0], [267.2, 260.6, Math.PI]];
+const row = (() => { const out = {} as Record<RiderKind, Record<string, number>>; for (const k of ['ski', 'board', 'foot'] as const) out[k] = Object.fromEntries(POSES[k].map((n, i) => [n, i])); return out; })();
+const along = (p: RunPath, s: number) => { const f = clamp(s / p.len, 0, 1) * (p.n - 1), i = Math.min(p.n - 2, f | 0), t = f - i, dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], l = Math.hypot(dx, dz) || 1; return { x: p.x[i] + dx * t, z: p.z[i] + dz * t, dx: dx / l, dz: dz / l }; };
+const spot = (list: readonly Pt[], d: number): Pt => { for (let i = 1; i < list.length; i++) { const a = list[i - 1], b = list[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) return [a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l]; d -= l; } return list[list.length - 1]; };
+
+/**
+ * The people and cars you can see. The resort decides how many there are and which runs are open;
+ * here each one rides, waits and skis at a natural pace, however fast the clock runs.
+ */
+export class Life {
+  readonly people: One[] = [];
+  readonly cars: Car[] = [];
+  /** Chairs that you are sitting on. */
+  readonly taken = new Set<number>(); readonly taken2 = new Set<number>();
+  /** Which chair each filled seat is on, so nobody sits on a lap. */
+  private readonly seats = new Set<number>();
+  private wait = 0; private carWait = 0;
+  private readonly prev: number[] = [];
+  private readonly c: Chair = { p: new THREE.Vector3(), yaw: 0, d: 0, side: 1 };
+  private readonly fig: Figure = { kind: 'ski', x: 0, y: 0, z: 0, yaw: 0, a: 0, b: 0, t: 0, seed: 0, gx: 0, gz: 0 };
+  private readonly slots: { x: number; z: number; yaw: number; lane: number }[] = [];
+
+  constructor(private readonly w: World, private readonly r: Resort, readonly crowd: Crowd, private readonly gear: Gear, private readonly most: number) {
+    for (const [z, lane, yaw] of ROWS) for (let x = LOT.x - LOT.w / 2 + 4; x < LOT.x + LOT.w / 2 - 4; x += 2.95) this.slots.push({ x, z, yaw: yaw + Math.PI, lane });
+    // fill the lot in an order that looks unplanned
+    this.slots.sort((a, b) => Math.sin(a.x * 12.9 + a.z * 7.7) - Math.sin(b.x * 12.9 + b.z * 7.7));
+  }
+
+  /** Forget everyone; after a jump in time the hill fills straight away. */
+  clear(): void { this.people.length = 0; this.cars.length = 0; this.seats.clear(); this.jump = true; }
+  private jump = true;
+
+  private open(skill: number, peak = false): string {
+    const O = peak ? this.r.open.filter((o) => o.peak) : this.r.high || !this.w.base2 ? this.r.open.filter((o) => !o.peak) : this.r.open;
+    if (!O.length) return '';
+    const like = O.filter((o) => (skill === 0 ? o.rating === 'green' : skill === 1 ? o.rating !== 'black' : true));
+    const L = like.length ? like : O;
+    return L[Math.floor(Math.random() * L.length)].id;
+  }
+  private make(): One {
+    const seed = Math.random(), x = Math.random(), skill = x < 0.42 ? 0 : x < 0.78 ? 1 : 2, rides = Math.random() < 0.3 ? 'board' : 'ski';
+    return { kind: 'foot', rides, state: 'gone', x: 64, z: 240, y: 0, yaw: 0, v: 0, seed, skill, path: [], at: 0, then: () => {}, run: '', s: 0, lat: 0, wave: 1, ph: Math.random() * 6, lean: 0, shy: 0, chair: -1, seat: 0, t: 0, walked: Math.random() * 3, leaving: false, up: false, goal: '' };
+  }
+  private go(o: One, path: Pt[], then: () => void): void { o.state = 'path'; o.path = path; o.at = 0; o.then = then; }
+  private toLine(o: One): void { o.state = 'line'; o.kind = o.rides; o.t = 0; }
+  /** Join the few waiting for the chair up the second mountain. */
+  private toPeak(o: One, run: string, path: Pt[]): void { o.goal = run; this.go(o, [...path, [B2[0] + U2[1] * 1.8 + (Math.random() - 0.5) * 2 - U2[0] * 2, B2[1] - U2[0] * 1.8 - U2[1] * 2]], () => { o.state = 'wait'; o.t = 0; }); }
+  private peakLift(dt: number): void {
+    const base = this.w.base2;
+    if (!base?.group.visible) return;
+    const first = this.people.filter((o) => o.state === 'wait');
+    for (let i = 0; i < base.chairCount; i++) {
+      const c = base.chair(i, this.c), was = this.prev2[i] ?? c.d;
+      if (c.side === 1 && was < LOAD && c.d >= LOAD && !this.taken2.has(i)) for (const seat of [0, 1]) { const o = first.shift(); if (!o) break; o.state = 'chair'; o.up = true; o.chair = i; o.seat = seat; o.t = 0; }
+      this.prev2[i] = c.side === 1 ? c.d : 0;
+    }
+    for (const o of this.people) if (o.state === 'wait') { o.v = 0; o.t += dt; const a = Math.atan2(U2[0], U2[1]); o.yaw += angDiff(a, o.yaw) * Math.min(1, dt * 3); if (this.r.high && o.t > 20) this.toLantern(o); }
+  }
+  private readonly prev2: number[] = [];
+  /** Off the second mountain: across to Lantern and down. */
+  private toLantern(o: One): void { o.up = false; this.go(o, [[-176, -302], [-194, -262]], () => { this.start(o, 'green'); o.s = nearest(PATHS.green, o.x, o.z).s; }); }
+  private toLodge(o: One): void { this.go(o, [[LODGE[0] + (Math.random() - 0.5) * 9, LODGE[1] + (Math.random() - 0.5) * 3]], () => { o.state = 'stand'; o.t = 20 + Math.random() * 50; }); }
+  private home(o: One): void { o.leaving = true; o.kind = 'foot'; this.go(o, [...FROM_LOT].reverse(), () => { o.state = 'gone'; }); }
+  private start(o: One, run: string): void {
+    const p = PATHS[run], w = this.r.open.find((q) => q.id === run);
+    void w;
+    o.state = 'ski'; o.run = run; o.s = 1; o.lean = 0; o.shy = 0;
+    o.lat = (o.skill === 0 ? 5.5 : o.skill === 1 ? 4 : 2.4) * (0.7 + Math.random() * 0.6); o.wave = (o.skill === 0 ? 34 : o.skill === 1 ? 30 : 24) * (0.85 + Math.random() * 0.3); o.ph = Math.random() * 6.28;
+    void p;
+  }
+
+  update(dt: number, eye: THREE.Vector3, player: THREE.Vector3 | null): void {
+    const R = this.r, want = Math.min(this.most, R.onHill), P = this.people;
+    // ---- how many should be here
+    if (this.jump) { this.jump = false; this.fill(want); }
+    let here = 0; for (const o of P) if (!o.leaving) here++;
+    this.wait -= dt;
+    if (here < want && this.wait <= 0) { this.wait = 0.5; const o = this.make(); o.x += Math.random() * 4; P.push(o); this.go(o, FROM_LOT.map(([x, z]) => [x + (Math.random() - 0.5) * 3, z + (Math.random() - 0.5) * 3]), () => this.toLine(o)); }
+    if (here > want && this.wait <= 0) { const o = P.find((q) => !q.leaving && (q.state === 'line' || q.state === 'stand')); if (o) { this.wait = 0.4; this.home(o); } }
+    // ---- the lift
+    const base = this.w.base, n = base.chairCount, off = base.line.len - OFF;
+    const line = P.filter((o) => o.state === 'line');
+    line.sort((a, b) => a.t < 0 || b.t < 0 ? a.t - b.t : b.t - a.t);
+    let front = 0;
+    for (let i = 0; i < n; i++) {
+      const c = base.chair(i, this.c), was = this.prev[i] ?? c.d;
+      if (c.side === 1 && was < LOAD && c.d >= LOAD && !this.taken.has(i)) for (const seat of [0, 1]) {
+        const o = line[front];
+        if (!o || o.v > 0.2 || Math.hypot(o.x - LINE[0][0], o.z - LINE[0][1]) > 2.4) break;
+        front++; o.state = 'chair'; o.chair = i; o.seat = seat; o.t = 0;
+      }
+      this.prev[i] = c.side === 1 ? c.d : 0;
+    }
+    this.peakLift(dt);
+    let place = 0;
+    for (const o of line) if (o.state === 'line') { const k = place++, [x, z] = spot(LINE, Math.floor(k / 2) * 1.55), side = (k % 2 ? 0.42 : -0.42); this.step(o, x + side, z, 1.4, dt); if (o.v < 0.05) o.yaw += angDiff(Math.PI, o.yaw) * Math.min(1, dt * 3); o.t += dt; }
+    // ---- everyone else
+    for (let k = P.length - 1; k >= 0; k--) {
+      const o = P[k];
+      if (o.state === 'gone') { P.splice(k, 1); continue; }
+      if (o.state === 'path') {
+        const [x, z] = o.path[o.at], foot = o.kind === 'foot';
+        if (this.step(o, x, z, foot ? 1.45 : o.at === o.path.length - 1 ? 3 : 5.5, dt) < (foot ? 0.6 : 1.6) && ++o.at >= o.path.length) o.then();
+      } else if (o.state === 'stand') { o.v = 0; if ((o.t -= dt) <= 0) { if (R.open.length) this.toLine(o); else this.home(o); } } else if (o.state === 'chair') {
+        if (o.up) {
+          const b = this.w.base2!, c = b.chair(o.chair, this.c); o.t += dt; o.v = 0; o.x = c.p.x; o.z = c.p.z; o.yaw = c.yaw;
+          if (c.side !== 1 || c.d > b.line.len - OFF) { const run = (PATHS[o.goal] && o.goal) || this.open(o.skill, true) || 'peak1'; o.chair = -1; this.go(o, [[PATHS[run].x[2], PATHS[run].z[2]]], () => this.start(o, run)); }
+          continue;
+        }
+        const c = base.chair(o.chair, this.c); o.t += dt;
+        o.v = 0; o.x = c.p.x; o.z = c.p.z; o.yaw = c.yaw;
+        if (c.side !== 1 || c.d > off) { const run = this.open(o.skill); o.chair = -1; if (!run) { o.kind = o.rides; this.go(o, TOP.slice(), () => { const g = 'green'; this.start(o, g); }); } else if (this.r.open.find((q) => q.id === run)?.peak) this.toPeak(o, run, [...TOP, ...PEAK.link.slice(1, 4)]); else this.go(o, [...TOP, [PATHS[run].x[2], PATHS[run].z[2]]], () => this.start(o, run)); o.x -= 2; o.v = 1.5; }
+      } else if (o.state === 'ski') this.ski(o, dt, player);
+    }
+    this.drive(dt);
+    this.draw(eye);
+  }
+
+  /** Move towards a point at up to this speed. Returns how far is left. */
+  private step(o: One, x: number, z: number, top: number, dt: number): number {
+    const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), want = Math.min(top, d * 2.5);
+    o.v += clamp(want - o.v, -dt * 6, dt * 2.5);
+    if (d < 0.04) { o.v = 0; return d; }
+    const m = Math.min(d, o.v * dt);
+    o.x += (dx / d) * m; o.z += (dz / d) * m; o.walked += m;
+    if (d > 0.25) o.yaw += angDiff(Math.atan2(dx, dz), o.yaw) * Math.min(1, dt * 5);
+    return d - m;
+  }
+  private ski(o: One, dt: number, player: THREE.Vector3 | null): void {
+    const p = PATHS[o.run];
+    if (!p) { o.state = 'gone'; return; }
+    const slope = (this.w.terrain.height(o.x, o.z) - this.w.terrain.height(o.x + Math.sin(o.yaw) * 4, o.z + Math.cos(o.yaw) * 4)) / 4;
+    const top = (o.skill === 0 ? 4.4 : o.skill === 1 ? 7.6 : 11.5) * (0.85 + o.seed * 0.3) * clamp(0.6 + slope * 2.4, 0.45, 1.35);
+    o.v += clamp(top - o.v, -dt * 4, dt * 1.8);
+    // they see machines coming and swing round them
+    let shy = 0;
+    const A = along(p, o.s);
+    if (player) { const dx = o.x - player.x, dz = o.z - player.z; if (dx * dx + dz * dz < 196) shy = (dx * -A.dz + dz * A.dx > 0 ? 1 : -1) * 5; }
+    o.shy += (shy - o.shy) * Math.min(1, dt * 1.6);
+    const k = (Math.PI * 2) / o.wave;
+    o.ph += o.v * k * dt; o.s += (o.v * dt) / Math.sqrt(1 + (o.lat * k * Math.cos(o.ph)) ** 2);
+    const lat = clamp(o.lat * Math.sin(o.ph) + o.shy + (o.seed - 0.5) * 7, -10, 10), B = along(p, o.s), x = B.x - B.dz * lat, z = B.z + B.dx * lat;
+    if (Math.hypot(x - o.x, z - o.z) > 0.004) o.yaw += angDiff(Math.atan2(x - o.x, z - o.z), o.yaw) * Math.min(1, dt * 7);
+    // easing in from wherever the last bit of travel ended
+    const e = Math.min(1, dt * 6 + (o.s > 14 ? 1 : 0)); o.x += (x - o.x) * e; o.z += (z - o.z) * e;
+    o.lean = clamp(o.lat * k * k * Math.sin(o.ph) * o.v * o.v * 0.12, -1, 1);
+    if (o.s >= p.len - 3 && this.r.open.find((q) => q.id === o.run)?.peak) { const again = !this.r.high && Math.random() < 0.6 ? this.open(o.skill, true) : ''; if (again) this.toPeak(o, again, []); else this.toLantern(o); return; }
+    if (o.s >= p.len - 3) {
+      const end: Pt[] = p.z[p.n - 1] < 150 ? [[12, 158], [-6, 190]] : [[-18, 197]];
+      const stop = !this.r.open.length || Math.random() < 0.12;
+      this.go(o, stop ? [...end, [-30, 202]] : [...end, [-27, 199]], () => { if (stop) this.toLodge(o); else this.toLine(o); });
+    }
+  }
+
+  /** Straight after loading or skipping time: everyone is already somewhere. */
+  private fill(want: number): void {
+    const base = this.w.base, up: number[] = [];
+    for (let i = 0; i < base.chairCount; i++) if (base.chair(i, this.c).side === 1 && this.c.d > LOAD && this.c.d < base.line.len - OFF) up.push(i);
+    const queue = Math.min(this.r.line, Math.round(want * 0.4)), lift = Math.min(up.length * 2, Math.round((want - queue) * 0.42));
+    for (let k = 0; k < want; k++) {
+      const o = this.make(); o.kind = o.rides; this.people.push(o);
+      if (k < queue) { const [x, z] = spot(LINE, Math.floor(k / 2) * 1.55); o.x = x + (k % 2 ? 0.42 : -0.42); o.z = z; o.yaw = Math.PI; o.state = 'line'; o.t = (want - k) * 0.5; } else if (k < queue + lift) { const j = k - queue; o.state = 'chair'; o.chair = up[Math.floor((j / lift) * up.length)]; o.seat = j % 2; o.t = 9; } else {
+        const run = this.open(o.skill);
+        if (!run) { o.x = LODGE[0] + (Math.random() - 0.5) * 10; o.z = LODGE[1]; o.state = 'stand'; o.t = Math.random() * 40; o.yaw = Math.random() * 6; continue; }
+        this.start(o, run); o.s = Math.random() * (PATHS[run].len - 10) + 4; const A = along(PATHS[run], o.s); o.x = A.x; o.z = A.z; o.yaw = Math.atan2(A.dx, A.dz); o.v = 5;
+      }
+    }
+    const need = this.need();
+    for (let i = 0; i < need; i++) { const s = this.free(); if (s < 0) break; const S = this.slots[s]; this.cars.push({ ...this.car(s), state: 'parked', x: S.x, z: S.z, yaw: S.yaw }); }
+  }
+
+  // ------------------------------------------------------------------ cars
+  private need(): number { return Math.min(this.slots.length, Math.ceil(this.r.onHill / 2.6)); }
+  private free(): number {
+    const g = this.w.snow;
+    for (let i = 0; i < this.slots.length; i++) { if (this.cars.some((c) => c.slot === i)) continue; const S = this.slots[i], k = Math.round((S.z + HALF) / CELL) * N + Math.round((S.x + HALF) / CELL); if (g.depth[k] < 0.2 || g.density[k] > 390) return i; }
+    return -1;
+  }
+  private car(slot: number): Car {
+    const S = this.slots[slot], n = 46, path: Pt[] = [];
+    for (let i = n; i >= 0; i -= 6) path.push([ROAD_PATH.x[Math.min(ROAD_PATH.n - 1, i)] + 1.6, ROAD_PATH.z[Math.min(ROAD_PATH.n - 1, i)] - 1.6]);
+    path.push([126, S.lane], [S.x + 3, S.lane], [S.x, S.z]);
+    return { slot, kind: (['car_a', 'car_b', 'car_c'] as Prop[])[Math.floor(Math.random() * 3)], color: PAINT[Math.floor(Math.random() * PAINT.length)], path, at: 1, x: path[0][0], z: path[0][1], yaw: 0, state: 'in' };
+  }
+  private drive(dt: number): void {
+    const need = this.need(), here = this.cars.filter((c) => c.state !== 'out').length;
+    if ((this.carWait -= dt) <= 0) {
+      this.carWait = 1.6;
+      if (here < need && this.r.roadOpen()) { const s = this.free(); if (s >= 0) this.cars.push(this.car(s)); }
+      if (here > need) { const c = this.cars.find((q) => q.state === 'parked'); if (c) { c.state = 'out'; c.path.reverse(); c.at = 1; } }
+    }
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if (c.state === 'parked') continue;
+      const [x, z] = c.path[c.at], dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), slow = c.at > c.path.length - 3 || (c.state === 'out' && c.at < 3), v = slow ? 3 : 7.5;
+      // leave a gap to whoever is in front
+      if (this.cars.some((o) => o !== c && o.state !== 'parked' && Math.hypot(o.x - c.x - Math.sin(c.yaw) * 6, o.z - c.z - Math.cos(c.yaw) * 6) < 3.4 && this.cars.indexOf(o) < i)) continue;
+      c.x += (dx / d) * Math.min(d, v * dt); c.z += (dz / d) * Math.min(d, v * dt);
+      if (d > 0.4) c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * (slow ? 2.6 : 4));
+      if (d < 0.5 && ++c.at >= c.path.length) { if (c.state === 'in') { c.state = 'parked'; c.x = this.slots[c.slot].x; c.z = this.slots[c.slot].z; } else this.cars.splice(i, 1); }
+    }
+  }
+
+  // ------------------------------------------------------------------ drawing
+  /** One person, posed from what they are doing. */
+  figure(kind: RiderKind, x: number, y: number, z: number, yaw: number, pose: string, seed: number, close: boolean): void {
+    const f = this.fig; f.kind = kind; f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.a = f.b = row[kind][pose] ?? 0; f.t = 0; f.seed = seed; f.gx = f.gz = 0;
+    this.crowd.put(f, close);
+  }
+  /** Riders slide along boxes and rails, and fly a little off jumps that are in shape. */
+  private hop(o: One): number {
+    const P = this.r.s.park;
+    if (!P || o.run !== P.run || o.state !== 'ski') return 0;
+    for (const q of P.items) {
+      const F = FEATURE[q.kind], a = Math.sin(q.yaw), b = Math.cos(q.yaw), dx = o.x - q.x, dz = o.z - q.z, s = dx * a + dz * b, w = Math.abs(dx * b - dz * a), fly = isJump(q.kind) ? 9 : 0;
+      if (s < -F.up - 1 || s > F.down + 1 + fly) continue;
+      const g = this.w.snow;
+      if (!fly) { if (w > F.wide / 2 + 0.5) continue; const l = (F.up + F.down) / 2, y0 = g.height(q.x - a * l, q.z - b * l), y1 = g.height(q.x + a * l, q.z + b * l), t = clamp((s + l) / (2 * l), 0, 1), edge = Math.min(1, s + F.up + 1, F.down + 1 - s); return Math.max(0, (y0 + (y1 - y0) * t + deckAt(q.kind, t) - g.height(o.x, o.z)) * edge); }
+      if (w > F.wide / 2 || s < 0 || s > fly || o.v < 5) continue;
+      const u = s / fly, y0 = g.height(q.x, q.z), y1 = g.height(q.x + a * fly, q.z + b * fly);
+      return Math.max(0, y0 + (y1 - y0) * u + 2.6 * u * (1 - u) - g.height(o.x, o.z));
+    }
+    return 0;
+  }
+  private draw(eye: THREE.Vector3): void {
+    const f = this.fig, g = this.w.snow, base = this.w.base, wide = base.wide;
+    for (const o of this.people) {
+      const dx = o.x - eye.x, dz = o.z - eye.z, d2 = dx * dx + dz * dz;
+      if (d2 > 640 * 640) continue;
+      const K = row[o.kind];
+      f.kind = o.kind; f.x = o.x; f.z = o.z; f.seed = o.seed; f.gx = f.gz = 0; f.t = 0;
+      if (o.state === 'chair') {
+        const c = (o.up ? this.w.base2! : base).chair(o.chair, this.c), k = Math.min(1, o.t / 0.7), s = (o.seat ? 0.29 : -0.29) * (o.up ? 1 : wide), y = c.p.y - 2.33 - 0.45, ground = g.height(c.p.x, c.p.z);
+        f.x = c.p.x + Math.cos(c.yaw) * s; f.z = c.p.z - Math.sin(c.yaw) * s; f.y = ground + (y - ground) * k; f.yaw = c.yaw; f.a = K.stand; f.b = K.chair; f.t = k;
+      } else {
+        // the drawn snow stands a little proud of the grid, so boards and skis ride just above it
+        f.y = g.height(o.x, o.z) + this.hop(o) + (o.kind === 'board' ? 0.065 : o.kind === 'ski' ? 0.05 : 0);
+        // skis and boots follow the slope; the board model stands sideways
+        if (d2 < 130 * 130) { const e = 0.7, gx = (g.height(o.x + e, o.z) - g.height(o.x - e, o.z)) / (2 * e), gz = (g.height(o.x, o.z + e) - g.height(o.x, o.z - e)) / (2 * e); f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); }
+        f.yaw = o.yaw - (o.kind === 'board' ? Math.PI / 2 : 0);
+        if (o.kind === 'foot') { if (o.v > 0.15) { const u = (((o.walked / 1.44) % 1) + 1) % 1 * 8; f.a = u | 0; f.b = (f.a + 1) % 8; f.t = u - f.a; } else { f.a = K.stand; f.b = K.look; f.t = 0.5 + 0.5 * Math.sin(o.t * 0.4 + o.seed * 9); } } else if (o.state === 'ski') { const rest = o.skill === 0 ? K.wedge : K.glide; f.a = rest; f.b = o.lean > 0 ? K.left : K.right; f.t = Math.min(1, Math.abs(o.lean) * (o.skill ? 1 : 0.6)); } else { f.a = K.stand; f.b = o.v > 1 ? K.glide : K.look; f.t = o.v > 1 ? 1 : 0.5 + 0.5 * Math.sin(o.t * 0.5 + o.seed * 9); }
+      }
+      this.crowd.put(f, d2 < 30 * 30);
+    }
+    for (const c of this.cars) this.gear.put(c.kind, c.x, g.height(c.x, c.z), c.z, c.yaw, (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2 < 42 * 42, 0, c.color);
+  }
+  /** Height of the rope at a chair, for sound and signs. */
+  rope(d: number): number { return ropeAt(this.w.base.line, d).y; }
+}

@@ -4,20 +4,23 @@ import { model } from '../render/assets';
 import { keepNormals, machineMaterial, type MachineLook } from '../render/materials';
 import { unpack } from '../vehicles/snowcatmodel';
 import { mergeStandIns, rough, shadowStandIns } from '../render/casters';
-import { BUILDINGS } from '../world/layout';
-import { GAUGE, liftLine, ropeAt, type LiftLine } from '../world/liftline';
+import { BUILDINGS, LIFT } from '../world/layout';
+import { GAUGE, liftLine, ropeAt, type LiftLine, type LiftPlace } from '../world/liftline';
 import type { Terrain } from '../world/terrain';
 import { baseSolids, type Post, type Wall } from '../world/solids';
 
 /** A lamp that really lights the snow when it is one of the closest few. */
 export interface YardLamp { p: THREE.Vector3; power: number }
 
-const CHAIR_GAP = 13.5;
+const CHAIR_GAP = 13.5, UP = new THREE.Vector3(0, 1, 0);
+export interface Chair { p: THREE.Vector3; yaw: number; d: number; side: number }
 
 /** Buildings, props and the lift. Everything here is looked up by part name, so models can be replaced. */
 export class BaseArea {
   readonly group = new THREE.Group();
   readonly lamps: YardLamp[] = [];
+  /** Light towers, and how brightly they burn. */
+  towers: YardLamp[] = []; towerGlow = 0;
   readonly walls: Wall[];
   readonly posts: Post[];
   readonly line: LiftLine;
@@ -26,15 +29,22 @@ export class BaseArea {
   private readonly look: MachineLook = { snow: TSL.uniform(0.16) };
   private readonly mats = new Map<string, THREE.Material>();
   private chairs: { near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; at: THREE.Matrix4[] } = { near: [], far: [], at: [] };
+  /** Metres the rope has gone round, and its speed now. */
+  private rope = 0; ropeSpeed = 0;
+  private loop = 0;
+  /** Chairs are wider on the bigger lifts. */
+  wide = 1;
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private readonly tmp = new THREE.Vector3();
 
-  constructor(private readonly terrain: Terrain) {
-    this.line = liftLine(terrain);
-    ({ posts: this.posts, walls: this.walls } = baseSolids(this.line));
+  /** alone: only the lift, for the second mountain. */
+  constructor(private readonly terrain: Terrain, at: LiftPlace = LIFT, private readonly alone = false) {
+    this.line = liftLine(terrain, at);
+    ({ posts: this.posts, walls: this.walls } = baseSolids(this.line, alone));
   }
 
   async build(): Promise<void> {
+    if (this.alone) { this.lift((await model('lift')).scene); await shadowStandIns(this.group); mergeStandIns(this.group); await this.chairLods(); return; }
     const src = { garage: (await model('garage')).scene, lodge: (await model('lodge')).scene, lift: (await model('lift')).scene };
     const byPart = new Map<string, typeof BUILDINGS>();
     for (const b of BUILDINGS) byPart.set(b.part, [...(byPart.get(b.part) ?? []), b]);
@@ -159,12 +169,41 @@ export class BaseArea {
     g.setIndex(idx);
     this.group.add(new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial({ color: 0x3a3c3f, roughness: 0.5, metalness: 0.7, side: THREE.DoubleSide })));
 
-    for (let side = 1; side >= -1; side -= 2) for (let d = 9; d < L.len - 7; d += CHAIR_GAP) {
-      const y = ropeAt(L, d).y;
-      this.chairs.at.push(pose(s[0].x + L.ux * d + px * side * GAUGE, y, s[0].z + L.uz * d + pz * side * GAUGE, L.heading + (side > 0 ? 0 : Math.PI)));
-    }
+    this.loop = 2 * (L.len + Math.PI * GAUGE);
+    const n2 = Math.floor(this.loop / CHAIR_GAP);
+    for (let i = 0; i < n2; i++) this.chairs.at.push(new THREE.Matrix4());
+    this.hang();
     this.chairs.near = this.many(part('chair'), this.chairs.at);
   }
+
+  get chairCount(): number { return this.chairs.at.length; }
+  /** Where chair i is: distance along the line, which side (1 going up, -1 coming down), or on a wheel (0). */
+  chair(i: number, out: Chair): Chair {
+    const L = this.line, n = this.chairs.at.length, u = (((this.rope + (i / n) * this.loop) % this.loop) + this.loop) % this.loop, half = this.loop / 2, down = u >= half, v = down ? u - half : u;
+    let d: number, across: number, turn = 0;
+    if (v < L.len) { d = down ? L.len - v : v; across = down ? -1 : 1; } else { const a = (v - L.len) / GAUGE; d = down ? -Math.sin(a) * GAUGE : L.len + Math.sin(a) * GAUGE; across = (down ? -1 : 1) * Math.cos(a); turn = a; }
+    out.d = d; out.side = turn ? 0 : down ? -1 : 1;
+    const y = ropeAt(L, Math.max(0, Math.min(L.len, d))).y;
+    out.p.set(L.supports[0].x + L.ux * d + L.uz * across * GAUGE, y, L.supports[0].z + L.uz * d - L.ux * across * GAUGE);
+    // it swings round with the wheel; + is anticlockwise from above
+    out.yaw = L.heading + (down ? Math.PI : 0) - turn;
+    return out;
+  }
+  private readonly spot: Chair = { p: new THREE.Vector3(), yaw: 0, d: 0, side: 1 };
+  private readonly cq = new THREE.Quaternion(); private readonly cs = new THREE.Vector3(1, 1, 1);
+  private hang(): void {
+    this.cs.x = this.wide;
+    for (let i = 0; i < this.chairs.at.length; i++) { const c = this.chair(i, this.spot); this.chairs.at[i].compose(c.p, this.cq.setFromAxisAngle(UP, c.yaw), this.cs); }
+  }
+  /** Turn the lift. want is the speed it should run at, metres a second. */
+  run(dt: number, want: number): void {
+    this.ropeSpeed += Math.max(-dt * 0.9, Math.min(dt * 0.7, want - this.ropeSpeed));
+    if (Math.abs(this.ropeSpeed) < 1e-4) { this.ropeSpeed = 0; return; }
+    this.rope = (this.rope + this.ropeSpeed * dt) % this.loop;
+    this.hang();
+    this.moved = true;
+  }
+  private moved = false; private lampsWere: YardLamp[] = [];
 
   private async chairLods(): Promise<void> {
     for (const m of this.chairs.near) {
@@ -176,7 +215,6 @@ export class BaseArea {
       c.count = 0;
       this.group.add(f);
       this.chairs.far.push(f);
-      (m as any).local = m.instanceMatrix.array.slice();
     }
   }
 
@@ -196,15 +234,14 @@ export class BaseArea {
   /** Move the few real lights to the lamps nearest the camera and refresh chair detail. */
   update(camera: THREE.Vector3, pool: THREE.PointLight[]): void {
     const on = this.glow.value as number;
-    if (this.last.distanceToSquared(camera) > 9) {
-      this.last.copy(camera);
-      const m = new THREE.Matrix4();
+    const far = this.last.distanceToSquared(camera) > 9 || this.lampsWere !== this.towers;
+    if (far || this.moved) {
+      this.moved = false;
       for (let k = 0; k < this.chairs.near.length; k++) {
-        const a = this.chairs.near[k], b = this.chairs.far[k], src = (a as any).local as Float32Array;
+        const a = this.chairs.near[k], b = this.chairs.far[k];
         let na = 0, nb = 0;
         for (let i = 0; i < this.chairs.at.length; i++) {
-          m.fromArray(src, i * 16);
-          const e = this.chairs.at[i].elements;
+          const m = this.chairs.at[i], e = m.elements;
           if (this.tmp.set(e[12], e[13], e[14]).distanceToSquared(camera) < 45 * 45) a.setMatrixAt(na++, m);
           else b.setMatrixAt(nb++, m);
         }
@@ -212,9 +249,12 @@ export class BaseArea {
         a.visible = na > 0; b.visible = nb > 0;
         a.instanceMatrix.needsUpdate = b.instanceMatrix.needsUpdate = true;
       }
-      const by = this.lamps.map((l) => ({ l, d: l.p.distanceToSquared(camera) })).sort((p, q) => p.d - q.d);
-      pool.forEach((p, i) => { p.position.copy(by[i].l.p); p.userData.power = by[i].l.power * Math.max(0, 1 - Math.sqrt(by[i].d) / 220); });
     }
-    for (const p of pool) p.intensity = on * (p.userData.power ?? 0);
+    if (far) {
+      this.last.copy(camera); this.lampsWere = this.towers;
+      const by = [...this.lamps.map((l) => ({ l, t: 0, d: l.p.distanceToSquared(camera) })), ...this.towers.map((l) => ({ l, t: 1, d: l.p.distanceToSquared(camera) + 60 }))].sort((p, q) => p.d - q.d);
+      pool.forEach((p, i) => { p.position.copy(by[i].l.p); p.userData.tower = by[i].t; p.userData.power = by[i].l.power * Math.max(0, 1 - Math.sqrt(by[i].d) / 220); });
+    }
+    for (const p of pool) p.intensity = (p.userData.tower ? this.towerGlow : on) * (p.userData.power ?? 0);
   }
 }

@@ -7,7 +7,7 @@
   const hosts = new Set(); g.p.on('request', (r) => { if (/^http/.test(r.url())) hosts.add(new URL(r.url()).host); });
   const t = Date.now();
   await g.toTitle(); console.log('title after', Date.now() - t, 'ms; preset', await g.ev(() => game.settings.preset));
-  await g.tap('cross'); await g.p.waitForFunction('game.playing'); await g.lite(1); await g.frames(3);
+  await g.start(); await g.lite(1); await g.frames(3);
   console.log(await g.ev(() => document.querySelector('.debug').textContent), '| hosts', [...hosts].join(), '| failed', bad.join() || 'none', '| logs', g.logs.slice(0, 4).join(' ') || 'clean');
   await g.lite(); console.log('save', await g.ev(() => game.save('3', true)), '| workers', g.p.workers().map((w) => w.url().split('/').pop()).join() || 'none', '| logs', g.logs.slice(0, 4).join(' ') || 'clean');
   await g.close();

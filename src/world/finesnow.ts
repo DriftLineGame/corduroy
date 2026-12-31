@@ -59,6 +59,8 @@ export class FineSnow {
     }
     return t;
   }
+  /** Forget a tile whose shape no longer shows. */
+  drop(k: number): void { this.tiles.delete(k); this.lastKey = -1; this.last = undefined; this.all = true; }
   /** Too many tiles: fold the oldest into the grid for good. */
   private forget(): void {
     const k = this.tiles.keys().next().value as number, i0 = (k % TN) * T, j0 = Math.floor(k / TN) * T;

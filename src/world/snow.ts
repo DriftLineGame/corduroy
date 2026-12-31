@@ -1,7 +1,7 @@
-import { APRONS, BUILDINGS, CELL, HALF, N, PATHS, RUNS, WORKSHOP, footprint, nearest, type Near, type RunId } from './layout';
+import { APRONS, BUILDINGS, CELL, HALF, N, PATHS, RUNS, WORKSHOP, footprint, nearest, type Near, type RunDef, type RunId } from './layout';
 import { FineSnow } from './finesnow';
 import { angDiff, clamp, fbm, lerp, smooth } from './noise';
-import { Ground, RUN_ZONE, type Terrain } from './terrain';
+import { Ground, zoneOf, type Terrain } from './terrain';
 
 /** Snow densities, kg per cubic metre. */
 export const FRESH = 110, SETTLED = 250, GROOMED = 430, MAX_DENSITY = 620;
@@ -35,8 +35,8 @@ export class SnowGrid {
     this.reset();
   }
 
-  /** December 1: natural snow in the woods, a thin but skiable green run. */
-  reset(): void {
+  /** December 1: natural snow in the woods, a thin but skiable green run. Later winters can begin barer. */
+  reset(cover = 1): void {
     this.fine.clear();
     const near: Near = { d: 0, s: 0, side: 0, i: 0 };
     const { h, zone, ground } = this.terrain;
@@ -60,7 +60,7 @@ export class SnowGrid {
           d = lerp(0.05, d, smooth(0.5, 4, footprint(WORKSHOP, x, z)));
           for (const [ax, az, hw, hd] of APRONS) d = lerp(Math.min(d, 0.13 + fine * 0.03), d, smooth(0, 5, footprint({ x: ax, z: az, w: hw * 2, d: hd * 2 }, x, z)));
         }
-        this.depth[k] = Math.max(0.04, d);
+        this.depth[k] = Math.max(0.04 * cover, d * cover);
         this.density[k] = zn === 1 ? 290 : 180;
         this.quality[k] = 0;
         this.dir[k] = 0;
@@ -76,6 +76,11 @@ export class SnowGrid {
     this.dirty = { i0: 0, j0: 0, i1: N - 1, j1: N - 1 };
     this.version++;
   }
+
+  /** Bands of 64 rows whose picture is out of date after weather. The renderer catches up one band a frame. */
+  readonly bands = new Uint8Array(Math.ceil(N / 64));
+  /** Rows j0 to j1 were changed by the weather. */
+  sweep(j0: number, j1: number): void { for (let b = j0 >> 6; b <= j1 >> 6; b++) this.bands[b] = 1; }
 
   touch(k: number): void {
     const i = k % N, j = (k / N) | 0, d = this.dirty;
@@ -186,7 +191,7 @@ export class SnowGrid {
   }
 
   /** Move heights in a small patch toward each other without losing mass. */
-  level(cells: number[], strength: number): void {
+  level(cells: number[], strength: number, keep = 0): void {
     if (cells.length < 2) return;
     // work on residuals from a fitted plane so slopes stay slopes
     let n = 0, sx = 0, sz = 0, sy = 0;
@@ -202,7 +207,7 @@ export class SnowGrid {
     let load = 0;
     for (const k of cells) {
       const r = this.surface[k] - (sy + a * ((k % N) - sx) + b * (((k / N) | 0) - sz));
-      if (r > 0) load += this.cut(k, r * strength);
+      if (r > 0) load += this.cut(k, keep ? Math.min(r * strength, Math.max(0, this.depth[k] - keep)) : r * strength);
     }
     if (load <= 0) return;
     let room = 0;
@@ -267,25 +272,34 @@ export interface RunScore { percent: number; quality: number; grade: Grade; dept
 export class RunScorer {
   private readonly cells = new Map<RunId, Uint32Array>();
   private readonly heading = new Map<RunId, Float32Array>();
+  private readonly along = new Map<RunId, Float32Array>();
 
-  constructor(private readonly snow: SnowGrid) {
-    const near: Near = { d: 0, s: 0, side: 0, i: 0 };
-    for (const r of RUNS) {
-      const list: number[] = [], heads: number[] = [];
-      const p = PATHS[r.id];
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const k = j * N + i;
-        if (snow.terrain.zone[k] !== RUN_ZONE[r.id]) continue;
-        nearest(p, i * CELL - HALF, j * CELL - HALF, near);
-        // the outer metre is feathered edge that no groomer is judged on
-        if (near.d > r.width / 2 - 1) continue;
-        list.push(k);
-        heads.push(Math.atan2(p.x[near.i + 1] - p.x[near.i], p.z[near.i + 1] - p.z[near.i]));
-      }
-      this.cells.set(r.id, Uint32Array.from(list));
-      this.heading.set(r.id, Float32Array.from(heads));
+  constructor(private readonly snow: SnowGrid) { for (const r of RUNS) this.measure(r); }
+
+  /** Find a run's cells, in order from the top down. */
+  measure(r: RunDef): void {
+    const near: Near = { d: 0, s: 0, side: 0, i: 0 }, p = PATHS[r.id], zone = zoneOf(r.id), list: [number, number, number][] = [];
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < p.n; i++) { x0 = Math.min(x0, p.x[i]); x1 = Math.max(x1, p.x[i]); z0 = Math.min(z0, p.z[i]); z1 = Math.max(z1, p.z[i]); }
+    const lo = (v: number) => clamp(Math.floor((v - r.width + HALF) / CELL), 0, N - 1), hi = (v: number) => clamp(Math.ceil((v + r.width + HALF) / CELL), 0, N - 1);
+    for (let j = lo(z0); j <= hi(z1); j++) for (let i = lo(x0); i <= hi(x1); i++) {
+      const k = j * N + i;
+      if (this.snow.terrain.zone[k] !== zone) continue;
+      nearest(p, i * CELL - HALF, j * CELL - HALF, near);
+      // the outer metre is feathered edge that no groomer is judged on
+      if (near.d > r.width / 2 - 1) continue;
+      list.push([k, Math.atan2(p.x[near.i + 1] - p.x[near.i], p.z[near.i + 1] - p.z[near.i]), near.s]);
     }
+    list.sort((a, b) => a[2] - b[2]);
+    this.cells.set(r.id, Uint32Array.from(list, (v) => v[0]));
+    this.heading.set(r.id, Float32Array.from(list, (v) => v[1]));
+    this.along.set(r.id, Float32Array.from(list, (v) => v[2]));
   }
+  /** Forget runs that no longer exist. */
+  prune(): void { for (const id of [...this.cells.keys()]) if (!PATHS[id]) { this.cells.delete(id); this.heading.delete(id); this.along.delete(id); } }
+  heads(id: RunId): Float32Array { return this.heading.get(id)!; }
+  /** Metres from the top for each cell in list(). */
+  metres(id: RunId): Float32Array { return this.along.get(id)!; }
 
   list(id: RunId): Uint32Array {
     return this.cells.get(id)!;

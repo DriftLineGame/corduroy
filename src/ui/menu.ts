@@ -8,6 +8,9 @@ export interface Screen {
   /** L1 and R1. */
   tab?: (dir: number) => void;
   shown?: () => void;
+  hidden?: () => void;
+  /** Takes the controller itself, for drawing on the map. */
+  drive?: (i: Input, dt: number) => boolean;
 }
 
 /** One stack of screens, all driven by D-pad, stick, keyboard or mouse. */
@@ -34,7 +37,7 @@ export class Menus {
   get top(): Screen | undefined { return this.stack[this.stack.length - 1]; }
 
   push(s: Screen): void {
-    if (this.top) { this.top.el.style.display = 'none'; this.came.set(this.top, this.focus?.dataset.f); }
+    if (this.top) { this.top.el.style.display = 'none'; this.came.set(this.top, this.focus?.dataset.f); this.top.hidden?.(); }
     this.stack.push(s);
     this.root.append(s.el);
     s.shown?.();
@@ -43,12 +46,12 @@ export class Menus {
     this.input.freeMouse();
   }
   pop(): void {
-    this.stack.pop()?.el.remove();
+    const s = this.stack.pop(); s?.hidden?.(); s?.el.remove();
     if (this.top) { this.top.el.style.display = ''; this.top.shown?.(); this.refocus(this.came.get(this.top)); }
     this.input.flush();
   }
   clear(): void {
-    for (const s of this.stack) s.el.remove();
+    for (const s of this.stack) { s.hidden?.(); s.el.remove(); }
     this.stack.length = 0;
     this.focus = null;
     this.input.flush();
@@ -103,7 +106,7 @@ export class Menus {
 
   update(dt: number): void {
     const s = this.top, i = this.input;
-    if (!s) return;
+    if (!s || s.drive?.(i, dt)) return;
     const x = (i.pressed(Btn.Right) || i.held(Btn.Right) ? 1 : 0) - (i.held(Btn.Left) ? 1 : 0) || (i.device === 'pad' && Math.abs(i.left.x) > 0.4 && Math.abs(i.left.x) > Math.abs(i.left.y) ? Math.sign(i.left.x) : 0);
     const y = (i.held(Btn.Down) ? 1 : 0) - (i.held(Btn.Up) ? 1 : 0) || (i.device === 'pad' && Math.abs(i.left.y) > 0.4 && Math.abs(i.left.y) >= Math.abs(i.left.x) ? Math.sign(i.left.y) : 0);
     const dir = `${x},${y}`;

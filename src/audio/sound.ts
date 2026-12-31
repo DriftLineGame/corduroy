@@ -1,9 +1,10 @@
 import type { Settings } from '../game/settings';
 
+import { Music } from './music';
 import { Loop, STEP_SLOT, loadLoops, loadSteps, type LoopName } from './loops';
 
 export interface MachineSound {
-  kind: 'cat' | 'truck';
+  kind: 'cat' | 'truck' | 'sled';
   rpm: number; strain: number;
   /** Metres a second over the ground. */
   speed: number;
@@ -26,6 +27,8 @@ const ENGINES = {
   cat: { idle: 37, top: 104, low: [42.6, 0.95], load: [79, 1.25], high: [103, 0.8], bright: [2600, 4200], level: 0.95 },
   // a tired V8 with a leaky exhaust: a deep burble that opens into a roar
   truck: { idle: 46, top: 215, low: [63, 1.15], load: [163, 1.1], high: [126, 1.0], bright: [1000, 4600], level: 1.0 },
+  // a small, eager engine: the truck's recordings wound up high, thin and buzzy
+  sled: { idle: 98, top: 330, low: [63, 0.55], load: [163, 1.05], high: [126, 1.15], bright: [3200, 6500], level: 0.85 },
 };
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -43,6 +46,8 @@ export class Sound {
   private readonly glideTone: BiquadFilterNode;
   private steps: AudioBuffer[] = [];
   private lastStep = 0;
+  readonly music: Music;
+  private readonly jet: { g: GainNode; f: BiquadFilterNode };
   private readonly wind: { g: GainNode; f: BiquadFilterNode };
   private readonly loops = new Map<LoopName, Loop>();
   /** Settles once the recordings are in. */
@@ -74,6 +79,10 @@ export class Sound {
     const b = c.createBufferSource(), g = gain(0, this.ambience), f = filter('lowpass', 420, 0.7, g);
     b.buffer = this.noise; b.loop = true; b.playbackRate.value = 0.5; b.connect(f); b.start();
     this.wind = { g, f };
+    // a snow gun: a hard roar of air and water
+    const jg = gain(0, this.machines), jf = filter('bandpass', 2100, 0.45, jg), js = c.createBufferSource(); js.buffer = this.noise; js.loop = true; js.connect(jf); js.start();
+    this.jet = { g: jg, f: jf };
+    this.music = new Music(c, this.master);
 
     loadSteps(c).then((b) => { this.steps = b; }, (e) => console.warn('Footsteps are missing:', e));
     this.ready = loadLoops(c).then((all) => {
@@ -99,7 +108,7 @@ export class Sound {
   get running(): boolean { return this.ctx.state === 'running'; }
 
   volumes(s: Settings): void {
-    this.to(this.machines.gain, s.machines); this.to(this.ambience.gain, s.ambience); this.to(this.ui.gain, s.interface);
+    this.to(this.machines.gain, s.machines); this.to(this.ambience.gain, s.ambience); this.to(this.ui.gain, s.interface); this.to(this.music.out.gain, s.music * 1.1);
   }
   private to(p: AudioParam, v: number, time = 0.06): void { p.setTargetAtTime(v, this.ctx.currentTime, time); }
 
@@ -111,8 +120,8 @@ export class Sound {
     if (level > 0) this.to(l.rate!, Math.min(2.2, Math.max(0.4, rate)), time);
   }
   private engine(k: Kind, m: MachineSound | null): void {
-    const E = ENGINES[k];
-    if (!m || m.kind !== k) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
+    const E = ENGINES[k === 'truck' && m?.kind === 'sled' ? 'sled' : k];
+    if (!m || (m.kind === 'cat') !== (k === 'cat')) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
     // an old engine hunts a little when it has nothing to do
     const r = Math.min(1, Math.max(0, (m.rpm - 0.18) / 0.82)), s = Math.min(1, Math.max(0, m.strain)), idle = 1 - smooth(0.06, 0.42, r);
     const f = (E.idle + (E.top - E.idle) * r) * (1 + (Math.sin(this.t * 1.7) * 0.014 + Math.sin(this.t * 5.3) * 0.008) * (0.3 + idle));
@@ -125,15 +134,24 @@ export class Sound {
     this.to(this.tone[k].frequency, E.bright[0] + E.bright[1] * (0.35 * r + 0.65 * s));
   }
 
+  /** Storm outside, 0 to about 1.5. */
+  storm = 0;
+  /** Snow gun close by, 0 to 1. */
+  hiss = 0;
+  /** How settled the weather is, 0 to 1. Music needs calm. */
+  calm = 1;
   /** Called every frame. m is null when no machine is running nearby; quiet dims everything in menus. */
   update(dt: number, m: MachineSound | null, height: number, quiet: boolean, p: RiderSound | null = null): void {
     this.t += dt;
     this.to(this.master.gain, quiet ? 0.28 : 0.9, 0.12);
     this.engine('cat', m); this.engine('truck', m);
-    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck', slip = m?.slip ?? 0;
+    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck', sled = m?.kind === 'sled', slip = m?.slip ?? 0;
     // steel tracks clank faster with speed; tyres hiss and rumble, and howl when they spin
     this.play('cat-tracks', cat ? Math.min(1, v / 4.5) * 0.62 + slip * 0.2 : 0, 0.55 + v * 0.10);
     this.play('truck-tires', truck ? Math.min(1, v / 11) * 0.75 + slip * 0.45 : 0, 0.7 + v * 0.035 + slip * 0.5);
+    this.play('ski-glide', sled ? Math.min(1, v / 14) * 0.5 : 0, 0.8 + v * 0.02, 0.08);
+    this.to(this.jet.g.gain, this.hiss * 0.32, 0.2); this.to(this.jet.f.frequency, 1900 + Math.sin(this.t * 2.3) * 160);
+    this.music.level = this.calm; this.music.update();
     // the snowcat's pumps whine all the time it drives, and louder when a cylinder moves; the plow has its own electric pump
     const h = m?.hydraulic ?? 0;
     this.play('cat-hydraulic', cat ? Math.min(1, v / 5) * 0.09 + h * 0.5 : 0, 0.72 + (m?.rpm ?? 0) * 0.45 + h * 0.08, 0.1);
@@ -143,8 +161,8 @@ export class Sound {
     const push = m?.blade ?? 0;
     // skis: a soft hiss while gliding, a tearing edge in a hard turn, a rattle on ice, and a hush in powder
     const s = p && !p.foot ? p : null, go = s ? Math.min(1, s.speed / 16) * (1 - s.air) : 0, firm = s ? 1 - s.soft : 0, edge = s ? Math.max(s.cut, s.brake * Math.min(1, s.speed / 6)) * go : 0;
-    this.play('ski-glide', s ? go * (0.20 + 0.30 * go) * (0.35 + 0.65 * firm) * (1 + s.rough * 0.6) : 0, 0.70 + (s?.speed ?? 0) * 0.018 - (s?.board ? 0.1 : 0), 0.08);
-    this.to(this.glideTone.frequency, s ? 900 + s.speed * 190 * firm + s.ice * 2500 : 900);
+    if (!sled) this.play('ski-glide', s ? go * (0.20 + 0.30 * go) * (0.35 + 0.65 * firm) * (1 + s.rough * 0.6) : 0, 0.70 + (s?.speed ?? 0) * 0.018 - (s?.board ? 0.1 : 0), 0.08);
+    this.to(this.glideTone.frequency, sled ? 2400 : s ? 900 + s.speed * 190 * firm + s.ice * 2500 : 900);
     this.play('ski-carve', s ? edge * (0.75 * firm + s.ice * 0.35) : 0, (s?.board ? 0.72 : 0.92) + (s ? s.ice * 0.35 + s.speed * 0.008 : 0), 0.05);
     this.to(this.edgeTone.frequency, s ? 1500 + 3200 * s.groomed + 6500 * s.ice + s.skid * 1500 : 3000);
     this.play('snow-spray', w * 0.26 + push * (cat ? 0.10 : 0.16) + (s ? s.soft * go * (0.22 + 0.35 * edge) : 0), (s ? 0.62 : 0.8) + (s ? s.speed * 0.012 : v * 0.03), 0.12);
@@ -156,8 +174,8 @@ export class Sound {
     const gust = 0.5 + 0.28 * Math.sin(this.t * 0.31) + 0.22 * Math.sin(this.t * 0.83 + 1.3);
     // and the rush past your ears when you go fast
     const rush = p ? Math.min(1, p.speed / 24) ** 1.6 : 0;
-    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16) * (0.5 + gust) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
-    this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900, 0.3);
+    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16 + this.storm * 0.30) * (0.5 + gust * (1 + this.storm * 0.4)) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
+    this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900 + this.storm * 260, 0.3);
   }
 
   private note(freq: number, at: number, len: number, level: number, type: OscillatorType = 'sine'): void {
@@ -169,6 +187,9 @@ export class Sound {
     o.connect(g).connect(this.ui);
     o.start(t); o.stop(t + len + 0.05);
   }
+  /** Something on the hill needs you. */
+  notice(): void { this.note(587, 0, 0.5, 0.06); this.note(440, 0.18, 0.8, 0.06); }
+  shutter(): void { const c = this.ctx, t = c.currentTime; for (const [at, f] of [[0, 3200], [0.09, 2200]]) { const b = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(); b.buffer = this.noise; q.type = 'bandpass'; q.frequency.value = f; g.gain.setValueAtTime(0.25, t + at); g.gain.exponentialRampToValueAtTime(0.001, t + at + 0.05); b.connect(q).connect(g).connect(this.ui); b.start(t + at); b.stop(t + at + 0.06); } }
   move(): void { this.note(660, 0, 0.05, 0.05, 'triangle'); }
   pick(): void { this.note(520, 0, 0.08, 0.08, 'triangle'); this.note(780, 0.045, 0.1, 0.06, 'triangle'); }
   /** A clean pass: two soft bells a fifth apart, a little higher with each one in a row. */

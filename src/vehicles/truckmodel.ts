@@ -3,7 +3,7 @@ import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { glassLook, type MachineLook } from '../render/materials';
 import { shadowStandIns } from '../render/casters';
-import { SQUASH_TRUCK, type Machine, type Truck } from '../sim/machines';
+import { SQUASH_TRUCK, TRUCKS, type Machine, type Truck } from '../sim/machines';
 import { Weathering, dress, lamps, turnWiper } from './snowcatmodel';
 import type { CamView, MachineView } from './view';
 
@@ -12,11 +12,12 @@ const RADIUS = 0.405, ARM = 0.84;
 
 export class TruckModel implements MachineView {
   readonly root: THREE.Group;
-  readonly look: MachineLook = { snow: TSL.uniform(0.06) };
+  readonly look: MachineLook;
+  private readonly size: number;
   readonly lamps = lamps();
   readonly views: CamView[];
   readonly lean: [number, number] = [0.08, 0.16];
-  readonly chase = { dist: 7.8, up: 1.7 };
+  readonly chase: { dist: number; up: number };
   readonly rough = 0.55;
   wipers = false;
   readonly glass = glassLook(1.1, [0.834, -0.551], [[0.62, 1.345], [-0.1, 1.345]], [0.06, 0.52]);
@@ -29,7 +30,10 @@ export class TruckModel implements MachineView {
   private readonly wheel0: THREE.Quaternion;
   private readonly tmp = new THREE.Quaternion();
 
-  private constructor(scene: THREE.Object3D) {
+  private constructor(scene: THREE.Object3D, id: string) {
+    const make = TRUCKS[id], g = (this.size = make.size);
+    this.look = { snow: TSL.uniform(0.06), paint: id === 'truck2' ? { from: 'teal', to: 0xc24a12 } : undefined };
+    this.chase = { dist: 7.8 * g, up: 1.7 * g };
     this.weather = new Weathering(this.look, this.glass);
     const d = dress(scene, this.look, this.lamps, this.glass);
     this.root = d.root;
@@ -37,17 +41,19 @@ export class TruckModel implements MachineView {
     this.wheels = [['wheel_FL', 0, true], ['wheel_FR', 1, true], ['wheel_RL', 2, false], ['wheel_RR', 3, false]].map(([n, u, s]) => [this.find(n as string), u as number, s as boolean]);
     this.column = new THREE.Vector3(0, 0.51, -0.86).normalize();
     this.wheel0 = this.find('steer_wheel').quaternion.clone();
-    const at = (n: string) => this.find(n).position.toArray() as [number, number, number];
+    const at = (n: string) => this.find(n).position.toArray().map((v) => v * g) as [number, number, number];
     this.views = [
       { name: 'Chase', kind: 'chase' },
       { name: 'Cab', kind: 'cab', at: at('cam_cab'), yaw: 0, pitch: -0.10, fov: 72 },
       { name: 'Plow', kind: 'tool', at: at('cam_blade'), yaw: 0, pitch: -0.55, fov: 72 },
       { name: 'Orbit', kind: 'orbit' },
     ];
+    this.root.scale.setScalar(g);
+    this.find('plow').scale.x = make.blade / (1.18 * g);
   }
 
-  static async create(): Promise<TruckModel> {
-    const t = new TruckModel((await model('truck')).scene);
+  static async create(id = 'truck'): Promise<TruckModel> {
+    const t = new TruckModel((await model('truck')).scene, id);
     await shadowStandIns(t.root);
     return t;
   }
@@ -64,14 +70,14 @@ export class TruckModel implements MachineView {
     this.weather.update(this.root, m, this.wipers, dt);
     const steer = (m as Truck).wheelAngle;
     for (const [o, u, s] of this.wheels) {
-      o.rotation.set(m.travel[u] / RADIUS, s ? steer : 0, 0, 'YXZ');
+      o.rotation.set(m.travel[u] / (RADIUS * this.size), s ? steer : 0, 0, 'YXZ');
       // each wheel rides up and down on its spring, so its tyre stays on the snow
       const up = m.body.pen[u] > 0 ? Math.max(-0.12, Math.min(0.14, m.body.pen[u] - SQUASH_TRUCK)) : -0.12;
       const y = (this.ride[u] += (up - this.ride[u]) * (dt ? Math.min(1, dt * 30) : 1));
-      o.position.y = (o.userData.y0 ??= o.position.y) + y;
+      o.position.y = (o.userData.y0 ??= o.position.y) + y / this.size;
     }
     this.find('steer_wheel').quaternion.copy(this.wheel0).premultiply(this.tmp.setFromAxisAngle(this.column, -steer * 6));
-    const lift = Math.asin(Math.max(-0.45, Math.min(0.6, (Math.max(m.blade.set, ground) + 0.01) / ARM)));
+    const lift = Math.asin(Math.max(-0.45, Math.min(0.6, (Math.max(m.blade.set, ground) + 0.01) / (ARM * this.size))));
     this.find('plow_arm').rotation.x = -lift;
     this.find('plow').rotation.set(lift, m.blade.yaw, 0, 'YXZ');
     const needle = (n: string, v: number) => this.find(n).quaternion.setFromAxisAngle(this.dial, 2.09 - 4.18 * Math.min(1, Math.max(0, v)));

@@ -19,7 +19,8 @@ export class ForestMesh {
   private readonly casters: { geo: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; r: number }[] = [];
   private readonly centre = uniform(new THREE.Vector2(1e9, 1e9));
   private readonly radius = uniform(70);
-  private readonly clearedV = uniform(new THREE.Vector3());
+  /** Where each tree sits in the billboard buffers, so it can be taken out. */
+  private readonly spot: { b: THREE.InstancedBufferAttribute; k: number }[] = [];
   /** Each machine's place (x, z, heading cos and sin) and size (half width, front, back, way it is going). */
   private readonly at = [0, 1].map(() => uniform(new THREE.Vector4(1e6, 1e6, 1, 0)));
   private readonly size = [0, 1].map(() => uniform(new THREE.Vector4(1, 1, 1, 1)));
@@ -29,8 +30,6 @@ export class ForestMesh {
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
-  /** Bit n set means run n has been cleared of brush. */
-  cleared = 0;
   private stale = true;
   near = 0;
 
@@ -119,10 +118,10 @@ export class ForestMesh {
 
   /** Tell the trees where a machine is. */
   part(k: number, m: Machine): void {
-    const b = m.body, h = b.heading, c = Math.cos(h), s = Math.sin(h), cat = m.id === 'cat';
+    const b = m.body, h = b.heading, c = Math.cos(h), s = Math.sin(h), cat = m.kind === 'cat' || m.kind === 'mulcher', small = m.kind === 'sled', g = m.size;
     this.at[k].value.set(b.p.x, b.p.z, c, s);
-    this.size[k].value.set(cat ? 2.05 : 1.1, cat ? 3.5 : 3.2, cat ? 4.3 : 2.9, m.speed < -0.2 ? -1 : 1);
-    this.wide[k].value.set(cat ? 2.85 : 1.25, cat ? 4.15 : 1.1, 0, 0);
+    this.size[k].value.set((cat ? 2.05 : small ? 0.62 : 1.1) * g, (cat ? 3.5 : small ? 1.7 : 3.2) * g, (cat ? 4.3 : small ? 1.6 : 2.9) * g, m.speed < -0.2 ? -1 : 1);
+    this.wide[k].value.set(cat ? Math.max(2.05 * g, m.blade.spec.half + 0.07) : small ? 0.62 : 1.25 * g, cat ? (m.tiller ? m.tiller.half + 0.07 : 2.1) : small ? 0.5 : 1.1 * g, 0, 0);
   }
 
   private buildImpostors(tex: GridTextures, col: THREE.Texture, nrm: THREE.Texture, msaa: boolean, farShadow: any): void {
@@ -134,9 +133,7 @@ export class ForestMesh {
     const flat = normalize(vec3(to.x, 0, to.z));
     const right = vec3(flat.z, 0, flat.x.negate());
     const near = A.xz.sub(this.centre).length();
-    const c0 = this.clearedV, r = B.y;
-    const gone = r.sub(1).abs().lessThan(0.5).select(c0.x, r.sub(2).abs().lessThan(0.5).select(c0.y, r.sub(3).abs().lessThan(0.5).select(c0.z, 0)));
-    const show = near.greaterThan(this.radius).select(float(1), float(0)).mul(float(1).sub(gone));
+    const show = near.greaterThan(this.radius).select(float(1), float(0)).mul(float(1).sub(B.y));
     m.positionNode = Fn(() => {
       const g = positionGeometry;
       // lean the card back a little when seen from above so crowns keep their height
@@ -177,7 +174,7 @@ export class ForestMesh {
       const box = new THREE.Box3();
       ids.forEach((t, k) => {
         a.set([fo.x[t], fo.y[t], fo.z[t], fo.yaw[t]], k * 4);
-        b.set([fo.kind[t], fo.run[t], fo.height(t)], k * 3);
+        b.set([fo.kind[t], fo.gone[t], fo.height(t)], k * 3);
         box.expandByPoint(this.p.set(fo.x[t], fo.y[t], fo.z[t]));
         box.expandByPoint(this.p.set(fo.x[t], fo.y[t] + 20, fo.z[t]));
       });
@@ -186,7 +183,10 @@ export class ForestMesh {
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
       g.setIndex([0, 1, 2, 2, 1, 3]);
       g.setAttribute('tA', new THREE.InstancedBufferAttribute(a, 4));
-      g.setAttribute('tB', new THREE.InstancedBufferAttribute(b, 3));
+      const tb = new THREE.InstancedBufferAttribute(b, 3);
+      tb.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('tB', tb);
+      ids.forEach((t, k) => { this.spot[t] = { b: tb, k }; });
       g.instanceCount = ids.length;
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       g.boundingBox = box;
@@ -228,9 +228,36 @@ export class ForestMesh {
     }
   }
 
-  setCleared(mask: number): void {
-    this.cleared = mask;
-    this.clearedV.value.set(mask & 2 ? 1 : 0, mask & 4 ? 1 : 0, mask & 8 ? 1 : 0);
+  /** Trees on their way down, one small mesh each. */
+  private readonly falling: { m: THREE.Mesh; t: number; yaw: number; dir: THREE.Vector3; h: number }[] = [];
+  /** A tree comes down away from the machine that cut it. */
+  fell(i: number, dx: number, dz: number): void {
+    if (this.falling.length > 9) return;
+    const f = this.forest, src = this.lods[f.kind[i]][0], was = src.material as THREE.MeshStandardNodeMaterial;
+    if (!this.plain) { const m = (this.plain = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0, side: THREE.DoubleSide })); m.colorNode = was.colorNode; m.opacityNode = was.opacityNode; m.alphaTest = 0.42; m.normalNode = normalViewGeometry; }
+    const m = new THREE.Mesh(src.geometry, this.plain), l = Math.hypot(dx, dz) || 1;
+    m.position.set(f.x[i], f.y[i], f.z[i]); m.scale.setScalar(f.scale[i]); m.frustumCulled = false; m.receiveShadow = true;
+    this.group.add(m);
+    this.falling.push({ m, t: 0, yaw: f.yaw[i], dir: new THREE.Vector3(dz / l, 0, -dx / l), h: f.height(i) });
+  }
+  private plain: THREE.MeshStandardNodeMaterial | null = null;
+  /** Returns true for each tree that hits the snow this frame. */
+  topple(dt: number, thud: (x: number, y: number, z: number, h: number) => void): void {
+    for (let k = this.falling.length - 1; k >= 0; k--) {
+      const o = this.falling[k], was = o.t;
+      o.t += dt / (0.5 + Math.sqrt(o.h) * 0.36);
+      const a = Math.min(1, o.t) ** 2.4 * 1.52;
+      o.m.quaternion.setFromAxisAngle(o.dir, a).multiply(this.q.setFromAxisAngle(this.up, o.yaw));
+      if (was < 1 && o.t >= 1) thud(o.m.position.x + -o.dir.z * o.h * 0.5, o.m.position.y, o.m.position.z + o.dir.x * o.h * 0.5, o.h);
+      if (o.t > 1.15) o.m.position.y -= dt * 0.7; // chewed up and pressed in
+      if (o.t > 2.6) { this.group.remove(o.m); this.falling.splice(k, 1); }
+    }
+  }
+
+  /** Some trees were cut, or a save put them back. Leave ids out to look at every tree. */
+  recut(ids?: Iterable<number>): void {
+    const f = this.forest, set = (t: number) => { const s = this.spot[t]; if (s && s.b.getY(s.k) !== f.gone[t]) { s.b.setY(s.k, f.gone[t]); s.b.needsUpdate = true; } };
+    if (ids) for (const t of ids) set(t); else for (let t = 0; t < f.n; t++) set(t);
     this.stale = true;
   }
 
@@ -242,7 +269,7 @@ export class ForestMesh {
     for (const row of this.lods) for (const m of row) m.count = 0;
     const f = this.forest;
     this.near = 0;
-    f.around(cam.x, cam.z, this.r1, this.cleared, (i, dx, dz) => {
+    f.around(cam.x, cam.z, this.r1, (i, dx, dz) => {
       const l = dx * dx + dz * dz < this.r0 * this.r0 ? 0 : 1;
       let m = this.lods[f.kind[i]][l];
       if (m.count >= m.instanceMatrix.count) m = this.lods[f.kind[i]][1];
@@ -260,7 +287,7 @@ export class ForestMesh {
     for (const c of this.casters) {
       const a = c.a.array as Float32Array, b = c.b.array as Float32Array;
       let n = 0;
-      f.around(cam.x, cam.z, c.r, this.cleared, (i) => {
+      f.around(cam.x, cam.z, c.r, (i) => {
         if (n >= CASTERS) return;
         a.set([f.x[i], f.y[i], f.z[i], f.yaw[i]], n * 4);
         b.set([f.kind[i], f.run[i], f.height(i)], n * 3);

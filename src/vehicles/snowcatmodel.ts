@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
-import { glassLook, glassMaterial, lampMaterial, machineMaterial, type GlassLook, type MachineLook } from '../render/materials';
+import { type Paint, glassLook, glassMaterial, lampMaterial, machineMaterial, type GlassLook, type MachineLook } from '../render/materials';
 import { shadowStandIns } from '../render/casters';
 import { TrackBelts } from './tracks';
 import type { CamView, MachineView } from './view';
-import type { Machine } from '../sim/machines';
+import { CATS, type Machine, type Snowcat } from '../sim/machines';
 
 /** Numbers shared with tools/blender/snowcat.py. */
 export const CAT = {
@@ -59,15 +59,22 @@ export class Weathering {
   wipe = 0;
   /** Angle of the wipers, 0 parked to 1 across. */
   sweep = 0;
+  /** How hard it is snowing on machines right now, 0 to 1. Zero under a roof. */
+  static falling = 0;
+  /** Snow lying on the body, 0 to 1. */
+  cover = 0;
   constructor(readonly look: MachineLook, readonly glass: GlassLook) {}
   update(root: THREE.Object3D, m: Machine, wipers: boolean, dt: number): void {
     // powder thrown up by the blade and tracks lands on the windows
     const throwUp = Math.min(1, Math.abs(m.speed) / 6) * (0.2 + (m.blade.working ? 0.8 : 0) + Math.min(0.6, m.surface.sink(m.body.p.x, m.body.p.z) * 5));
     const s = this.glass.snow as { value: number }, w = this.glass.wiped as { value: number };
-    s.value = Math.min(0.62, Math.max(0.16, s.value + dt * (throwUp * 0.012 - 0.0016)));
+    const roof = Math.abs(m.body.p.x - 33.7) < 3 && Math.abs(m.body.p.z - 236) < 7 ? 0 : 1, fall = Weathering.falling * roof;
+    this.cover = Math.min(0.85, Math.max(0, this.cover + dt * (fall * 0.006 - Math.abs(m.speed) * 0.0012 * this.cover - (roof ? 0 : 0.01))));
+    (this.look.snow as { value: number }).value = this.cover;
+    s.value = Math.min(0.62 + this.cover * 0.3, Math.max(0.16, s.value + dt * (throwUp * 0.012 + fall * 0.010 - 0.0016)));
     if (wipers) { this.wipe += dt * 3.4; w.value = Math.min(1, w.value + dt * 0.9); } else {
       this.wipe += (Math.ceil(this.wipe / Math.PI) * Math.PI - this.wipe) * Math.min(1, dt * 6);
-      w.value = Math.max(0, w.value - dt * (0.004 + throwUp * 0.03));
+      w.value = Math.max(0, w.value - dt * (0.004 + throwUp * 0.03 + fall * 0.04));
     }
     this.sweep = (1 - Math.cos(this.wipe * 2)) / 2;
     root.updateMatrixWorld();
@@ -78,23 +85,35 @@ const AXIS = new THREE.Vector3();
 /** Turn a wiper about the line that sticks straight out of its windscreen. */
 export const turnWiper = (o: THREE.Object3D, up: number, fwd: number, a: number) => o.quaternion.setFromAxisAngle(AXIS.set(0, up, fwd).normalize(), a);
 
+/** How each tracked machine differs from the old snowcat's model. */
+const DRESS: Record<string, { paint?: Paint; part?: 'winch' | 'drum' }> = {
+  cat: {}, cat2: { paint: { from: 'red', to: 0x1c4f9c } }, cat3: { paint: { from: 'red', to: 0xd99a10 }, part: 'winch' }, mulcher: { paint: { from: 'red', to: 0x2f6b34 }, part: 'drum' },
+};
+
 export class SnowcatModel implements MachineView {
   readonly views: CamView[];
   readonly lean: [number, number] = [0.16, 0.34];
-  readonly chase = { dist: 11.6, up: 2.9 };
+  readonly chase: { dist: number; up: number };
+  private readonly size: number;
+  /** The mulcher's head, in place of a blade. */
+  private drum: THREE.Object3D | null = null;
+  private drumRotor: THREE.Object3D | null = null;
   readonly rough = 1;
   wipers = false;
   private rotor = 0;
   readonly glass = glassLook(1.93, [0.915, -0.404], [[-0.42, 1.7], [0.42, 1.7]], [0.14, 0.68]);
   readonly weather: Weathering;
   readonly root: THREE.Group;
-  readonly look: MachineLook = { snow: TSL.uniform(0.0) };
+  readonly look: MachineLook;
   readonly lamps = lamps();
   private readonly node: Map<string, THREE.Object3D>;
   private readonly belts: TrackBelts;
   private readonly spin: [THREE.Object3D, number, number][] = [];
 
-  private constructor(scene: THREE.Object3D) {
+  private constructor(scene: THREE.Object3D, id: string, parts?: THREE.Object3D) {
+    const make = CATS[id], g = (this.size = make.size), D = DRESS[id];
+    this.look = { snow: TSL.uniform(0.0), paint: D.paint };
+    this.chase = { dist: 11.6 * (0.3 + 0.7 * g) + (make.tiller > 4.1 ? 1.2 : 0), up: 2.9 * g };
     this.weather = new Weathering(this.look, this.glass);
     const d = dress(scene, this.look, this.lamps, this.glass);
     this.root = d.root;
@@ -111,18 +130,32 @@ export class SnowcatModel implements MachineView {
       for (let i = 0; i < 5; i++) this.spin.push([this.find(`wheel_${s}${i}`), side, CAT.wheels[i][2]]);
       this.spin.push([this.find(`idler_${s}`), side, CAT.idler[2]], [this.find(`sprocket_${s}`), side, CAT.sprocket[2]]);
     }
-    const at = (n: string) => this.find(n).position.toArray() as [number, number, number];
+    const at = (n: string) => this.find(n).position.toArray().map((v) => v * g) as [number, number, number];
     this.views = [
       { name: 'Chase', kind: 'chase' },
       { name: 'Cab', kind: 'cab', at: at('cam_cab'), yaw: 0, pitch: -0.17, fov: 72 },
       { name: 'Blade', kind: 'tool', at: at('cam_blade'), yaw: 0, pitch: -0.72, fov: 78 },
-      { name: 'Tiller', kind: 'tool', at: at('cam_tiller'), yaw: Math.PI, pitch: -0.56, fov: 74 },
+      ...(make.tiller ? [{ name: 'Tiller', kind: 'tool' as const, at: at('cam_tiller'), yaw: Math.PI, pitch: -0.56, fov: 74 }] : []),
       { name: 'Orbit', kind: 'orbit' },
     ];
+    this.root.scale.setScalar(g);
+    if (make.tiller) { // wider tools on the bigger machines
+      this.find('blade').scale.x = make.blade / (2.78 * g);
+      this.find('tiller').scale.x = make.tiller / (4.08 * g);
+    } else for (const n of ['blade_arm', 'tiller_arm']) this.find(n).visible = false;
+    if (D.part && parts) {
+      const p = dress(parts, this.look, this.lamps).node, o = p.get(D.part)!;
+      if (D.part === 'drum') {
+        this.drum = o; this.drumRotor = p.get('drum_rotor')!;
+        if (this.drumRotor.parent !== o) o.attach(this.drumRotor);
+        o.position.set(0, 0, 2.95);
+      } else o.position.set(0, 0, 0);
+      this.root.add(o);
+    }
   }
 
-  static async create(): Promise<SnowcatModel> {
-    const c = new SnowcatModel((await model('snowcat')).scene);
+  static async create(id = 'cat'): Promise<SnowcatModel> {
+    const c = new SnowcatModel((await model('snowcat')).scene, id, DRESS[id].part ? (await model('props')).scene : undefined);
     await shadowStandIns(c.root);
     return c;
   }
@@ -160,16 +193,17 @@ export class SnowcatModel implements MachineView {
   }
 
   sync(m: Machine, dt: number, ground: number): void {
-    const c = m.controls, b = m.blade, t = m.tiller!;
+    const c = m.controls, b = m.blade, t = m.tiller, g = this.size;
     m.body.at(0, 0, 0, this.root.position);
     this.root.quaternion.copy(m.body.q);
     this.weather.update(this.root, m, this.wipers, dt);
-    this.rotor -= dt * t.drop * 26 * (0.35 + m.rpm);
+    this.rotor -= dt * (t?.drop ?? 0) * 26 * (0.35 + m.rpm);
+    if (this.drum) { this.drum.position.y = Math.max(b.set, ground) / g + 0.02; this.drumRotor!.rotation.x += dt * (m as Snowcat).spin * 38; }
     const lift = Math.max(b.set, ground);
     // -x is the machine's right, so the right track drives the belt the model calls left
     this.pose({
-      left: m.travel[1], right: m.travel[0], bladeLift: Math.asin(Math.max(-0.5, Math.min(0.85, (lift + 0.02) / 1.2))), bladeYaw: b.yaw, bladePitch: 0,
-      tillerLift: (1 - t.drop) * 0.42, rotor: this.rotor, steer: -c.steer, throttle: c.throttle - c.brake, rpm: m.rpm, temp: 0.46 + m.strain * 0.12, fuel: m.fuel, wipers: this.weather.sweep, dt,
+      left: m.travel[1] / g, right: m.travel[0] / g, bladeLift: Math.asin(Math.max(-0.5, Math.min(0.85, (lift / g + 0.02) / 1.2))), bladeYaw: b.yaw, bladePitch: 0,
+      tillerLift: (1 - (t?.drop ?? 0)) * 0.42, rotor: this.rotor, steer: -c.steer, throttle: c.throttle - c.brake, rpm: m.rpm, temp: 0.46 + m.strain * 0.12, fuel: m.fuel, wipers: this.weather.sweep, dt,
     });
   }
 }

@@ -1,13 +1,14 @@
 {
   "name": "corduroy",
   "private": true,
-  "version": "3.1.0",
+  "version": "12.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run --testTimeout=30000"
+    "test": "vitest run --testTimeout=30000",
+    "winters": "rolldown tools/sim/winters.ts --platform node -f esm -d node_modules/.cache/winters && node node_modules/.cache/winters/winters.js"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",

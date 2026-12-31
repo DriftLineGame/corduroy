@@ -49,6 +49,10 @@ export class Sky {
   readonly haze = uniform(1);
   /** Extra fog for bad weather, 0 to 1. */
   readonly murk = uniform(0);
+  /** How thick falling snow and fog make the air. 1 hides everything past about 90 m. */
+  readonly thick = uniform(0);
+  /** Cloud cover from the weather, 0 to 1: greys the sky and softens the sun. */
+  over = 0;
   readonly mesh: THREE.Mesh;
   readonly light = new THREE.DirectionalLight(0xffffff, 1);
   exposure = 1;
@@ -135,7 +139,7 @@ export class Sky {
       const b = 0.00125;
       const dy = v.y.mul(b);
       const integ = abs(dy).greaterThan(0.001).select(float(1).sub(exp(dy.negate())).div(dy), float(1));
-      const od = dist.mul(exp(cameraPosition.y.mul(-b)).mul(integ).clamp(0, 60)).mul(this.haze.mul(0.000062).add(this.murk.mul(0.011)));
+      const od = dist.mul(exp(cameraPosition.y.mul(-b)).mul(integ).clamp(0, 60)).mul(this.haze.mul(0.000062).add(this.thick.mul(0.034)));
       const amt = float(1).sub(exp(od.negate())).mul(0.985);
       return vec4(mix(output.rgb, col, amt), output.a);
     })();
@@ -155,8 +159,16 @@ export class Sky {
     L(this.anti.value, a.anti, b.anti);
     this.night.value = cl((-el - 5) / 6, 0, 1);
     this.disc.value = cl((el + 1.2) / 1.5, 0, 1);
+    const O = cl((this.over - 0.35) / 0.6, 0, 1);
+    if (O > 0) {
+      // under cloud the whole sky is one soft grey, a little brighter low down
+      const c = (u: THREE.Color, k: number) => { const g = (u.r * 0.25 + u.g * 0.5 + u.b * 0.25) * k; u.setRGB(lerp(u.r, g * 0.93, O * 0.86), lerp(u.g, g * 0.99, O * 0.86), lerp(u.b, g * 1.12, O * 0.86)); };
+      c(this.zenith.value, 1.75); c(this.horizon.value, 0.86); c(this.anti.value, 0.95);
+      this.glow.value.multiplyScalar(1 - O * 0.93);
+      this.night.value *= 1 - O; this.disc.value *= 1 - O;
+    }
     this.haze.value = lerp(a.haze, b.haze, t);
-    this.exposure = lerp(a.exposure, b.exposure, t);
+    this.exposure = lerp(a.exposure, b.exposure, t) * (1 + O * (el > 0 ? 0.16 : 0.05));
     // one shadow-casting light: the sun by day, the moon by night, crossing over while both are dim
     const day_ = el > -3.5;
     const dirV = day_ ? s : this.moonDir.value;
@@ -165,7 +177,7 @@ export class Sky {
     const k = day_ ? cl((el + 2) / 4.5, 0, 1) : cl((-3.5 - el) / 3, 0, 1);
     const inten = day_ ? lerp(a.sunI, b.sunI, t) * k : 0.30 * k;
     const col = day_ ? L(new THREE.Color(), a.sun, b.sun) : new THREE.Color(0.52, 0.66, 1);
-    const dim = 1 - this.murk.value * 0.88;
+    const dim = (1 - this.murk.value * 0.88) * (1 - O * 0.86);
     this.light.color.copy(col);
     this.light.intensity = inten * dim;
     this.sunColor.value.copy(col).multiplyScalar(inten * dim);
@@ -173,7 +185,7 @@ export class Sky {
 
   /** Rebuild the reflection and ambient map when the light has changed enough to matter. */
   updateEnv(renderer: THREE.WebGPURenderer, scene: THREE.Scene, force = false): void {
-    const key = this.elevation + this.murk.value * 60;
+    const key = this.elevation + this.murk.value * 24 + this.over * 16;
     if (!force && Math.abs(key - this.envKey) < 0.6) return;
     this.envKey = key;
     this.pmrem ??= new THREE.PMREMGenerator(renderer);

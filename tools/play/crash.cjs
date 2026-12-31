@@ -2,7 +2,7 @@
 (async () => {
   const out = process.argv[2]; let bad = 0; const ok = (c, ...m) => { if (!c) bad++; console.log(c ? 'ok  ' : 'BAD ', ...m); };
   const g = await require('./pad.cjs')({ size: '960x600' });
-  await g.toTitle(); await g.tap('cross'); await g.p.waitForFunction('game.playing'); await g.frames(5);
+  await g.toTitle(); await g.start(); await g.frames(5);
   ok(await g.ev(() => game.save('auto', true)), 'autosaved');
   await g.ev(() => { game.clock.day = 14; game.box.wait = 0; }); await g.frames(5);
   // the same storage with no goodbye, which is what a killed tab leaves behind

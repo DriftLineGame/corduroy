@@ -264,5 +264,5 @@ if 'review' in A:
         shot(f'{d}/lift_{v}.jpg', *views[v][:2], lens=views[v][2], samples=10)
 elif 'bake' in A:
     size = int(A[A.index('size') + 1]) if 'size' in A else 2048
-    bake('lift', list(made.values()), size, margin=4)
+    bake('lift', list(made.values()), size, margin=4, apart=True)
     export('lift')

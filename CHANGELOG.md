@@ -1,5 +1,47 @@
 # Changelog
 
+## 12.0 – The second mountain
+- Lease Gannet Peak, the mountain behind yours, for $700,000: its own lift and two runs, Skyline and Gale, above the trees.
+- It snows more and melts less up there, and wind stops its lift sooner. Guests ride it, and so can you.
+- The map can show either mountain, and you can draw new runs on both.
+- Guns, cars, hydrants, the lift, the lodge's ski racks and other props are no longer much too dark: their baked shading was wrong.
+- The lights in front of the plow and blade no longer burn out at night, the tiller throws fine spray instead of blobs, and guests' snowboards ride on the snow instead of just under it.
+- A yard full of machines takes less than half the drawing work it did, and looks the same.
+- The game says so when a night is too warm to groom well.
+
+## 11.0 – Terrain park
+- Mark out a park on any cleared run, then carry jumps, boxes and rails to their places. Each has a price.
+- Jumps are made of the snow that is really there. Park the snowcat beside one and press Triangle to shape it, or push snow with the blade.
+- Ride boxes and rails: slide on at the start or jump on, turn the stick to slide sideways, and pop off with Cross.
+- Riders wear it down, so it needs reshaping, by you or by crew. Younger guests come for a good park and complain about a worn one.
+- Riders may ask to hold a contest in it.
+
+## 10.0 – A whole game
+- Three difficulty levels and switches for each hard part, such as fuel, breakdowns and wind. A first evening of guided jobs, which can be skipped.
+- Every winter is different, and slowly they get warmer. Music, a season report and a history of your winters.
+- Costs were set by playing 150 winters automatically. Sensible play on Normal has a tight December and a good February.
+
+## 9.0 – Life on the hill
+- Light towers and night skiing, races, rescues, cars to tow, regulars with their own tastes, season goals, insurance and a photo mode.
+
+## 8.0 – Room to grow
+- Clear the overgrown runs with a mulcher, draw your own runs on the map, buy bigger lifts, more parking and a better lodge. Wind can hold the lift, and parts wear out.
+- Advice each morning on what is safe to open. You can ignore it, and guests will notice.
+
+## 7.0 – Crew
+- Hire people by the job to groom, plow, clear, repair or spread snow while you do something else, or plan a whole night. They are paid once, when the job is done.
+
+## 6.0 – The garage
+- Buy and rent snowcats, trucks, a mulcher and a snowmobile. Rentals returned on time cost nothing extra. Fuel, wear, repairs and selling.
+
+## 5.0 – Open for business
+- Guests, passes, a lift you can ride, parking, stars and reviews. Every review comes from something that guest really met on the snow.
+- Every dollar is on the Money page, day by day.
+
+## 4.0 – Weather and seasons
+- Forecasts, storms, thaws, rain, fog and wind that change the real snow on the hill. Visible snowfall and blizzards.
+- Snow guns and hydrants: move the guns, watch the cold, and push the piles out.
+
 ## 3.1 – Lighter and safer
 - The game uses about a third less graphics memory on High, from 993 to 631 MB at iPad size, and looks the same. Running out of memory is the most likely reason it closed by itself.
 - The picture no longer changes sharpness every few seconds, which kept rebuilding large buffers.

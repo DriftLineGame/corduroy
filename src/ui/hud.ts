@@ -4,12 +4,12 @@ import { glyph, type Glyph } from './icons';
 export interface GearInfo {
   name: string; speed: number; tools: [string, boolean][]; extra: string;
 }
-export interface ScoreInfo { run: string; percent: number; grade: string; pass: string }
+export interface ScoreInfo { run: string; percent: number; grade: string; pass: string; what?: string }
 
 /** Small and quiet: each part shows itself when it has news, then fades. */
 export class Hud {
-  private readonly time = h('b'); private readonly date = h('span'); private readonly temp = h('span');
-  private readonly clock = h('div.clock', null, this.time, this.date, this.temp);
+  private readonly time = h('b'); private readonly date = h('span'); private readonly temp = h('span'); private readonly cash = h('span.cash'); private readonly crowd = h('span');
+  private readonly clock = h('div.clock', null, this.time, this.date, this.temp, this.cash, this.crowd);
   private readonly name = h('h2'); private readonly speed = h('b'); private readonly extra = h('span');
   private readonly tools = h('div.tools');
   private readonly gear = h('div.gear', null, this.name, h('div.big', null, h('div', null, this.speed, h('span', null, ' km/h')), this.extra), this.tools);
@@ -18,7 +18,10 @@ export class Hud {
   private readonly task = h('div.task');
   private readonly note = h('div.toast', { role: 'status' });
   private readonly keys = h('div.controls');
-  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys);
+  private readonly feed = h('div.news', { role: 'log' });
+  private readonly prompt = h('div.prompt'); private readonly promptText = h('span');
+  private lines: { e: HTMLElement; t: number }[] = [];
+  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt);
   private readonly wake = { clock: 8, gear: 8, score: 0, task: 8, keys: 12 };
   private noteFor = 0;
   always = false;
@@ -29,6 +32,17 @@ export class Hud {
     this.wake.keys = 11;
   }
   toast(text: string, secs = 2.6): void { put(this.note, text); this.noteFor = secs; this.note.classList.add('on'); }
+  /** News from the hill, newest at the bottom, gone after a while. */
+  news(text: string, big = false): void {
+    const same = this.lines.find((l) => l.e.textContent === text);
+    if (same) { same.t = 9; return; }
+    const e = h(`p${big ? '.big' : ''}`, null, text);
+    this.feed.append(e); this.lines.push({ e, t: big ? 13 : 8 });
+    while (this.lines.length > 4) this.lines.shift()!.e.remove();
+  }
+  clear(): void { for (const l of this.lines) l.e.remove(); this.lines = []; this.setPrompt(''); }
+  setPrompt(t: string): void { if (!this.prompt.firstChild) this.prompt.append(glyph('triangle'), this.promptText); this.prompt.classList.toggle('on', !!t); if (t) put(this.promptText, t); }
+  setMoney(cash: string, crowd: string): void { if (put(this.cash, cash) || put(this.crowd, crowd)) this.wake.clock = Math.max(this.wake.clock, 4); }
   poke(): void { this.wake.clock = this.wake.gear = this.wake.task = 6; }
 
   setClock(time: string, date: string, temp: number, rate: string): void {
@@ -49,7 +63,7 @@ export class Hud {
   }
   setScore(s: ScoreInfo | null): void {
     if (!s) return;
-    put(this.run, s.run); put(this.grade, s.grade === '-' ? '' : s.grade); put(this.pct, `${s.percent.toFixed(s.percent < 10 ? 1 : 0)}% groomed`); put(this.pass, s.pass);
+    put(this.run, s.run); put(this.grade, s.grade === '-' ? '' : s.grade); put(this.pct, `${s.percent.toFixed(s.percent < 10 ? 1 : 0)}% ${s.what ?? 'groomed'}`); put(this.pass, s.pass);
     const w = `${s.percent.toFixed(1)}%`;
     if (this.bar.style.width !== w) this.bar.style.width = w;
     const key = s.run + s.grade + s.pass + Math.floor(s.percent);
@@ -63,6 +77,7 @@ export class Hud {
       const calm = this.wake[k] <= 0 && !(this.always && k !== 'keys');
       if ((e as any)._calm !== calm) { (e as any)._calm = calm; e.classList.toggle('calm', calm); }
     }
+    for (const l of [...this.lines]) { l.t -= dt; if (l.t < 0.6) l.e.classList.add('out'); if (l.t <= 0) { l.e.remove(); this.lines.splice(this.lines.indexOf(l), 1); } }
     if (this.noteFor > 0 && (this.noteFor -= dt) <= 0) this.note.classList.remove('on');
   }
 }

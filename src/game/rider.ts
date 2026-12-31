@@ -44,8 +44,10 @@ export interface Pose {
   /** First person: hold the hands up where the eyes can see them. */
   fp: number;
   time: number;
+  /** Sitting: 0 not, 1 on the chairlift, 2 astride the snowmobile, with the handlebar turned by bars. */
+  sit: number; bars: number;
 }
-export const stand = (): Pose => ({ lean: 0, tip: 0, crouch: 0.15, tuck: 0, wedge: 0, skate: 0, stride: 0, plant: 0, air: 0, grab: 0, twist: 0, left: 0, right: 0, look: 0, back: 0, fallen: 0, tumble: 0, gait: 0, phase: 0, fp: 0, time: 0 });
+export const stand = (): Pose => ({ lean: 0, tip: 0, crouch: 0.15, tuck: 0, wedge: 0, skate: 0, stride: 0, plant: 0, air: 0, grab: 0, twist: 0, left: 0, right: 0, look: 0, back: 0, fallen: 0, tumble: 0, gait: 0, phase: 0, fp: 0, time: 0, sit: 0, bars: 0 });
 
 const V = () => new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), RIGHT = new THREE.Vector3(1, 0, 0);
@@ -123,6 +125,12 @@ export class Rider {
     this.whole = m.geometry;
     this.headless = this.without(m, 'head');
   }
+
+  /** A mesh of this figure without skis, poles and bindings. */
+  bare(m: THREE.SkinnedMesh): THREE.BufferGeometry { return this.without(m, 'gear'); }
+  /** Without shadow stand-ins, for posing the crowd. */
+  static raw(scene: THREE.Object3D, kind: RiderKind): Rider { return new Rider(scene, kind, {}); }
+  get mesh(): THREE.SkinnedMesh { return this.skin!; }
 
   static async create(kind: RiderKind, outfit: Outfit = {}): Promise<Rider> {
     const r = new Rider((await model(kind === 'board' ? 'boarder' : 'skier')).scene, kind, outfit);
@@ -276,7 +284,7 @@ export class Rider {
 
   pose(p: Pose, dt = 0): void {
     vi = qi = 0;
-    if (this.kind === 'foot') this.walk(p); else if (this.kind === 'board') this.ride(p); else this.ski(p);
+    if (p.sit) this.seat(p); else if (this.kind === 'foot') this.walk(p); else if (this.kind === 'board') this.ride(p); else this.ski(p);
     if (this.fade > 0) {
       this.fade = Math.max(0, this.fade - dt);
       const k = smooth(0, 0.25, this.fade);
@@ -344,6 +352,27 @@ export class Rider {
       H.dir.copy(H.off).add(v3(x * 0.1, 0.02, 0.12)).normalize();
       if (p.grab > 0 && x < 0) { H.off.lerp(v3(-0.02, -0.66, 0.16), p.grab * 0.92); H.dir.lerp(v3(0.1, -1, 0), p.grab).normalize(); }
       H.front.set(0, 0.5, 1); H.pole.set(x * 0.1, -1, -0.5);
+    }
+    this.arms(chest, front);
+  }
+
+  /** Sitting down. On the chair the seat is at y 0.45 and skis hang; on the snowmobile hands hold the bar. */
+  private seat(p: Pose): void {
+    const sled = p.sit === 2, t = p.time, lean = sled ? p.lean * 0.35 : 0, sway = Math.sin(t * 1.1) * 0.05;
+    for (const s of this.sides) {
+      const rest = this.restP.get(s.foot)!;
+      this.turn[s.i].setFromAxisAngle(RIGHT, sled ? 0.05 : 0.22 + sway * (s.x > 0 ? 1 : -0.7)).premultiply(q4().setFromAxisAngle(UP, this.kind === 'board' ? 0 : s.x * 0.06));
+      if (sled) this.feet[s.i].set(s.x * 0.34, 0.31 + rest.y, 0.12); else this.feet[s.i].set(s.x * (this.kind === 'board' ? 0.25 : 0.13), rest.y + 0.02 + sway * 0.2 * s.x, 0.52 + sway * 0.4 * s.x);
+    }
+    if (this.kind === 'board') this.turn[1].copy(this.turn[0]);
+    const hips = sled ? v3(Math.sin(lean) * 0.35, 0.90, -0.40) : v3(0, 0.56, 0.06), fwd = sled ? 0.34 : -0.06, front = v3(sled ? p.bars * 0.25 : 0, 0, 1).normalize();
+    const chest = this.torso(hips, v3(Math.sin(lean), Math.cos(fwd), Math.sin(fwd)).normalize(), front, v3(Math.sin(p.look), sled ? -0.06 : -0.02, Math.cos(p.look)).normalize());
+    this.legs(hips, (s) => v3(s.x * (sled ? 0.5 : 0.1), 0.6, 1));
+    if (this.bones.has('board')) { this.set('board', q4().copy(this.turn[0]).multiply(this.restQ.get('board')!)); this.bones.get('board')!.position.set(this.bones.get('board')!.position.x, this.restP.get('board')!.y - this.restP.get('root')!.y, 0.5); }
+    for (const s of this.sides) {
+      const H = this.hands[s.i], up = this.joint(s.shoulder, this.joint('chest', chest, s.shoulder), s.upperarm);
+      if (sled) { const a = p.bars * 0.6; H.off.set(s.x * 0.33 * Math.cos(a) - 0.12 * Math.sin(a), 1.12, 0.14 - s.x * 0.33 * Math.sin(a)).sub(up); H.dir.set(-s.x * 0.15, -0.1, 1).normalize(); H.pole.set(s.x, -0.6, -0.2); } else { H.off.set(s.x * 0.10, -0.33, 0.33); H.dir.set(-s.x * 0.5, -0.25, 0.8).normalize(); H.pole.set(s.x * 0.8, -0.5, -0.4); }
+      H.front.set(0, 0.8, 0.6);
     }
     this.arms(chest, front);
   }

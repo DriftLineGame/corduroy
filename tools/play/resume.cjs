@@ -3,7 +3,7 @@ let bad = 0;
 const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t); };
 (async () => {
   const g = await require('./pad.cjs')({ query: 'webgl&test&lite', size: '640x360' }), k = g.p.keyboard;
-  await g.toTitle(); await g.tap('cross'); await g.p.waitForFunction('game.playing'); await g.p.waitForTimeout(300);
+  await g.toTitle(); await g.start(); await g.p.waitForTimeout(300);
   await k.down('w'); await g.p.waitForTimeout(2500); ok((await g.ev(() => game.machines[0].speed)) > 2, 'W drives'); await k.down('d'); await g.p.waitForTimeout(700); ok((await g.ev(() => game.machines[0].controls.steer)) > 0.5, 'D steers right'); await k.up('d'); await k.up('w');
   await k.press('f', { delay: 60 }); ok(await g.ev(() => game.machines[0].tiller.on), 'F starts the tiller');
   await k.press('e', { delay: 60 }); await g.p.waitForTimeout(500); ok((await g.ev('game.at')) === 1, 'E switches machine');

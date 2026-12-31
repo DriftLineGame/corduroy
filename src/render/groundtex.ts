@@ -20,6 +20,8 @@ export class GridTextures {
   private readonly sh: THREE.DataTexture;
   private readonly ss: THREE.DataTexture;
   private readonly sl: THREE.DataTexture;
+  /** Full-width staging strips: height, surface, slope. */
+  private readonly long: THREE.DataTexture[];
   private readonly region = new THREE.Box2();
   private readonly at = new THREE.Vector2();
   private first = true;
@@ -29,8 +31,8 @@ export class GridTextures {
   private readonly SN = Forest.CN;
 
   constructor(private readonly snow: SnowGrid, terrain: Terrain, forest: Forest) {
-    const f = (d: any, w: number, fmt: any, type: any, filter: any) => {
-      const t = new THREE.DataTexture(d, w, w, fmt, type);
+    const f = (d: any, w: number, fmt: any, type: any, filter: any, h = w) => {
+      const t = new THREE.DataTexture(d, w, h, fmt, type);
       t.minFilter = t.magFilter = filter;
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       t.generateMipmaps = false;
@@ -43,6 +45,8 @@ export class GridTextures {
     this.sh = f(new Float32Array(STAGE * STAGE), STAGE, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
     this.ss = f(new Uint8Array(STAGE * STAGE * 4), STAGE, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
     this.sl = f(new Uint16Array(STAGE * STAGE * 2), STAGE, THREE.RGFormat, THREE.HalfFloatType, THREE.LinearFilter);
+
+    this.long = [f(new Float32Array(N * STAGE), N, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter, STAGE), f(new Uint8Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter, STAGE), f(new Uint16Array(N * STAGE * 2), N, THREE.RGFormat, THREE.HalfFloatType, THREE.LinearFilter, STAGE)];
 
     // what shows where the snow is thin: heath, rock, asphalt, gravel; alpha is forest shade
     const g = new Uint8Array(N * N * 4);
@@ -61,7 +65,7 @@ export class GridTextures {
 
     this.occl = new Float32Array(this.SN * this.SN);
     for (let j = 0; j < this.SN; j++) for (let i = 0; i < this.SN; i++) this.occl[j * this.SN + i] = terrain.h[Math.min(N - 1, j * 4 + 2) * N + Math.min(N - 1, i * 4 + 2)];
-    this.shadow = f(new Uint8Array(this.SN * this.SN).fill(255), this.SN, THREE.RedFormat, THREE.UnsignedByteType, THREE.LinearFilter);
+    this.shadow = f(new Uint8Array(this.SN * this.SN * 2).map((_, i) => (i & 1 ? 0 : 255)), this.SN, THREE.RGFormat, THREE.UnsignedByteType, THREE.LinearFilter);
     this.canopy = forest.canopy;
   }
   private readonly canopy: Float32Array;
@@ -78,7 +82,24 @@ export class GridTextures {
     l[o * 2 + 1] = THREE.DataUtils.toHalfFloat((sf[d] - sf[c]) / (((d - c) / N) * CELL));
   }
 
+  /** One band of rows a frame after weather, so a storm over the whole hill never stalls the picture. */
+  private strip(renderer: THREE.WebGPURenderer): void {
+    const b = this.snow.bands.indexOf(1);
+    if (b < 0) return;
+    this.snow.bands[b] = 0;
+    const j0 = b * STAGE, n = Math.min(STAGE, N - j0), H = this.height.image.data as Float32Array, S = this.surf.image.data as Uint8Array, L = this.slope.image.data as Uint16Array;
+    for (let j = j0; j < j0 + n; j++) for (let i = 0; i < N; i++) this.cell(j * N + i, i, j, H, S, L, j * N + i);
+    const [h, s, l] = this.long;
+    (h.image.data as Float32Array).set(H.subarray(j0 * N, (j0 + n) * N)); (s.image.data as Uint8Array).set(S.subarray(j0 * N * 4, (j0 + n) * N * 4)); (l.image.data as Uint16Array).set(L.subarray(j0 * N * 2, (j0 + n) * N * 2));
+    h.needsUpdate = s.needsUpdate = l.needsUpdate = true;
+    this.region.min.set(0, 0); this.region.max.set(N, n); this.at.set(0, j0);
+    renderer.copyTextureToTexture(h, this.height, this.region, this.at);
+    renderer.copyTextureToTexture(s, this.surf, this.region, this.at);
+    renderer.copyTextureToTexture(l, this.slope, this.region, this.at);
+  }
+
   update(renderer: THREE.WebGPURenderer): void {
+    if (!this.first) this.strip(renderer);
     const d = this.snow.dirty;
     if (d.i1 < 0) return;
     const i0 = Math.max(0, d.i0 - 1), j0 = Math.max(0, d.j0 - 1), i1 = Math.min(N - 1, d.i1 + 1), j1 = Math.min(N - 1, d.j1 + 1);
@@ -87,6 +108,7 @@ export class GridTextures {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.cell(j * N + i, i, j, H, S, L, j * N + i);
     if (big) {
       this.height.needsUpdate = this.surf.needsUpdate = this.slope.needsUpdate = true;
+      if (j1 - j0 >= N - 1) this.snow.bands.fill(0);
       this.first = false;
     } else {
       const sh = this.sh.image.data as Float32Array, ss = this.ss.image.data as Uint8Array, sl = this.sl.image.data as Uint16Array;
@@ -109,6 +131,20 @@ export class GridTextures {
     }
     d.i0 = d.j0 = N;
     d.i1 = d.j1 = -1;
+  }
+
+  /** Light towers shine on the snow through this map, so any number of them costs nothing. */
+  setLights(list: readonly { x: number; z: number; r: number }[]): void {
+    const n = this.SN, out = this.shadow.image.data as Uint8Array, g = Forest.CG;
+    for (let k = 1; k < out.length; k += 2) out[k] = 0;
+    for (const t of list) {
+      const R = Math.ceil((t.r * 1.5) / g), ci = (t.x + HALF) / g - 0.5, cj = (t.z + HALF) / g - 0.5;
+      for (let j = Math.max(0, Math.floor(cj) - R); j <= Math.min(n - 1, cj + R); j++) for (let i = Math.max(0, Math.floor(ci) - R); i <= Math.min(n - 1, ci + R); i++) {
+        const d = (Math.hypot(i - ci, j - cj) * g) / (t.r * 1.35), v = d < 1 ? (1 - d * d) ** 1.4 : 0, k = (j * n + i) * 2 + 1;
+        out[k] = Math.min(255, out[k] + v * 235);
+      }
+    }
+    this.shadow.needsUpdate = true;
   }
 
   /**
@@ -142,7 +178,7 @@ export class GridTextures {
           if (lit < 0.1) break;
         }
       }
-      out[k] = lit * 255;
+      out[k * 2] = lit * 255;
     }
     this.shadowRow = end >= n ? -1 : end;
     if (end >= n) this.shadow.needsUpdate = true;

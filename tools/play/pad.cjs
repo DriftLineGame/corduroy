@@ -33,6 +33,8 @@ module.exports = async function play({ preset = process.env.PRESET || 'low', siz
     lite: (v = -1) => p.evaluate((x) => { if (window.game) window.game.perf.pin = x; }, v),
     shot: async (f, v = 1) => { const live = await p.evaluate(() => !!window.game?.playing || !!window.game?.menus?.open); if (live && v) { await api.lite(v); await frames(3); } await p.screenshot({ path: f, type: 'jpeg', quality: 88 }); if (live) await api.lite(); },
     ev: (f, a) => p.evaluate(f, a),
+    /** From the title into a game: through the new game screen too, if it opens. */
+    async start() { await this.tap('cross'); for (let i = 0; i < 12; i++) { await this.frames(2); if (await p.evaluate(() => game.playing || !document.querySelector('.menus [data-f]') || !/Start the winter/.test(document.querySelector('.menus').textContent))) break; if (i === 0) await p.evaluate(() => [...document.querySelectorAll('.menus [data-f]')].find((b) => /Start the winter/.test(b.textContent))?.focus?.()); await p.evaluate(() => [...document.querySelectorAll('.menus [data-f]')].find((b) => /Start the winter/.test(b.textContent))?.click()); } await p.waitForFunction('game.playing', null, { timeout: 30000 }); },
     async toTitle() {
       await api.on();
       await p.waitForFunction('document.querySelector(".pressany") || document.querySelector(".failure")', null, { timeout: 100000 });
