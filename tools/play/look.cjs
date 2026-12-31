@@ -8,9 +8,9 @@
     const k = part.indexOf(':'), name = part.slice(0, k).trim(), js = part.slice(k + 1);
     if (name !== 'title') await g.ev((s) => { if (!game.playing) { game.menus.clear(); game.newGame([]); } return new Function('game', s)(game); }, js);
     await g.lite(1); await g.frames(3);
-    await g.p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 88 });
     const i = await g.ev(() => { const r = game.renderer.info.render; return [r.drawCalls, r.triangles]; });
-    await g.lite();
+    await g.lite(); // stop drawing so the capture is quick
+    await g.p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 88 });
     console.log(name, i.join(' draws, '), 'tris');
   }
   console.log('logs', g.logs.slice(0, 6).join('\n') || 'clean');

@@ -25,3 +25,4 @@ export function put(g: Game, run: RunId, s: number, offset = 0, up = false): voi
   g.machines[g.at].place(p.x[i] - (dz / l) * offset, p.z[i] + (dx / l) * offset, Math.atan2(dx, dz) + (up ? Math.PI : 0));
   g.mcam.reset();
 }
+export { Sound } from '../audio/sound';
