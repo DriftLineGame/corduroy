@@ -901,7 +901,7 @@ export class Game {
     const make = (rate: number, fn: () => void) => { let k = rate * dt; while (Math.random() < k) { fn(); k -= 1; } };
     const deep = Math.min(1, m.surface.sink(b.p.x, b.p.z) * 9 + 0.15);
     if (m.tiller) {
-      if (m.tiller.drop > 0.9 && v > 0.5) make(26, () => { b.at((Math.random() * 2 - 1) * m.tiller!.half * 0.95, 0.25, -4.3 * m.size, P); this.spray.emit(P, -f.x * 1.2, 0.8, -f.z * 1.2, 0.30, 0.17, 0.9); });
+      if (m.tiller.drop > 0.9 && v > 0.5) make(95, () => { b.at((Math.random() * 2 - 1) * m.tiller!.half * 0.95, 0.2, -4.35 * m.size, P); const q = 0.6 + Math.random() * 0.8; this.spray.emit(P, -f.x * 1.3 * q, 0.75 * q, -f.z * 1.3 * q, 0.10, 0.15, 0.75); });
       make(v * 4 * deep, () => { b.at((Math.random() < 0.5 ? 1.4 : -1.4) * m.size, 0.35, -2.4 * m.size, P); this.spray.emit(P, -f.x * v * 0.5, 1.3, -f.z * v * 0.5, 0.22, 0.24, 0.8); });
     } else if (m.kind === 'sled') make(v * 5 * deep, () => { b.at((Math.random() - 0.5) * 0.4, 0.12, -1.3, P); this.spray.emit(P, -f.x * v * 0.35, 1.2 + v * 0.12, -f.z * v * 0.35, 0.18, 0.26, 0.9); });
     else make(v * 3 * deep, () => { b.at((Math.random() < 0.5 ? 0.85 : -0.85) * m.size, 0.15, -2.0 * m.size, P); this.spray.emit(P, -f.x * v * 0.3, 0.9 + v * 0.08, -f.z * v * 0.3, 0.22, 0.22, 0.8); });

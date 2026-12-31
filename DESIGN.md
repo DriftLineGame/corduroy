@@ -8,7 +8,8 @@ Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. v2.1 to v2.5 answer the owner's fir
 `main` holds the approved build, which is also the public one. Work in progress stays on branches until the owner approves it.
 Both were built in one unattended night session, with the owner's permission to skip the stops for that session only.
 v2.6 to v2.9 fix the owner's later bug reports: a bouncing plow, missing ground, tires that dug, stiff snow, a slow truck and an awkward snowcat.
-Chunk 3 (v3.0) is built: skis, snowboard and walking. It has not been tried on real hardware or approved for the public page yet.
+Chunk 3 (v3.0) is live: skis, snowboard and walking. The owner then said the game kept crashing, and that skiing is a side quest, not the main game. v3.1 (live) cuts graphics memory by a third.
+Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. None of it has been tried on real hardware, and it is not on the public page yet.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -42,6 +43,7 @@ Models face +Z, and their +X is the machine's **left**.
 |---|---|
 | `src/world` | Terrain, layout (buildings, runs, parking), forest, snow grid, run grades, lift line. No drawing |
 | `src/sim` | Rigid body, tracks and wheels, blade, plow, tiller, the two machines, skier, snowboarder and walker (`skier.ts`), test autopilot. No drawing |
+| `src/resort` | The business and the living hill: weather, snow and melt, guests, reviews, money, crew, garage, events, terrain park. No drawing, so tests can play whole winters |
 | `src/render` | Quality presets, pipeline, sky, snow surface, tool marks, trees, shadows, spray, materials |
 | `src/vehicles` | Links each machine's physics to its model: moving parts, cab glass, wipers, gauges, lamps |
 | `src/game` | The game itself (`game.ts`), base area, clock, cameras, saves, settings, benchmark, title scene |
@@ -62,10 +64,9 @@ Models face +Z, and their +X is the machine's **left**.
 - **Anti-aliasing on High is MSAA**, not the TAA in the brief. TAA was not tried, so compare the two on the iPad if fine lines shimmer.
 - **See-through materials** must blend into the normals target (`setBlendMode` in `pipeline.ts`), or they leave dark squares.
 - **Machine sounds** are CC0 recordings (`public/audio`, 1.1 MB), made into steady loops by `tools/sound/build.py` and mixed in `src/audio/sound.ts`: idle, load and high layers per engine, plus tracks or tires, hydraulics and snow. Wind, chimes and menu sounds are still synthesized. OpenGameArt blocks AI tools and Freesound blocks automated search, so find sounds by web search and check each page's licence. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
-- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 5, and old versions step up through `MIGRATE` in `save.ts`.
+- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 6, and old versions step up through `MIGRATE` in `save.ts`.
 - **The to-do list** is `src/game/jobs.ts`. Add a job there when a chunk adds something to do, and take its line out of `LATER`. Finished jobs stay finished.
 - **Frame rate** is never limited by the game. `perf.ts` shrinks the picture when frames are slow, but if that does not help and frames sit at 33 ms, the device is holding the page to 30, so it aims for 30 at full sharpness.
-- **Triangle does nothing yet**, so it is not shown anywhere.
 - **Tires and tracks only press snow.** They never dig (`SnowSurface` in `machines.ts`). A fully raised blade never cuts (`Blade.stowed`), and it is drawn where its edge really is (`Blade.shown`).
 - **The rolling wave** on the plow and blade (`render/roll.ts`) is a sheet drawn over the real heap, `SLICES` across. A smoothing pass keeps heaps flowing.
 - **The snowcat gets help steering**, a turning force like the counter-rotating tracks of a real one.
@@ -74,7 +75,19 @@ Models face +Z, and their +X is the machine's **left**.
 - **Skiing feel** is all in `skier.ts`. `feel()` turns the snow grid and temperature into grip and drag; `GEAR` holds the numbers for skis and board. Snow is felt at the tips, and untouched powder is ridden at one depth, so skis do not climb out of their own trench.
 - **Figures are posed, not played back.** `rider.ts` solves arms and legs every frame from a `Pose`; `folk.ts` fills the pose from the simulation and lays the body on the snow. The jacket takes its bone weights only from skin that faces the same way (`tools/blender/rider.py`), or the hem sticks to the arms.
 - **First person** hides the head and collar and sits a little ahead of the face. A fall pulls the camera out, then back in.
-- **Back to the top** on the quick wheel stands in for the lift until it runs in Chunk 5. It costs 10 minutes of game time.
+- **Back to the top** on the quick wheel goes to the top of the nearest run. It costs 10 minutes of game time.
+- **The resort** (`resort.ts`) moves only in steps of three minutes, so skipping a night and playing through it run the same code. Weather comes from the seed. There is one snow grid, and guests, advice and crew all read and change it. All money goes through `Ledger.put`.
+- **Reviews** are written only from causes a guest really felt (`feel()` and `SAY` in `guests.ts`), with the run and place.
+- **Machines are data** (`MODEL` in `data.ts`). `Hill.match()` makes or removes the real machines to fit `resort.s.rigs`.
+- **`hill.ts`** joins the resort to the world: weather to sky, gear, the lift, Triangle, carrying things and crew machines. `life.ts` moves the visible guests and cars. Their number depends on the graphics preset, never on the money.
+- **Guests are baked** into textures of poses (`crowd.ts`), so a hundred cost a few draw calls.
+- **Balance** was set with `npm run winters`, 50 winters a level with a sensible automatic player. On Normal the first winter ends with $90,000 to $177,000 and no hill lost. On Hard 2 hills of 10 went under in the first winter. Doing nothing loses money on Normal and Hard.
+- **Skiing is a side activity**: its jobs are all marked extra.
+- **The second mountain** (`PEAK` in `layout.ts`) is always in the terrain. Buying it cuts its runs and makes a second `BaseArea` with only a lift.
+- **The terrain park** (`park.ts`): a jump is only a marked place, and `shapeOf` compares the snow that is really there with the shape it should be. `shape` moves snow from beside it and makes none. Skiers leave the snow when the ground curves away faster than they fall (`free` and `reach` in `skier.ts`).
+- **Bake loose things apart.** Models that share one file stand on the same spot, and shaded each other black until `bake(..., apart=True)`.
+- **Textures** are packed as KTX2, which stays compressed on the graphics chip. `pack-models.mjs` needs `toktx` (set `TOKTX`).
+- **After a crash** `blackbox.ts` offers the autosave and lists what happened at the bottom of Settings.
 - **The headlamp** borrows one of the machine lamps, so no shaders are rebuilt.
 
 ## Testing
@@ -85,6 +98,8 @@ Models face +Z, and their +X is the machine's **left**.
 | `node tools/play/chunk2.cjs drive`, `groom` or `sound` | Driving and tools by controller; groom the green run, save, load, reload, export, import; sound levels, gaps and how different the machines are |
 | `node tools/play/ride.cjs OUT foot`, `ski`, `air`, `save` or `sound` | Walking, skiing and riding by controller; jumps, falls and cameras; saves and switching; how each kind of snow sounds |
 | `node tools/play/poses.cjs OUT "name|skier|{lean:.5}"` | Close-ups of any pose, on the look-test page |
+| `npm run winters -- normal 1 5 3` | Plays whole winters automatically: level, first seed, hills, winters each. Prints money, guests and stars |
+| `node tools/play/day.cjs open`, `crew`, `year`, `peak` or `park` | Running the hill by controller: snowmaking, opening, guests, faults, crew, garage, seasons, the second mountain, the park |
 | `node tools/play/heal.cjs OUT once` | The game repairs a missing ground |
 | `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
 | `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |
@@ -103,10 +118,7 @@ Paths in the build are relative (`base: './'`), so it works from any folder. To 
 ## Known issues
 
 - **Never run on real graphics hardware.** Frame rates here come from a software renderer and say nothing about the iPad.
-- Saplings under 3.1 m on the two overgrown runs bend flat under a machine and spring back. They are not removed: clearing comes in a later chunk.
-- The plow lamps overexpose the snow just behind the plow at night.
-- Flips work, but on Lantern only a few natural lips give enough air for one. The terrain park comes in a later chunk.
-- Ski racks by the lodge look too dark.
-- Tiller spray shows as soft round blobs against the dark tiller.
-- Fuel drops slowly on the gauge, but it stops at 5% and running low has no effect yet.
+- Sound has only been measured, never heard.
+- On first person on the snowboard, the board is out of view unless you look down.
+- Guests can pass through each other on a busy run.
 - From the snowcat's cab the blade hides most of the snow it pushes. The heap shows best in the chase and orbit views.
