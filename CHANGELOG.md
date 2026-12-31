@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1 – Solid things are solid
+- Light poles, lift towers, buildings, trees and parked machines now stop every part of a machine, including the blade, plow and tiller. Before, only the body was solid.
+- The lodge deck and steps, the lift's motor shed and the operator's stand are solid too.
+- Saplings bend flat under a machine and spring back behind it.
+
 ## 2.0 – Drive and groom
 - Drive the old snowcat and the old plow truck. R1 and L1 switch between them, and each stays where you left it with its brake on.
 - The snow is real: tracks sink, the blade and plow carry and spill it, and the tiller leaves corduroy.

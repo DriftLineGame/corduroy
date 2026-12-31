@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Btn, Input } from '../input/input';
 import { Pipeline } from '../render/pipeline';
 import { QUALITY, type Preset, type Quality } from '../render/quality';
+import type { Wall } from '../world/solids';
 import { PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import { RunScorer, packSnow, unpackSnow } from '../world/snow';
 import { Clock, temperature } from './clock';
@@ -19,7 +20,7 @@ import { HillMap, type Pin } from '../ui/map';
 import { Menus, button } from '../ui/menu';
 import { Wheel, type WheelItem } from '../ui/wheel';
 import { dialog, pressScreen, sheet, titleScreen } from '../ui/screens';
-import { Snowcat, Truck, lotCleared, type Machine, type Wall } from '../sim/machines';
+import { Snowcat, Truck, lotCleared, type Machine } from '../sim/machines';
 import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
 import { LampRig, glow } from '../vehicles/lamprig';
@@ -522,7 +523,7 @@ export class Game {
       const p = m.body.p, posts = this.ob.near(p.x, p.z, 7);
       this.boxes.length = 0;
       for (const w of this.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.boxes.push(w);
-      for (const o of this.machines) if (o !== m) this.boxes.push(this.hullOf(o));
+      for (const o of this.machines) if (o !== m && o.body.p.distanceToSquared(p) < 200) this.boxes.push(...o.solids());
       let hit = 0;
       for (let s = 0; s < n; s++) {
         m.step(h);
@@ -537,13 +538,6 @@ export class Game {
     });
     if (this.me) this.throwSnow(this.me, dt);
     this.spray.update(dt);
-  }
-  private readonly hulls = new Map<Machine, Wall>();
-  private hullOf(m: Machine): Wall {
-    let w = this.hulls.get(m);
-    if (!w) this.hulls.set(m, (w = { x: 0, z: 0, w: m.id === 'cat' ? 3.4 : 2, d: m.id === 'cat' ? 6.4 : 5.4, rot: 0 }));
-    w.x = m.body.p.x; w.z = m.body.p.z; w.rot = m.body.heading;
-    return w;
   }
   private rumbleWait = 0;
   private shakePad(m: Machine, dt: number): void {
@@ -617,6 +611,7 @@ export class Game {
       const bare = s.height(e.x, e.z) - s.sample(s.depth, e.x, e.z);
       v.sync(m, dt, b.set + (bare + 0.02 - e.y));
       glow(v, k === this.at && m.lights);
+      this.world.trees.part(k, m);
     });
     const on = this.at >= 0 && this.machines[this.at].lights;
     this.rig.set(on);

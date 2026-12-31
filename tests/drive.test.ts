@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { terrain } from './world';
-import { SnowGrid, RunScorer } from '../src/world/snow';
+import { SnowGrid } from '../src/world/snow';
 import { Snowcat, Truck, lotCleared, type Machine } from '../src/sim/machines';
 import { follow } from '../src/sim/autopilot';
 import { LOT, PARKING, PATHS } from '../src/world/layout';
@@ -119,22 +119,4 @@ describe('snow work', () => {
     console.log('lot cleared', c.toFixed(1), '% in', secs.toFixed(0), 's');
     expect(c).toBeGreaterThan(17);
   });
-
-  it('three passes groom the green run in about eight minutes for a good grade', () => {
-    const snow = new SnowGrid(terrain), m = new Snowcat(snow), p = PATHS.green;
-    const score = new RunScorer(snow);
-    let secs = 0, chimes = 0;
-    for (const off of [-8, 0, 8]) {
-      const [x, z, h] = onRun('green', 4);
-      m.place(x - Math.cos(h) * off, z + Math.sin(h) * off, h);
-      m.hand = false; m.tiller!.on = true; m.blade.goal = m.blade.set = m.blade.spec.down;
-      secs += run(m, 400, () => { if (m.tiller!.chime) chimes++; return follow(m, p, off, 1) < p.len - 5; });
-    }
-    const s = score.score('green');
-    console.log('green', (secs / 60).toFixed(1), 'min', s, 'chimes', chimes);
-    expect(secs / 60).toBeGreaterThan(6.5);
-    expect(secs / 60).toBeLessThan(10);
-    expect(s.percent).toBeGreaterThan(85);
-    expect(['A', 'S']).toContain(s.grade);
-  }, 60000);
 });

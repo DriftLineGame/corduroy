@@ -84,7 +84,7 @@ Paths in the build are relative (`base: './'`), so it works from any folder. To 
 ## Known issues
 
 - **Never run on real graphics hardware.** Frame rates here come from a software renderer and say nothing about the iPad.
-- The snowcat drives through small saplings on the two overgrown runs without knocking them down. Clearing comes in a later chunk.
+- Saplings under 3.1 m on the two overgrown runs bend flat under a machine and spring back. They are not removed: clearing comes in a later chunk.
 - The plow lamps overexpose the snow just behind the plow at night.
 - Ski racks by the lodge look too dark.
 - Tiller spray shows as soft round blobs against the dark tiller.

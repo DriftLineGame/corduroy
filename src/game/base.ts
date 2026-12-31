@@ -4,10 +4,10 @@ import { model } from '../render/assets';
 import { keepNormals, machineMaterial, type MachineLook } from '../render/materials';
 import { unpack } from '../vehicles/snowcatmodel';
 import { mergeStandIns, rough, shadowStandIns } from '../render/casters';
-import { BUILDINGS, GARAGE, WORKSHOP } from '../world/layout';
+import { BUILDINGS } from '../world/layout';
 import { GAUGE, liftLine, ropeAt, type LiftLine } from '../world/liftline';
 import type { Terrain } from '../world/terrain';
-import type { Wall, Post } from '../sim/machines';
+import { baseSolids, type Post, type Wall } from '../world/solids';
 
 /** A lamp that really lights the snow when it is one of the closest few. */
 export interface YardLamp { p: THREE.Vector3; power: number }
@@ -18,8 +18,8 @@ const CHAIR_GAP = 13.5;
 export class BaseArea {
   readonly group = new THREE.Group();
   readonly lamps: YardLamp[] = [];
-  readonly walls: Wall[] = [];
-  readonly posts: Post[] = [];
+  readonly walls: Wall[];
+  readonly posts: Post[];
   readonly line: LiftLine;
   /** 0 by day, 1 after dark. */
   readonly glow = TSL.uniform(0);
@@ -31,6 +31,7 @@ export class BaseArea {
 
   constructor(private readonly terrain: Terrain) {
     this.line = liftLine(terrain);
+    ({ posts: this.posts, walls: this.walls } = baseSolids(this.line));
   }
 
   async build(): Promise<void> {
@@ -48,7 +49,6 @@ export class BaseArea {
     await shadowStandIns(this.group);
     mergeStandIns(this.group);
     await this.chairLods();
-    this.solids();
     this.lights();
   }
 
@@ -178,27 +178,6 @@ export class BaseArea {
       this.chairs.far.push(f);
       (m as any).local = m.instanceMatrix.array.slice();
     }
-  }
-
-  // ------------------------------------------------------------------ things to bump into
-  private solids(): void {
-    const box = (x: number, z: number, w: number, d: number, rot = 0) => this.walls.push({ x, z, w, d, rot });
-    for (const b of BUILDINGS) {
-      if (b.part === 'garage') continue;
-      if (b.w < 0.6) this.posts.push({ x: b.x, z: b.z, r: 0.2 });
-      else box(b.x, b.z, b.w, b.d, b.rot);
-    }
-    // the garage is hollow: machines can use the open bay. Local x runs west once it faces the hill.
-    const g = GARAGE, wall = (lx: number, lz: number, w: number, d: number) => box(g.x - lx, g.z - lz, w, d);
-    wall(0, -6.4, 22, 1.4); // back wall and the shelves on it
-    wall(-10.8, 0, 0.5, 14);
-    wall(5, 0, 12, 14); // the closed bays are full
-    wall(-10.65, 6.9, 0.6, 0.4);
-    box(WORKSHOP.x, WORKSHOP.z, WORKSHOP.w, WORKSHOP.d);
-    const s = this.line.supports;
-    for (const t of s.slice(1, -1)) this.posts.push({ x: t.x, z: t.z, r: 0.55 });
-    box(s[0].x, s[0].z, 5, 7, this.line.heading);
-    box(s[s.length - 1].x, s[s.length - 1].z, 5, 6, this.line.heading);
   }
 
   // ------------------------------------------------------------------ light after dark

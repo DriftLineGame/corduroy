@@ -4,6 +4,7 @@ import type { SnowGrid } from '../world/snow';
 import { Ground } from '../world/terrain';
 import { Stroke } from '../render/strokes';
 import { Body, type BodySpec, type Surface } from './body';
+import type { Post, Wall } from '../world/solids';
 import { Blade, Tiller, Trail, type Marks } from './tools';
 
 export interface Controls {
@@ -38,10 +39,8 @@ export class SnowSurface implements Surface {
   }
 }
 
-/** Something solid to bump into: a circle at x, z. */
-export interface Post { x: number; z: number; r: number }
-/** A solid box standing on the ground. */
-export interface Wall { x: number; z: number; w: number; d: number; rot: number; open?: [number, number, number] }
+/** A rounded bar: two ends in model space and a thickness. */
+export interface Bar { x0: number; z0: number; x1: number; z1: number; r: number }
 
 export type MachineId = 'cat' | 'truck';
 export interface MachineState {
@@ -69,8 +68,9 @@ export abstract class Machine {
   /** Distance each track or wheel has rolled. */
   readonly travel: Float64Array;
   protected acc = 0;
-  /** Bumpers: circles at these z positions, with this radius, are kept out of trees and walls. */
-  abstract readonly hull: { r: number; z: number[] };
+  /** Everything solid about the machine: rounded bars from (x0, z0) to (x1, z1) in model space. */
+  readonly bars: Bar[] = [];
+  protected abstract shape(): void;
   protected readonly a = new Vector3(); protected readonly b = new Vector3(); protected readonly fv = new Vector3();
   private readonly lastP = new Vector3();
 
@@ -126,46 +126,68 @@ export abstract class Machine {
   /** Push out of posts and walls, losing speed into them. Returns the bump speed. */
   collide(posts: Post[], walls: Wall[]): number {
     let hit = 0;
-    const b = this.body;
-    for (const hz of this.hull.z) {
-      const c = b.at(0, 0.6, hz, this.a);
-      const fix = (nx: number, nz: number, depth: number) => {
-        b.p.x += nx * depth; b.p.z += nz * depth;
-        const r = this.b.copy(c).sub(b.p);
-        const vx = b.v.x + b.w.y * r.z, vz = b.v.z - b.w.y * r.x;
-        const vn = vx * nx + vz * nz;
-        if (vn < 0) {
-          hit = Math.max(hit, -vn);
-          const rn = r.z * nx - r.x * nz;
-          const j = (-vn * 1.05) / (1 / b.spec.mass + (rn * rn) / b.spec.inertia[1]);
-          b.v.x += (nx * j) / b.spec.mass; b.v.z += (nz * j) / b.spec.mass;
-          b.w.y += (rn * j) / b.spec.inertia[1];
-          for (let u = 0; u < b.unitV.length; u++) b.unitV[u] *= 0.6;
-        }
-        c.x += nx * depth; c.z += nz * depth;
-      };
+    if (!posts.length && !walls.length) return 0;
+    this.shape();
+    for (const bar of this.bars) {
+      const bx = bar.x1 - bar.x0, bz = bar.z1 - bar.z0, l2 = bx * bx + bz * bz;
       for (const o of posts) {
-        const dx = c.x - o.x, dz = c.z - o.z, d = Math.hypot(dx, dz), min = this.hull.r + o.r;
-        if (d < min && d > 1e-4) fix(dx / d, dz / d, min - d);
+        const A = this.body.at(bar.x0, 0.6, bar.z0, this.a), B = this.body.at(bar.x1, 0.6, bar.z1, this.b);
+        const ex = B.x - A.x, ez = B.z - A.z, t = Math.min(1, Math.max(0, ((o.x - A.x) * ex + (o.z - A.z) * ez) / (ex * ex + ez * ez || 1)));
+        const px = A.x + ex * t, pz = A.z + ez * t, dx = px - o.x, dz = pz - o.z, d = Math.hypot(dx, dz), min = bar.r + o.r;
+        if (d < min && d > 1e-4) hit = Math.max(hit, this.shove(px, pz, dx / d, dz / d, min - d));
       }
-      for (const w of walls) {
+      const n = Math.max(1, Math.ceil(Math.sqrt(l2) / 0.9));
+      for (const w of walls) for (let i = 0; i <= n; i++) {
+        const c = this.body.at(bar.x0 + (bx * i) / n, 0.6, bar.z0 + (bz * i) / n, this.a);
         const cs = Math.cos(w.rot), sn = Math.sin(w.rot), dx = c.x - w.x, dz = c.z - w.z;
         const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
         const qx = Math.max(-w.w / 2, Math.min(w.w / 2, lx)), qz = Math.max(-w.d / 2, Math.min(w.d / 2, lz));
         let ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez), depth: number;
-        if (d > this.hull.r) continue;
+        if (d > bar.r) continue;
         if (d < 1e-4) {
           // inside: leave by the nearest side
           const sx = w.w / 2 - Math.abs(lx), sz = w.d / 2 - Math.abs(lz);
-          if (sx < sz) { ex = Math.sign(lx) || 1; ez = 0; depth = sx + this.hull.r; } else { ex = 0; ez = Math.sign(lz) || 1; depth = sz + this.hull.r; }
+          if (sx < sz) { ex = Math.sign(lx) || 1; ez = 0; depth = sx + bar.r; } else { ex = 0; ez = Math.sign(lz) || 1; depth = sz + bar.r; }
           d = 1;
-        } else depth = this.hull.r - d;
+        } else depth = bar.r - d;
         ex /= d; ez /= d;
-        fix(ex * cs + ez * sn, -ex * sn + ez * cs, depth);
+        hit = Math.max(hit, this.shove(c.x, c.z, ex * cs + ez * sn, -ex * sn + ez * cs, depth));
       }
     }
     this.bump = Math.max(this.bump, hit);
     return hit;
+  }
+  /** Something solid touches at (x, z) and pushes along n. */
+  private shove(x: number, z: number, nx: number, nz: number, depth: number): number {
+    const b = this.body, rx = x - b.p.x, rz = z - b.p.z;
+    b.p.x += nx * depth; b.p.z += nz * depth;
+    const vn = (b.v.x + b.w.y * rz) * nx + (b.v.z - b.w.y * rx) * nz;
+    if (vn >= 0) return 0;
+    const rn = rz * nx - rx * nz;
+    const j = (-vn * 1.05) / (1 / b.spec.mass + (rn * rn) / b.spec.inertia[1]);
+    b.v.x += (nx * j) / b.spec.mass; b.v.z += (nz * j) / b.spec.mass;
+    b.w.y += (rn * j) / b.spec.inertia[1];
+    for (let u = 0; u < b.unitV.length; u++) b.unitV[u] *= 0.6;
+    return -vn;
+  }
+  /** The bar along a blade, wherever it is swung to. */
+  protected bladeBar(o: Bar): void {
+    const s = this.blade.spec, c = Math.cos(this.blade.yaw), n = Math.sin(this.blade.yaw), h = s.half - o.r * 0.5;
+    o.x0 = -h * c; o.z0 = s.z + h * n; o.x1 = h * c; o.z1 = s.z - h * n;
+  }
+
+  private readonly boxes: Wall[] = [];
+  /** This machine as boxes other machines can bump into: hull, blade and tiller. */
+  solids(): readonly Wall[] {
+    this.shape();
+    const h = this.body.heading;
+    this.bars.forEach((o, i) => {
+      const w = (this.boxes[i] ??= { x: 0, z: 0, w: 0, d: 0, rot: 0 }), c = this.body.at((o.x0 + o.x1) / 2, 0.6, (o.z0 + o.z1) / 2, this.a);
+      w.x = c.x; w.z = c.z;
+      w.w = Math.hypot(o.x1 - o.x0, o.z1 - o.z0) + o.r * 2; w.d = o.r * 2;
+      w.rot = h - Math.atan2(o.z1 - o.z0, o.x1 - o.x0);
+    });
+    return this.boxes;
   }
 
   /** Put the machine back on safe, open snow nearby. */
@@ -222,7 +244,10 @@ const box = (m: number, w: number, h: number, l: number): [number, number, numbe
 export class Snowcat extends Machine {
   readonly id = 'cat' as const;
   readonly name = 'Old snowcat';
-  readonly hull = { r: 1.75, z: [2.0, 0, -1.9] };
+  override readonly bars: Bar[] = [
+    { x0: -1.05, z0: 1.55, x1: 1.05, z1: 1.55, r: 0.95 }, { x0: -1.05, z0: 0, x1: 1.05, z1: 0, r: 0.95 }, { x0: -1.05, z0: -1.55, x1: 1.05, z1: -1.55, r: 0.95 },
+    { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.3 }, { x0: -3.95, z0: -3.75, x1: 3.95, z1: -3.75, r: 0.4 }];
+  protected shape(): void { this.bladeBar(this.bars[3]); }
   static readonly TOP = 5.56;
   private cmd = 0;
   private turn = 0;
@@ -294,7 +319,10 @@ export class Snowcat extends Machine {
 export class Truck extends Machine {
   readonly id = 'truck' as const;
   readonly name = 'Old plow truck';
-  readonly hull = { r: 1.0, z: [2.3, 0.8, -0.8, -1.9] };
+  override readonly bars: Bar[] = [
+    { x0: 0, z0: 1.7, x1: 0, z1: -1.7, r: 1.0 }, { x0: -0.72, z0: 2.1, x1: 0.72, z1: 2.1, r: 0.3 }, { x0: -0.72, z0: -2.55, x1: 0.72, z1: -2.55, r: 0.3 },
+    { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.25 }];
+  protected shape(): void { this.bladeBar(this.bars[3]); }
   static readonly TOP = 16;
   wheelAngle = 0;
   gear = 1;
