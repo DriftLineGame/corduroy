@@ -99,6 +99,7 @@ input[type=range]::-moz-range-thumb { width: 1rem; height: 1rem; border-radius: 
 .hud { position: absolute; inset: 1.5rem 1.9rem; transition: opacity .7s; text-shadow: 0 1px 3px rgba(6, 11, 22, .75), 0 0 14px rgba(6, 11, 22, .5); }
 .hud > * { position: absolute; transition: opacity .6s; }
 .hud .calm { opacity: 0; }
+.hud .task.calm { opacity: .72; background: none; } /* the current job stays readable */
 .clock { left: 0; top: 0; display: flex; align-items: baseline; gap: .8rem; font-size: 1.3rem; }
 .clock b { font-size: 2.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gear { left: 0; bottom: 0; display: grid; gap: .1rem; }
@@ -125,8 +126,8 @@ input[type=range]::-moz-range-thumb { width: 1rem; height: 1rem; border-radius: 
 /* quick wheel */
 .wheel { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 13, 25, .4); opacity: 0; transition: opacity .12s; }
 .wheel.on { opacity: 1; }
-.wheel .ring { position: relative; width: min(74vh, 60vw); aspect-ratio: 1; }
-.wheel .opt { position: absolute; width: 11.5rem; margin: -2.4rem 0 0 -5.75rem; min-height: 4.8rem; padding: .7rem .8rem; border-radius: .8rem; background: var(--deep); display: grid; place-content: center; text-align: center; font-size: 1.2rem; font-weight: 600; line-height: 1.2; }
+.wheel .ring { position: relative; width: min(104vh, 74vw); aspect-ratio: 1.36; }
+.wheel .opt { position: absolute; width: 10.6rem; margin: -2.1rem 0 0 -5.3rem; min-height: 4.2rem; padding: .5rem .6rem; border-radius: .8rem; background: var(--deep); display: grid; place-content: center; text-align: center; font-size: 1.2rem; font-weight: 600; line-height: 1.2; }
 .wheel .opt small { display: block; font-size: 1rem; }
 .wheel .mid { position: absolute; inset: 34%; display: grid; place-content: center; text-align: center; font-size: 1.1rem; gap: .5rem; text-shadow: 0 1px 4px #000; justify-items: center; }
 
@@ -135,3 +136,24 @@ input[type=range]::-moz-range-thumb { width: 1rem; height: 1rem; border-radius: 
 @media (orientation: portrait) and (max-width: 1100px) { .rotate { display: grid; } }
 .failure { position: fixed; inset: 0; background: var(--ink); z-index: 50; display: grid; place-content: center; padding: 3rem; gap: 1rem; font-size: 1.25rem; max-width: 46rem; margin: auto; pointer-events: auto; user-select: text; }
 @media (prefers-reduced-motion: reduce) { .splash-in, .splash-word, .pressany { animation: none; } }
+
+.job { display: grid; grid-template-columns: 1.7rem 1fr; gap: .8rem; width: 100%; padding: .6rem .8rem; border: 0; border-radius: .5rem; background: none; text-align: left; font-size: 1.16rem; }
+button.job { cursor: pointer; }
+.job .tick { width: 1.5rem; height: 1.5rem; border: 2px solid var(--mist); border-radius: .35rem; display: grid; place-items: center; font-weight: 700; line-height: 1; }
+.job b { font-weight: 600; }
+.job small { margin-left: .6rem; }
+.job .now { color: var(--lamp); }
+.job p { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .3rem; color: var(--mist); font-size: 1.04rem; line-height: 1.35; }
+.job p span:last-child { flex: 1 1 60%; }
+.job .bar { height: .3rem; margin-top: .5rem; border-radius: .2rem; background: var(--line); overflow: hidden; }
+.job .bar i { display: block; height: 100%; background: var(--lamp); }
+.job.done b { color: var(--mist); }
+.job.done .tick { background: var(--lamp); border-color: var(--lamp); color: #1a1408; }
+.job.later { opacity: .85; }
+.job.later .tick { border-style: dashed; color: var(--mist); }
+.job.focus p { color: #4b3a12; }
+.job.focus .tick { border-color: #1a1408; }
+.job.focus .btn-hint { color: #fff; }
+.job.focus .btn-hint .glyph { background: rgba(26, 20, 8, .72); border-radius: .8rem; }
+.job.focus .bar i { background: #1a1408; }
+.quiet { color: var(--mist); padding: 0 .8rem; }

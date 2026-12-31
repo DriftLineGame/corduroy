@@ -20,7 +20,8 @@ import { Hud } from '../ui/hud';
 import { HillMap, type Pin } from '../ui/map';
 import { Menus, button } from '../ui/menu';
 import { Wheel, type WheelItem } from '../ui/wheel';
-import { dialog, pressScreen, sheet, titleScreen } from '../ui/screens';
+import { dialog, pressScreen, sheet, titleScreen, type Tab } from '../ui/screens';
+import { JobList, type Facts } from './jobs';
 import { Snowcat, Truck, lotCleared, type Machine } from '../sim/machines';
 import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
@@ -41,6 +42,7 @@ export class Game {
   readonly fly = new FlyCam(this.ob);
   readonly mcam = new MachineCam(this.ob);
   readonly scores = new RunScorer(this.world.snow);
+  readonly jobs = new JobList();
   readonly hud = new Hud();
   readonly wheel = new Wheel();
   readonly menus: Menus;
@@ -61,7 +63,6 @@ export class Game {
   private scoreWait = 0;
   private gearWait = 0;
   private scored: { id: string; percent: number; grade: string } = { id: '', percent: 0, grade: '-' };
-  private lot = 0;
   private readonly tmp = new THREE.Vector3();
   private readonly boxes: Wall[] = [];
   private asked = false;
@@ -87,7 +88,7 @@ export class Game {
     input.onDevice = (d) => document.documentElement.classList.toggle('pad', d === 'pad');
     input.onLost = () => this.padLost();
     input.onFound = () => { if (this.lost) { this.lost = false; this.menus.pop(); } };
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) { void this.autosave(); if (!this.menus.open) this.pause(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.perf.retry(); if (document.hidden && this.playing) { void this.autosave(); if (!this.menus.open) this.pause(); } });
     addEventListener('resize', () => this.resize());
     this.apply();
   }
@@ -130,6 +131,7 @@ export class Game {
       Object.assign(m.controls, { throttle: 0, brake: 0, steer: 0, lift: 0, angle: 0 });
     }
   }
+  get driving(): Machine['id'] | null { return this.me?.id ?? null; }
   private get me(): Machine | null { return this.at < 0 ? null : this.machines[this.at]; }
 
   // ------------------------------------------------------------------ picture
@@ -242,6 +244,7 @@ export class Game {
       this.world.clearMarks();
       this.clock.day = 14; this.clock.hour = 6.6; this.clock.speed = 12;
       this.freshStart();
+      this.jobs.load();
       this.enter();
     };
     if (free) return go(free);
@@ -276,7 +279,7 @@ export class Game {
     this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['r1'], 'Back to a machine']]);
   }
 
-  pause(tab?: 'Map'): void {
+  pause(tab?: Tab): void {
     if (!this.playing || this.menus.open) return;
     this.wheel.hide();
     this.menus.push(sheet(this, undefined, tab ?? 'Overview'));
@@ -322,7 +325,7 @@ export class Game {
     return {
       head: {
         format: 'corduroy', version: VERSION, name: this.name, slot: this.slot, saved: Date.now(), playSeconds: Math.round(this.playSeconds), day: this.clock.day, hour: this.clock.hour, speed: this.clock.speed,
-        cash: 0, stars: 0, camera: this.fly.get(), current: this.at < 0 ? 'fly' as const : this.machines[this.at].id, machines: this.machines.map((m) => m.save()), cleared: 0, groomed,
+        cash: 0, stars: 0, camera: this.fly.get(), current: this.at < 0 ? 'fly' as const : this.machines[this.at].id, machines: this.machines.map((m) => m.save()), cleared: 0, groomed, jobs: this.jobs.save(),
       },
       blocks: { ...packSnow(this.world.snow), marks: new Uint8Array(marks.buffer, marks.byteOffset, marks.byteLength) },
     };
@@ -336,6 +339,7 @@ export class Game {
     this.clock.day = hd.day; this.clock.hour = hd.hour; this.clock.speed = hd.speed;
     this.name = hd.name; this.slot = hd.slot; this.playSeconds = hd.playSeconds;
     this.freshStart();
+    this.jobs.load(hd.jobs);
     this.fly.set(hd.camera);
     for (const m of hd.machines) this.machines.find((x) => x.id === m.id)?.load(m);
     this.at = this.machines.length ? this.machines.findIndex((m) => m.id === hd.current) : -1;
@@ -445,6 +449,7 @@ export class Game {
   protected wheelItems(): WheelItem[] {
     return [
       { label: 'Clock speed', state: () => (this.clock.speed === 1 ? 'Real time' : `${this.clock.speed}x`), run: () => { this.clock.cycle(); this.showClock(); this.hud.poke(); } },
+      { label: 'To do', run: () => this.pause('To do') },
       { label: 'Map', run: () => this.pause('Map') },
       ...this.machineItems(),
     ];
@@ -589,19 +594,25 @@ export class Game {
     if ((this.scoreWait -= dt) > 0) return;
     this.scoreWait = 0.5;
     const p = m.body.p, r = this.runAt(p.x, p.z);
-    if (m.tiller && r) {
+    if (m.tiller && r && !r.overgrown) {
       const s = this.scores.score(r.id), was = this.scored;
       if (was.id === r.id && was.grade !== s.grade && s.grade !== '-' && s.grade < (was.grade === '-' ? 'Z' : was.grade === 'S' ? '@' : was.grade)) this.hud.toast(`${r.name}: grade ${s.grade}`);
       this.scored = { id: r.id, percent: s.percent, grade: s.grade };
       const t = m.tiller;
       const pass = !t.on ? '' : t.fault === 'fast' ? (Math.abs(m.speed) > t.best ? 'Slow down for a better finish' : 'Rough snow, go over it again') : t.fault === 'thin' ? 'Snow is thin here, raise the blade' : t.fault === 'weave' ? 'Hold a straighter line' : t.fault === 'gap' ? 'Leaving a gap between passes' : t.fault === 'overlap' ? 'Overlapping too much' : t.tidy > 12 ? 'Clean so far' : '';
       this.hud.setScore({ run: r.name, percent: s.percent, grade: s.grade, pass });
-      this.hud.setTask(r.overgrown ? `${r.name} is overgrown. It needs clearing before it can open.` : s.percent > 95 ? `${r.name} is done` : t.on ? `Groom ${r.name}` : `Groom ${r.name}: turn on the tiller`);
-    } else if (m.tiller) this.hud.setTask('Lantern is the run to the left of the lift');
-    else {
-      this.lot = lotCleared(this.world.snow);
-      this.hud.setTask(this.lot > 85 ? 'The lot is clear' : `Plow the lot: ${this.lot.toFixed(0)}% clear`);
     }
+    const f = this.facts();
+    for (const j of this.jobs.update(f)) this.hud.toast(`Done: ${j.title}`, 4);
+    this.hud.setTask(r?.overgrown ? `${r.name} is overgrown. Clearing it is coming later` : this.jobs.line(f));
+  }
+  /** What the job list needs to know. */
+  facts(): Facts {
+    const cat = this.machines[0], m = this.me, s = this.scores.score('green'), p = cat.body.p;
+    return {
+      machine: m?.id ?? null, away: Math.hypot(p.x - PARKING.cat[0], p.z - PARKING.cat[1]), tiller: !!m?.tiller?.on, blade: !!m?.blade.isDown,
+      onLantern: !!m && this.runAt(m.body.p.x, m.body.p.z)?.id === 'green', streak: cat.tiller?.streak ?? 0, groomed: s.percent, grade: s.grade, lot: lotCleared(this.world.snow),
+    };
   }
 
   private wasDark = false;

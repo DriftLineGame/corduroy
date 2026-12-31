@@ -4,7 +4,7 @@ Read this first if you are picking the project up in a new session. The brief is
 
 ## Status
 
-Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. The owner approved the look on December 31, 2026.
+Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. v2.1 to v2.5 answer the owner's first iPad test: collisions, ground contact, snow pushing, real sound and a to-do list. The owner approved the look on December 31, 2026.
 `main` holds the approved build, which is also the public one. Work in progress stays on branches until the owner approves it.
 Both were built in one unattended night session, with the owner's permission to skip the stops for that session only.
 Chunk 3 (ski and walk) has not been started and needs the owner's go-ahead.
@@ -61,14 +61,16 @@ Models face +Z, and their +X is the machine's **left**.
 - **Anti-aliasing on High is MSAA**, not the TAA in the brief. TAA was not tried, so compare the two on the iPad if fine lines shimmer.
 - **See-through materials** must blend into the normals target (`setBlendMode` in `pipeline.ts`), or they leave dark squares.
 - **Machine sounds** are CC0 recordings (`public/audio`, 0.9 MB), made into steady loops by `tools/sound/build.py` and mixed in `src/audio/sound.ts`: idle, load and high layers per engine, plus tracks or tires, hydraulics and snow. Wind, chimes and menu sounds are still synthesized. OpenGameArt blocks AI tools and Freesound blocks automated search, so find sounds by web search and check each page's licence. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
-- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 3, and old versions step up through `MIGRATE` in `save.ts`.
+- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 4, and old versions step up through `MIGRATE` in `save.ts`.
+- **The to-do list** is `src/game/jobs.ts`. Add a job there when a chunk adds something to do, and take its line out of `LATER`. Finished jobs stay finished.
+- **Frame rate** is never limited by the game. `perf.ts` shrinks the picture when frames are slow, but if that does not help and frames sit at 33 ms, the device is holding the page to 30, so it aims for 30 at full sharpness.
 - **Triangle does nothing yet**, so it is not shown anywhere.
 
 ## Testing
 
 | Command | What it checks |
 |---|---|
-| `npm test` | Snow, blade, plow, grading, physics, collisions, ground contact, pushing, reset, cameras, saves, migration, clock |
+| `npm test` | Snow, blade, plow, grading, physics, collisions, ground contact, pushing, reset, cameras, saves, migration, clock, to-do list, picture scaling |
 | `node tools/play/chunk2.cjs drive`, `groom` or `sound` | Driving and tools by controller; groom the green run, save, load, reload, export, import; sound levels, gaps and how different the machines are |
 | `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
 | `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |
@@ -92,4 +94,4 @@ Paths in the build are relative (`base: './'`), so it works from any folder. To 
 - Ski racks by the lodge look too dark.
 - Tiller spray shows as soft round blobs against the dark tiller.
 - Fuel drops slowly on the gauge, but it stops at 5% and running low has no effect yet.
-- Overgrown runs can already be groomed and graded, although they cannot open.
+- From the snowcat's cab the blade hides most of the snow it pushes. The heap shows best in the chase and orbit views.

@@ -1,6 +1,7 @@
 import type { Game } from '../game/game';
 import { SLOTS, store, type SlotId, type SlotInfo } from '../game/save';
 import { SPEEDS, dateText, timeText } from '../game/clock';
+import { JOBS, LATER, type Job } from '../game/jobs';
 import { RUNS } from '../world/layout';
 import { h } from './dom';
 import { glyph, type Glyph } from './icons';
@@ -40,13 +41,13 @@ export function dialog(title: string, text: string, buttons: HTMLElement[], back
   return { el: h('div.screen.dialog', null, h('div', { role: 'dialog', 'aria-label': title }, h('h2', null, title), h('p', null, text), h('div.list', { style: 'padding-left:.95rem' }, ...buttons))), back };
 }
 
-type Tab = 'Overview' | 'Map' | 'Clock' | 'Settings' | 'Controls';
+export type Tab = 'Overview' | 'To do' | 'Map' | 'Clock' | 'Settings' | 'Controls';
 /** The management tablet. The same sheet, with fewer tabs, serves the title screen. */
-export function sheet(g: Game, tabs: Tab[] = ['Overview', 'Map', 'Clock', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
+export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Clock', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
   let at = tabs.indexOf(start);
   const page = h('div.page');
   const bar = h('div.tabs');
-  const pages: Record<Tab, () => HTMLElement> = { Overview: () => overview(g), Map: () => mapPage(g), Clock: () => clockPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
+  const pages: Record<Tab, () => HTMLElement> = { Overview: () => overview(g), 'To do': () => todoPage(g), Map: () => mapPage(g), Clock: () => clockPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
   const draw = () => {
     bar.replaceChildren(
       ...(tabs.length > 1 ? [glyph('l1'), ...tabs.map((t, i) => h(`button${i === at ? '.on' : ''}`, { type: 'button', onclick: () => { at = i; draw(); g.menus.first(); } }, t)), glyph('r1')] : [h('button.on', { type: 'button' }, tabs[0])]));
@@ -73,12 +74,37 @@ function overview(g: Game): HTMLElement {
     h('div', null, h('h2', null, `${g.clock.date}, ${g.clock.time}`), runsTable(g)));
 }
 
+/** The checklist. Choosing a job puts it on the screen while driving. */
+function todoPage(g: Game): HTMLElement {
+  const box = h('div.two');
+  const row = (j: Job) => {
+    const done = g.jobs.finished.has(j.id), now = g.jobs.current(g.driving)?.id === j.id, fill = done ? 0 : Math.min(100, j.progress?.(g.facts()) ?? 0);
+    const inside = [h('span.tick', { 'aria-hidden': 'true' }, done ? '✓' : ''), h('div', null, h('b', null, j.title), done ? h('small', null, 'Done') : now ? h('small.now', null, 'On screen now') : null,
+      ...(done ? [] : j.how.map(([gl, t]) => h('p', null, ...gl.map((x) => glyph(x)), h('span', null, t)))), fill > 0 ? h('div.bar', { role: 'img', 'aria-label': `${Math.floor(fill)}% there` }, h('i', { style: `width:${fill.toFixed(0)}%` })) : null)];
+    return done ? h('div.job.done', null, ...inside)
+      : h('button.job', { type: 'button', 'data-f': j.id, 'data-first': now, onclick: () => { g.jobs.pick(j.id); draw(j.id); } }, ...inside);
+  };
+  const draw = (focus?: string) => {
+    const main = JOBS.filter((j) => !j.extra), left = main.filter((j) => !g.jobs.finished.has(j.id)).length;
+    box.replaceChildren(
+      h('div', null, h('h2', null, left ? `To do: ${main.length - left} of ${main.length} done` : 'All jobs done'), ...main.map(row)),
+      h('div', null, h('h2', null, 'Extra goals'), ...JOBS.filter((j) => j.extra).map(row),
+        h('h2', { style: 'margin-top:1.4rem' }, 'Coming later'), h('p.quiet', null, 'Not in the game yet, so there is nothing to do here for now.'),
+        ...LATER.map(([t, d]) => h('div.job.later', null, h('span.tick', { 'aria-hidden': 'true' }, '–'), h('div', null, h('b', null, t), h('p', null, h('span', null, d))))),
+        h('div.list', { style: 'padding:1rem 0 0 .95rem' }, button('Back to the hill', () => g.resume(), { first: !left }))));
+    if (focus) g.menus.refocus(focus);
+  };
+  draw();
+  return box;
+}
+
 function runsTable(g: Game): HTMLElement {
   return h('table.runs', null,
     h('tr', null, h('th', null, 'Run'), h('th', null, 'Groomed'), h('th', null, 'Grade'), h('th', null, 'Snow')),
     ...RUNS.map((r) => {
+      if (r.overgrown) return h('tr', null, h('td', null, r.name, h('small', null, ` ${r.id}`)), h('td', { colSpan: 3 }, h('small', null, 'Overgrown. Clearing it is coming later')));
       const s = g.scores.score(r.id);
-      return h('tr', null, h('td', null, r.name, h('small', null, ` ${r.id}${r.overgrown ? ', overgrown' : ''}`)), h('td', null, `${s.percent.toFixed(0)}%`), h('td', null, s.grade === '-' ? 'None' : s.grade), h('td', null, `${Math.round(s.depth * 100)} cm`));
+      return h('tr', null, h('td', null, r.name, h('small', null, ` ${r.id}`)), h('td', null, `${s.percent.toFixed(0)}%`), h('td', null, s.grade === '-' ? 'None' : s.grade), h('td', null, `${Math.round(s.depth * 100)} cm`));
     }));
 }
 

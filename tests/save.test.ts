@@ -9,7 +9,7 @@ import { parseSettings, DEFAULTS } from '../src/game/settings';
 import { Clock, dateText, temperature, timeText } from '../src/game/clock';
 import { Perf, pickPreset } from '../src/game/perf';
 
-const head = (): Header => ({ format: 'corduroy', version: VERSION, name: 'T', slot: '2', saved: 1, playSeconds: 9, day: 14, hour: 6.5, speed: 12, cash: 0, stars: 0, camera: [1, 2, 3, 0, 0], current: 'fly', machines: [], cleared: 0, groomed: {} });
+const head = (): Header => ({ format: 'corduroy', version: VERSION, name: 'T', slot: '2', saved: 1, playSeconds: 9, day: 14, hour: 6.5, speed: 12, cash: 0, stars: 0, camera: [1, 2, 3, 0, 0], current: 'fly', machines: [], cleared: 0, groomed: {}, jobs: { done: ['drive'], picked: 'lot' } });
 
 describe('saves', () => {
   it('keeps the snow, grade and tool marks through a full round trip', async () => {

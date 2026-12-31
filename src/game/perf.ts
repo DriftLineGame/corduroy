@@ -9,8 +9,17 @@ export class Perf {
   /** Fixes the scale, or stops drawing altogether below zero. Only tests use this. */
   pin = 0;
   private wait = 2;
-  /** Frames slower than this many milliseconds shrink the picture; faster than the other let it grow back. */
+  /** Frame time before the picture was first shrunk. */
+  private before = 0;
+  /** Frames slower than target, in milliseconds, shrink the picture. The game never limits the frame rate itself. */
   constructor(public target = 1000 / 60) {}
+  /**
+   * Low Power Mode and some screens hold every page to 30 frames a second. That looks like a slow game,
+   * but a smaller picture does not help, so aim for 30 and give the sharpness back.
+   */
+  get held(): boolean { return this.target > 20; }
+  /** Aim for 60 again, for instance when the player comes back to the page. */
+  retry(): void { this.target = 1000 / 60; this.before = 0; }
 
   frame(ms: number): void {
     this.ms[this.at] = ms;
@@ -34,7 +43,9 @@ export class Perf {
     if (this.wait > 0 || this.filled < 40) return false;
     const a = this.average(40), old = this.scale;
     if (!on) this.scale = 1;
-    else if (a > this.target * 1.12) this.scale = Math.max(min, Math.round(this.scale * Math.max(0.82, Math.sqrt((this.target * 1.02) / a)) * 20) / 20);
+    else if (this.held && a < 24) this.retry();
+    else if (!this.held && this.before && this.scale <= 0.75 && a > 30 && a < 36 && a > this.before * 0.93) this.target = 1000 / 30;
+    else if (a > this.target * 1.12) { this.before ||= a; this.scale = Math.max(min, Math.round(this.scale * Math.max(0.82, Math.sqrt((this.target * 1.02) / a)) * 20) / 20); }
     else if (a < this.target * 1.03 && this.scale < 1) this.scale = Math.min(1, this.scale + 0.05);
     // growing back is slow, so it does not bounce
     this.wait = this.scale < old ? 1.2 : 5;

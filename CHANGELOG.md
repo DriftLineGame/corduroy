@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5 – To-do list
+- New "To do" tab in the tablet, also on the quick wheel: what to do, how to do it, and what is done. Progress is saved.
+- The current job stays on screen as one line. Pick another job in the list to follow that one instead.
+- Clearing Saltwind and Widowmaker, skiing, weather and the rest are marked "Coming later".
+- The picture stays fully sharp when a device holds the game to 30 frames a second, as Low Power Mode does. It used to shrink for no gain.
+
 ## 2.4 – Real engines
 - The snowcat and truck now use real recordings, all CC0, listed in `CREDITS.md`.
 - Each machine has its own idle, pulling and high-rev sounds, blended by engine speed and load.
