@@ -29,7 +29,8 @@ export function put(g: Game, run: RunId, s: number, offset = 0, up = false): voi
 export function stand(g: Game, run: RunId, s: number, speed = 0, offset = 0): void {
   const p = PATHS[run], i = Math.min(p.n - 2, Math.floor((s / p.len) * (p.n - 1))), who = g.who!, dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], l = Math.hypot(dx, dz);
   who.sim.place(p.x[i] - (dz / l) * offset, p.z[i] + (dx / l) * offset, Math.atan2(dx, dz));
-  who.sim.v.set((dx / l) * speed, 0, (dz / l) * speed);
+  const n = who.ski!.n;
+  who.sim.v.set((dx / l) * speed, 0, (dz / l) * speed); who.sim.v.addScaledVector(n, -who.sim.v.dot(n));
   who.settle(); g.rcam.reset();
 }
 /** Ski linked turns down a run through the game's own step, so camera, pose, spray and tracks all run. Returns metres down. */

@@ -65,7 +65,7 @@ export const JOBS: Job[] = [
     id: 'run', title: 'Ride Lantern from top to bottom', machine: 'ski',
     how: [[['r1'], 'Switch to the skis or the snowboard. They wait at the top'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
     done: (f) => f.ran > 0,
-    line: (f) => (f.onTop ? 'Ride to the bottom of the run' : 'Hold the quick wheel and go back to the top'),
+    line: (f) => (f.onTop ? 'Ride to the bottom of the run' : 'To ride it all: open the quick wheel, then Back to the top'),
   },
   {
     id: 'trick', title: 'Land a clean spin', machine: 'ski', extra: true,
@@ -114,7 +114,7 @@ export class JobList {
   line(f: Facts): string {
     const j = this.current(f.machine);
     if (!j) return 'All jobs done. The hill is yours';
-    if (!uses(j, f.machine)) return `Next: ${j.title.toLowerCase().replace('lantern', 'Lantern').replace('grade s', 'grade S')} ${j.machine === 'ski' ? 'on skis or the board' : `with the ${j.machine === 'cat' ? 'snowcat' : 'truck'}`}`;
+    if (!uses(j, f.machine)) return (`Next: ${j.title.toLowerCase().replace('lantern', 'Lantern').replace('grade s', 'grade S')} ${j.machine === 'ski' ? 'on skis or the board' : j.title.includes('snowcat') ? '' : `with the ${j.machine === 'cat' ? 'snowcat' : 'truck'}`}`).trim();
     return j.line(f);
   }
   pick(id: string): void { if (!this.finished.has(id)) this.picked = id; }

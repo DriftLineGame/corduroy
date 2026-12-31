@@ -661,13 +661,13 @@ export class Game {
     if (s.down >= 0 && s.down < 1.6 && v > 1.5) { if (Math.random() < dt * v * 5) this.puff(s.p, 2, 1.2, s.v); return; }
     if (s.air || v < 2.5) return;
     const hard = Math.max(s.cut, Math.min(1, s.skid / 4), s.wedge * 0.5), loose = (1 - 0.75 * F.ice) * (0.45 + 0.75 * F.soft + 0.25 * F.groomed), dx = s.v.x / v, dz = s.v.z / v, out = -Math.sign(s.edge || 1);
-    let k = (hard * hard * v * 9 * loose + F.soft * v * 3.2) * dt;
+    let k = (hard * hard * v * 9 * loose + F.soft * v * 4.5) * dt;
     while (Math.random() < k) {
       k -= 1;
       // snow leaves on the outside of the turn, from under the boots back to the tails
       const back = Math.random() * 0.9, side = F.soft > 0.4 && Math.random() < 0.5 ? (Math.random() * 2 - 1) * 0.3 : out * 0.25, throwOut = hard * (1.2 + v * 0.16) * out;
       this.tmp.set(s.p.x - dx * back - dz * side * -1, s.p.y + 0.06 + s.sunk, s.p.z - dz * back + dx * side * -1);
-      this.spray.emit(this.tmp, dx * v * 0.55 + dz * throwOut, 0.5 + hard * v * 0.11 + F.soft * 0.5, dz * v * 0.55 - dx * throwOut, 0.09 + 0.10 * F.soft + 0.05 * hard, 0.20 + 0.08 * F.soft, 0.55 + 0.5 * F.soft);
+      this.spray.emit(this.tmp, dx * v * 0.55 + dz * throwOut, 0.5 + hard * v * 0.11 + F.soft * 0.5, dz * v * 0.55 - dx * throwOut, 0.09 + 0.12 * F.soft + 0.05 * hard, 0.22 + 0.16 * F.soft, 0.55 + 0.5 * F.soft);
     }
   }
 

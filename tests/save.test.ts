@@ -73,6 +73,7 @@ describe('saves', () => {
   });
 
   it('explains bad, newer and cut-off files', async () => {
+    const v4 = { ...head(), version: 4 } as any; delete v4.riders; const up = migrate({ head: v4, blocks: {} }); expect(up.head.version).toBe(VERSION); expect(up.head.riders).toEqual({ people: [], best: { trick: '', points: 0, runs: {} } });
     expect(() => migrate({ head: { ...head(), version: VERSION + 1 }, blocks: {} })).toThrow(/newer/);
     await expect(decode(new Uint8Array([1, 2, 3]))).rejects.toThrow(/not a Corduroy save/);
     const f = await encode({ head: head(), blocks: { a: new Uint8Array(500).fill(3) } });
