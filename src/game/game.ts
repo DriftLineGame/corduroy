@@ -473,9 +473,15 @@ export class Game {
 
   // ------------------------------------------------------------------ time
   timeJumped(): void { this.hill.until(this.clock.day * 24 + this.clock.hour, true); if (this.hill.live) this.hill.clearAir(); this.world.setTime(this.clock.hour, this.clock.day); this.world.tex.updateShadow(this.world.sky.lightDir.value, 1e9); this.showClock(); }
-  private showClock(): void { if (this.hill.live) { const R = this.hill.resort; this.hud.setMoney(money(R.cash), R.s.phase === 'season' && (R.onHill || R.today.guests) ? `${R.onHill} guests` : ''); }
+  private showClock(): void { if (this.hill.live) { const R = this.hill.resort; this.hud.setMoney(money(R.cash), [R.s.phase === 'season' && (R.onHill || R.today.guests) ? `${R.onHill} guests` : '', this.owed()].filter(Boolean).join(', ')); }
     const rate = this.clock.running(this.moving, this.settings.slowClock);
     this.hud.setClock(this.clock.time, this.clock.date, this.temp, rate === 12 ? '' : rate === 1 ? ', real time' : `, ${rate}x`);
+  }
+  /** The rental that has to go back first, from the day before. */
+  private owed(): string {
+    const R = this.hill.resort; let who = '', left = 2;
+    for (const m of [...R.s.rigs, ...R.s.guns, ...R.s.towers]) if (m.rent && m.rent.until - R.day < left) { left = m.rent.until - R.day; who = R.nameOf(m.uid); }
+    return !who ? '' : `${who} ${left < 0 ? 'is late back' : left ? 'due back tomorrow' : 'due back today'}`;
   }
   private get moving(): boolean { return this.at >= 0 ? Math.abs(this.machines[this.at].speed) > 0.3 : (this.who?.sim.speed ?? 0) > 0.3; }
   get temp(): number { return (this.hill.sky ?? this.hill.resort.now).temp; }
@@ -523,12 +529,12 @@ export class Game {
     this.world.snow.reset(0); this.world.clearMarks();
     this.hill.sky = { ...this.hill.resort.now, temp: 14, wind: 3, cloud: 0.25, fog: 0, snow: 0, rain: 0, sky: 'clear' }; this.hill.clearAir(); this.hill.life.clear();
     this.world.flakes.mesh.visible = false;
-    this.summer = { t: 0 };
+    this.summer = { t: 0 }; this.hud.clear(); this.hud.el.classList.add('quiet');
     this.hud.toast('Summer passes', 6);
   }
   private async autumn(): Promise<void> {
     const R = this.hill.resort;
-    this.summer = null;
+    this.summer = null; this.hud.clear(); this.hud.el.classList.remove('quiet');
     R.nextWinter();
     this.world.snow.reset(0.45); this.world.clearMarks();
     this.world.flakes.mesh.visible = true;

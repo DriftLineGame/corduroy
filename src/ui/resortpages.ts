@@ -21,6 +21,8 @@ export const badge = (r: Rating) => h(`span.badge.${r}`, { role: 'img', 'aria-la
 const list = (...k: (HTMLElement | null | false)[]) => h('div.list.inset2', null, ...k);
 const quiet = (t: string) => h('p.quiet', null, t);
 const who = (id: string) => HANDS.find((x) => x.id === id)!.name;
+/** The highlight starts here when the page opens. */
+const firstly = (e: HTMLElement) => { e.setAttribute('data-first', ''); return e; };
 const small = (t: string) => t.toLowerCase();
 
 /** A page that redraws itself after a choice and keeps the highlight where it was. */
@@ -217,10 +219,10 @@ export function moneyPage(g: Game): HTMLElement {
         !s.insured && s.phase === 'before' ? list(button('Buy insurance', () => say(R.insure(), ''), { note: money(I.cost) })) : null,
         h('h3', null, 'Season goals'), ...s.goals.map((q) => goal(g, q)), ...(s.goals.length < 3 && s.phase === 'before' ? [quiet('Pick up to three for this winter.'), list(...s.picks.filter((q) => !s.goals.some((x) => x.id === q.id)).map((q) => button(q.text, () => { R.pickGoal(q.id); redo(box, ''); }, { note: money(q.reward) })))] : s.goals.length ? [] : [quiet('Goals can be picked before the season opens.')])),
       h('div', null, h('h2', null, 'Day by day'),
-        choice('Day', Array.from({ length: Math.min(15, R.day + 1) }, (_, i) => [i, i ? dateText(R.day - i) : 'Today']), D.back, (v) => { D.back = v; redo(box, 'Day'); }),
+        firstly(choice('Day', Array.from({ length: Math.min(15, R.day + 1) }, (_, i) => [i, i ? dateText(R.day - i) : 'Today']), D.back, (v) => { D.back = v; redo(box, 'Day'); })),
         h('table.runs.money', null, ...sums(sheet), h('tr.total', null, h('td', null, 'Total'), h('td', null, money(Ledger.sum(sheet))))),
         h('h2', { style: 'margin-top:1.3rem' }, 'This winter'), h('table.runs.money', null, ...sums(R.book.winter), h('tr.total', null, h('td', null, 'Total'), h('td', null, money(Ledger.sum(R.book.winter))))),
-        list(button('Back to the hill', () => g.resume(), { first: true }))),
+        list(button('Back to the hill', () => g.resume()))),
     ];
   });
   return box;
@@ -235,7 +237,7 @@ export function reviewsPage(g: Game): HTMLElement {
     h('div', null, h('h2', null, h('span', null, stars(s.stars), ` ${s.stars.toFixed(1)} of 5`)), quiet('Every review comes from something that guest really met on the hill. Choose one to see where.'), ...(s.reviews.length ? s.reviews.slice(0, 24).map((r) => review(g, r)) : [quiet('No reviews yet. They start once you open.')])),
     h('div', null, h('h2', null, 'The regulars'), ...LOCALS.map((l) => { const gone = s.lost.includes(l.id), last = s.reviews.find((r) => r.local === l.id); return h('div.local', null, h('b', null, l.name), h('small', null, gone ? 'Stopped coming' : l.what), last ? h('p', null, `“${last.text}”`) : null); }),
       R.s.history.length ? h('h2', { style: 'margin-top:1.3rem' }, 'Past winters') : null, ...R.s.history.slice().reverse().map((q) => seasonCard(q)),
-      list(button('Back to the hill', () => g.resume(), { first: true }))));
+      list(button('Back to the hill', () => g.resume()))));
 }
 export function mapScreen(g: Game, r?: Review): Screen {
   g.map.layer = 'groomed'; g.map.draw([...g.pins().filter((p) => p.me), ...(r ? [{ x: r.x, z: r.z, heading: Math.PI, label: 'Here', me: true }] : [])]);
@@ -303,8 +305,8 @@ export function gunScreen(g: Game, o: Gun): Screen {
   const M = GUNS[o.model];
   const box = live(g, 'div.list', () => { const mode = o.on ? 'on' : o.auto ? 'auto' : 'off', set = (v: string) => { o.on = v === 'on'; o.auto = v === 'auto'; redo(box, 'Snow gun'); };
     return [h('h2', null, M.name), h('p', null, `Now: ${g.hill.gunState(o)}. It uses ${money(M.cost)} of water and power an hour${o.made > 1 ? `, and has made ${Math.round(o.made)} m³` : ''}.`),
-      choice('Snow gun', [['off', 'Off'], ['on', 'On'], ['auto', 'When it is cold']], mode, set, 'It needs about -2° in damp air'), slider('Turn it', Math.round((((o.yaw * 180) / Math.PI) % 360 + 360) % 360), 0, 355, 5, (v) => ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'][Math.round(v / 45) % 8], (v) => { o.yaw = (v * Math.PI) / 180; }),
-      button('Move it', () => { g.menus.clear(); g.resume(); g.hill.take('gun', o.uid); }, { note: 'By hand, or behind a machine' }), button('Done', () => { g.menus.clear(); g.resume(); }, { first: true })]; });
+      firstly(choice('Snow gun', [['off', 'Off'], ['on', 'On'], ['auto', 'When it is cold']], mode, set, 'It needs about -2° in damp air')), slider('Turn it', Math.round((((o.yaw * 180) / Math.PI) % 360 + 360) % 360), 0, 355, 5, (v) => ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'][Math.round(v / 45) % 8], (v) => { o.yaw = (v * Math.PI) / 180; }),
+      button('Move it', () => { g.menus.clear(); g.resume(); g.hill.take('gun', o.uid); }, { note: 'By hand, or behind a machine' }), button('Done', () => { g.menus.clear(); g.resume(); })]; });
   return { el: h('div.screen.dialog', null, h('div.wide', { role: 'dialog', 'aria-label': M.name }, box)), back: () => { g.menus.clear(); g.resume(); } };
 }
 export function liftScreen(g: Game): Screen {
@@ -333,7 +335,8 @@ export function newGameScreen(g: Game, start: (level: Difficulty, off: Partial<R
   const box: HTMLElement = live(g, 'div.newgame', () => [h('h2', null, 'It is December 1. The hill is yours, and so is the loan.'),
     choice('Difficulty', (Object.keys(DIFFICULTY) as Difficulty[]).map((k) => [k, DIFFICULTY[k].name]), S.level, (v) => { S.level = v; redo(box, 'Difficulty'); }, DIFFICULTY[S.level].note),
     toggle('Step-by-step first jobs', S.lesson, (v) => { S.lesson = v; }, 'About an hour, and you can leave the path at any time'),
+    list(button('Start the winter', () => start(S.level, S.off, S.lesson), { first: true })),
     h('h3', null, 'How real should it be?'), ...(Object.keys(SWITCHES) as Switch[]).map((k) => toggle(SWITCHES[k][0], !S.off[k], (v) => { S.off[k] = !v; }, SWITCHES[k][1])),
-    list(button('Start the winter', () => start(S.level, S.off, S.lesson), { first: true }), button('Back', () => g.menus.pop()))]);
+  ]);
   return frame(g, 'New game', box, () => g.menus.pop());
 }

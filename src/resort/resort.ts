@@ -167,7 +167,7 @@ export class Resort {
     for (const t of this.s.towers) if (t && this.lit(this.hour)) this.pay('Lights', -1.6 * H);
   }
   lit(h: number): boolean { return this.s.evening && this.s.phase === 'season' && h > 15.6 && h < EVE_END + 0.3; }
-  sheltered(m: Rig): boolean { return Math.abs(m.x - 34) < 14 + (this.s.extras.bay ?? 0) * 7 && Math.abs(m.z - 234) < 13; }
+  sheltered(m: Rig): boolean { return Math.abs(m.x - 34) < 24 + (this.s.extras.bay ?? 0) * 7 && m.z > 198 && m.z < 250; }
 
   private morning(): void {
     const s = this.s, day = this.day;

@@ -1,0 +1,84 @@
+// Plays the running of the hill with a simulated controller. node tools/play/day.cjs open|crew|year [OUTDIR]
+(async () => {
+  const [part = 'open', out] = process.argv.slice(2), t0 = Date.now();
+  const g = await require('./pad.cjs')({ preset: 'low', size: '640x360', query: 'webgl&test&lite' });
+  let bad = 0;
+  const ok = (what, v, note = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', what, note, `${((Date.now() - t0) / 1000).toFixed(0)}s`); };
+  const wait = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await g.ev(f)) return true; await g.frames(4); } return false; };
+  const press = (t) => g.ev((s) => { const b = [...document.querySelectorAll('.menus [data-f]')].filter((e) => e.offsetParent).find((e) => e.textContent.includes(s)); b?.click(); return !!b; }, t);
+  const prompt = () => g.ev(() => (document.querySelector('.prompt.on')?.textContent || ''));
+  const put = (x, z, yaw = Math.PI) => g.ev(([a, b, c]) => { game.folk.all[0].sim.place(a, b, c); game.folk.all[0].settle(); }, [x, z, yaw]);
+  await g.toTitle();
+  await g.ev(() => { game.menus.clear(); return game.found('3', 'normal', {}, false, 7); });
+  await g.frames(10);
+  const snow = () => g.ev(() => { const s = game.world.snow; for (const m of ['lot', 'road']) for (const k of game.hill.resort[m]) { s.depth[k] = 0.05; s.density[k] = 400; s.touch(k); } for (const k of game.scores.list('green')) { if (s.depth[k] < 0.8) s.add(k, (0.9 - s.depth[k]) * 420 * 4, 420); s.till(k, 0.9, 0.95, 0.2); } });
+  if (part === 'open') {
+    // on foot to the snow gun, and set it with Triangle
+    await g.ev(() => game.go(-2)); await wait(() => game.at === -2 && !game.swap);
+    await put(-94.5, 180.5); await g.frames(25);
+    ok('the gun offers itself', /Snow gun: off/.test(await prompt()), await prompt());
+    await g.tap('triangle'); ok('its menu opens', await wait(() => game.menus.open));
+    await g.tap('right'); await g.tap('right'); ok('set to automatic with the D-pad', await g.ev(() => game.hill.resort.s.guns[0].auto));
+    await g.tap('circle'); ok('and closes', await wait(() => !game.menus.open));
+    // carry it
+    await g.tap('triangle'); await wait(() => game.menus.open); await press('Move it'); await g.frames(10); await put(-80, 170, 1); await g.frames(30);
+    ok('it comes along', await g.ev(() => Math.hypot(game.hill.resort.s.guns[0].x + 80, game.hill.resort.s.guns[0].z - 170) < 4)); await g.tap('square'); ok('and is put down with Square', await g.ev(() => !game.hill.load));
+    const m0 = await g.ev(() => game.hill.resort.s.guns[0].made); await g.ev(() => { game.hill.resort.s.off.cold = true; game.skip(8); }); ok('it made snow overnight', (await g.ev(() => game.hill.resort.s.guns[0].made)) > m0 + 100);
+    await snow(); await g.ev(() => game.skip(game.hoursTo(8)));
+    await g.ev(() => game.menus.clear()); await snow();
+    await put(-13, 208.5); await g.frames(25); ok('the ticket window opens the hill', /Open the hill/.test(await prompt()), await prompt());
+    await g.tap('triangle'); await wait(() => game.menus.open); ok('Runs page', await press('Open for the winter')); await g.frames(5); if (await g.ev(() => game.menus.open)) await press('Open anyway');
+    ok('season started', await g.ev(() => game.hill.resort.s.phase === 'season'));
+    await g.ev(() => { game.hill.resort.s.stars = 3; game.menus.clear(); game.skip(game.hoursTo(10.5), false); }); await g.frames(20);
+    const n = await g.ev(() => [game.hill.resort.onHill, game.hill.life.people.length, game.hill.life.cars.length]); ok('guests are here, and seen', n[0] > 20 && n[1] > 20 && n[2] > 5, n.join(' '));
+    ok('money came in', (await g.ev(() => game.hill.resort.cash)) > 60000 - 6000 && await g.ev(() => game.hill.resort.book.balanced));
+    // ride up
+    await put(-24, 169); await g.frames(25); ok('the lift offers a ride', /Ride the lift/.test(await prompt()), await prompt()); await g.tap('triangle');
+    ok('sat down on a chair', await wait(() => game.hill.ride?.chair >= 0, 40000)); await g.frames(90); ok('and it climbs', await g.ev(() => game.folk.all[0].sim.p.y > game.world.terrain.height(-22, 160) + 2.2), await g.ev(() => game.folk.all[0].sim.p.y.toFixed(1)));
+    if (out) await g.shot(`${out}/ride.jpg`);
+    await g.btn('triangle', 1); await g.frames(40); await g.btn('triangle', 0); ok('holding Triangle skips to the top', await wait(() => !game.hill.ride && game.folk.all[0].sim.p.z < -255 && !game.swap));
+    // break the lift and mend it
+    await g.ev(() => { game.hill.resort.s.lift.fault = { id: 2, since: game.hill.resort.s.t }; }); await put(-24, 175); await g.frames(25); ok('a stopped lift asks for you', /why the lift stopped/.test(await prompt())); await g.tap('triangle'); await wait(() => game.menus.open);
+    ok('the clue is there', await g.ev(() => /rope sits crooked/.test(document.querySelector('.dialog').textContent))); await press('Set the rope back'); ok('fixed', await g.ev(() => !game.hill.resort.s.lift.fault && !game.menus.open));
+    await g.ev(() => game.skip(game.hoursTo(16), false)); await g.frames(5); ok('the day report opens', await g.ev(() => /report/.test(document.querySelector('.tabs')?.textContent || '')), await g.ev(() => document.querySelector('.page h2')?.textContent)); if (out) await g.shot(`${out}/report.jpg`);
+  }
+  if (part === 'crew') {
+    await g.ev(() => { game.hill.resort.book.cash = game.hill.resort.book.opening = 400000; }); await snow();
+    await g.ev(() => { const R = game.hill.resort; game.pause('Crew'); }); await g.ev(() => game.menus.clear());
+    await g.ev(() => game.go(-2)); await wait(() => game.at === -2 && !game.swap);
+    const pay0 = await g.ev(() => { const R = game.hill.resort; R.assign('groom', 'green', 'ines', 'cat'); return R.cash; });
+    await g.frames(60); const a = await g.ev(() => [game.machines[0].body.p.x, game.machines[0].body.p.z]); await g.frames(120); const b = await g.ev(() => [game.machines[0].body.p.x, game.machines[0].body.p.z]);
+    ok('Ines drives the snowcat up Lantern', Math.hypot(a[0] - 33, a[1] - 214) > 30 && Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.2, a.map((v) => v.toFixed(0)) + ' ' + b.map((v) => v.toFixed(0)));
+    await g.tap('l1'); await g.frames(40); ok('nobody else can take it', await g.ev(() => game.at !== 0));
+    await g.ev(() => game.skip(5, false)); await g.frames(10); ok('done, paid, and home again', await g.ev((p) => { const R = game.hill.resort, m = game.machines[0].body.p; return !R.s.jobs.length && R.cash < p && Math.abs(m.x - 33) < 30 && m.z > 195; }, pay0), await g.ev(() => String(game.hill.resort.trails.condition('green').groomed.toFixed(2))));
+    // rent the mulcher and cut trees
+    await g.ev(() => { const R = game.hill.resort; R.rent('rig', 'mulcher', 2); R.rent('rig', 'sled', 2); R.rent('gun', 'gun2', 2); }); ok('rentals turn up', await wait(() => game.machines.length === 4), await g.ev(() => game.machines.map((m) => m.id).join()));
+    await g.ev(() => { const k = game.machines.findIndex((m) => m.kind === 'mulcher'), q = game.hill.trails.condition('blue').segs[18], q2 = game.hill.trails.condition('blue').segs[17]; game.machines[k].place(q.x, q.z, Math.atan2(q2.x - q.x, q2.z - q.z)); game.machines[k].settle(); game.go(k); }); await wait(() => game.at >= 0 && !game.swap);
+    const n0 = await g.ev(() => game.hill.trails.brush('blue')), from = await g.ev(() => { const b = game.machines[game.at].body; return [b.p.x, b.p.z, Math.sin(b.heading), Math.cos(b.heading)]; }); await g.tap('cross'); await g.btn('r2', 1); await g.frames(500); await g.btn('r2', 0); const n1 = await g.ev(() => game.hill.trails.brush('blue')), left = await g.ev(([x, z, s, c]) => { const f = game.world.forest, p = game.machines[game.at].body.p, far = (p.x - x) * s + (p.z - z) * c; let n = 0; f.around(x + s * 8, z + c * 8, 14, (i) => { const a = (f.x[i] - x) * s + (f.z[i] - z) * c, b = (f.x[i] - x) * c - (f.z[i] - z) * s; if (f.run[i] && a > 4 && a < Math.min(far, 14) && Math.abs(b) < 1.2) n++; }); return [n, far]; }, from); ok('the mulcher clears every tree in its way', n1 < n0 && !left[0] && left[1] > 8, `${n0} to ${n1}, went ${left[1].toFixed(0)} m, ${left[0]} left behind`);
+    if (out) await g.shot(`${out}/mulch.jpg`);
+    // give it back
+    await g.ev(() => { const m = game.machines[game.at]; m.place(24, 205, 0); m.settle(); game.hill.resort.s.rigs.find((r) => r.uid === m.id).rent.until = game.hill.resort.day; }); await g.frames(30); ok('due today, so it offers to go back', /Return this rental/.test(await prompt()), await prompt()); await g.tap('triangle'); ok('and it is gone', await wait(() => game.machines.length === 3) && await g.ev(() => game.at === -2));
+    // snowmobile, rescue
+    await g.ev(() => { game.hill.resort.s.event = { kind: 'rescue', run: 'green', x: -60, z: 150, until: game.hill.resort.s.t + 1, prize: 0, state: 'on' }; const k = game.machines.findIndex((m) => m.kind === 'sled'); game.machines[k].place(-60, 156, Math.PI); game.machines[k].settle(); game.go(k); }); await wait(() => game.at >= 0 && !game.swap); await g.frames(25);
+    ok('the hurt skier can be loaded', /Load the hurt skier/.test(await prompt()), await prompt()); await g.tap('triangle'); await g.frames(5); if (out) await g.shot(`${out}/rescue.jpg`); await g.ev(() => { const m = game.machines[game.at]; m.place(-44, 200, 0); m.settle(); }); ok('and brought to the lodge', await wait(() => !game.hill.resort.s.event && !game.hill.load));
+    // save, change, load
+    const was = await g.ev(async () => { const R = game.hill.resort; game.go(-2); await new Promise((r) => setTimeout(r, 1500)); const w = [Math.round(R.cash), game.hill.trails.brush('blue'), R.s.rigs.length, R.s.guns.length, game.clock.time]; await game.save('3'); R.book.put(0, 'Fuel', -5000); return w; }); await g.ev(() => game.loadSlot('3')); await wait(() => game.playing && !game.swap); await g.frames(10);
+    const now = await g.ev(() => { const R = game.hill.resort; return [Math.round(R.cash), game.hill.trails.brush('blue'), R.s.rigs.length, R.s.guns.length, game.clock.time]; }); ok('a save brings it all back', JSON.stringify(was) === JSON.stringify(now), `${was} / ${now}`);
+  }
+  if (part === 'year') {
+    await snow(); await g.ev(() => { game.hill.resort.startSeason(); });
+    for (let i = 0; i < 14; i++) { await g.ev(() => { game.menus.clear(); game.skip(24, false); }); } await g.ev(() => game.menus.clear());
+    ok('two weeks pass and the books balance', await g.ev(() => game.hill.resort.book.balanced && game.hill.resort.day === 14), await g.ev(() => `day ${game.hill.resort.day}, $${Math.round(game.hill.resort.cash)}`));
+    await g.ev(() => { game.hill.resort.endSeason('Done'); }); await g.frames(6); ok('the winter summary opens', await g.ev(() => /Winter 1 is over/.test(document.querySelector('.tabs')?.textContent || ''))); if (out) await g.shot(`${out}/season.jpg`);
+    await press('On to the next winter'); await g.frames(10); ok('summer runs', await g.ev(() => !!game.summer)); if (out) { await g.ev(() => { game.summer.t = 5; }); await g.shot(`${out}/summer.jpg`); }
+    await g.ev(() => { game.summer.t = 13.9; }); ok('then December 1 comes round', await wait(() => game.playing && !game.summer && game.clock.day === 0 && game.hill.resort.s.year === 1, 25000), await g.ev(() => game.clock.date));
+    // the run planner with the stick
+    await g.ev(() => { const R = game.hill.resort; R.book.cash = 9e4; game.pause('Build'); }); await press('Draw a run'); await g.frames(4);
+    const go = async (x, z) => { for (let i = 0; i < 90; i++) { const c = await g.ev(() => { const s = game.menus.top; return s && [window.__cx ?? 0]; }); break; } };
+    await g.axes(0.75, 0.66, 0, 0); await g.frames(110); await g.axes(0, 0, 0, 0); await g.tap('cross'); await g.axes(0, 1, 0, 0); await g.frames(70); await g.axes(0, 0, 0, 0); await g.tap('cross'); const line = await g.ev(() => document.querySelector('.advice').textContent); ok('points go on the map', !/Add points/.test(line), line); await g.tap('square'); await g.tap('circle'); ok('and Circle leaves', await g.ev(() => /Build/.test(document.querySelector('.tabs .on')?.textContent || '')));
+    // a save from before the business existed
+    const okOld = await g.ev(async () => { game.menus.clear(); game.resume(); const s = game.snapshot('3'); s.head.version = 5; s.head.day = 22; s.head.hour = 13; delete s.head.resort; delete s.blocks.gone; const m = (await import('/src/game/save.ts')).migrate(s); await game.restore(m); return [game.clock.day, game.clock.time, game.hill.resort.s.phase, game.machines.length]; }); ok('a v3 save opens with a fresh business', okOld[0] === 22 && okOld[2] === 'before' && okOld[3] === 2, okOld.join());
+  }
+  ok('no errors in the log', !g.logs.length, g.logs.slice(0, 5).join('\n'));
+  await g.close(); process.exit(bad ? 1 : 0);
+})().catch((e) => { console.log('ERR', String(e.stack).slice(0, 700)); process.exit(1); });
