@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { glassMaterial, lampMaterial, machineMaterial, type MachineLook } from '../render/materials';
+import { shadowStandIns } from '../render/casters';
 import { TrackBelts } from './tracks';
 
 /** Numbers shared with tools/blender/snowcat.py. */
@@ -66,7 +67,7 @@ export class SnowcatModel {
     const geo = link.geometry.clone();
     link.updateWorldMatrix(true, false);
     unpack(geo, link.matrixWorld);
-    this.belts = new TrackBelts(geo, link.material as THREE.Material, [...CAT.wheels.map(([f, z, r]) => [f, z, r + 0.018] as [number, number, number]), [CAT.idler[0], CAT.idler[1], CAT.idler[2] + 0.018], [CAT.sprocket[0], CAT.sprocket[1], CAT.sprocket[2] + 0.03]], CAT.trackX, CAT.pitch);
+    this.belts = new TrackBelts(geo, link.material as THREE.Material, [...CAT.wheels.map(([f, z, r]) => [f, z, r + 0.018] as [number, number, number]), [CAT.idler[0], CAT.idler[1], CAT.idler[2] + 0.018], [CAT.sprocket[0], CAT.sprocket[1], CAT.sprocket[2] + 0.03]], CAT.trackX, CAT.pitch, CAT.trackW);
     link.parent!.remove(link);
     this.find('body').add(this.belts.mesh);
     for (const s of ['L', 'R']) {
@@ -78,7 +79,9 @@ export class SnowcatModel {
   }
 
   static async create(): Promise<SnowcatModel> {
-    return new SnowcatModel((await model('snowcat')).scene);
+    const c = new SnowcatModel((await model('snowcat')).scene);
+    await shadowStandIns(c.root);
+    return c;
   }
 
   find(n: string): THREE.Object3D {

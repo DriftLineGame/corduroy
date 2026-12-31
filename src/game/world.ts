@@ -34,10 +34,11 @@ export class World {
     this.tex = new GridTextures(this.snow, this.terrain, this.forest);
     this.stamps = new Stamps(this.log, q.stampRes, q.stampSpan, q.farRes);
     this.ground = new Ground(this.terrain, this.tex, this.stamps, detail, noise, this.sky, { minLevel: q.minLevel, sparkle: q.sparkle, micro: true });
-    this.trees = await ForestMesh.create(this.forest, this.tex, q.treeNear, q.treeMesh, q.msaa, this.ground.farShadow);
+    this.trees = await ForestMesh.create(this.forest, this.tex, q.treeNear, q.treeMesh, q.msaa, this.ground.farShadow, this.sky.lightDir);
     const sun = this.sky.light;
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(q.shadowMap);
+    sun.shadow.camera.layers.enable(1);
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 600;
     sun.shadow.bias = -0.0004;

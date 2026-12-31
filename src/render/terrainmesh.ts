@@ -217,9 +217,9 @@ export class Ground {
     const cs: number[] = [];
     const inner = 24;
     for (let i = 0; i <= inner; i++) cs.push(-HALF + 24 + ((SIZE - 48) * i) / inner);
-    let s = 60, p = HALF - 24;
+    let s = 44, p = HALF - 24;
     const outs: number[] = [];
-    while (p < 30000) { p += s; s *= 1.085; outs.push(p); }
+    while (p < 30000) { p += s; s *= 1.045; outs.push(p); }
     const axis = [...outs.map((v) => -v).reverse(), ...cs, ...outs];
     const n = axis.length, pos = new Float32Array(n * n * 3), idx: number[] = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -241,15 +241,25 @@ export class Ground {
     const w = positionWorld;
     const nrm = TSL.normalWorldGeometry;
     const n1 = texture(noise, w.xz.mul(1 / 1400)), n2 = texture(noise, w.xz.mul(1 / 260)), n3 = texture(detail, w.xz.mul(1 / 90));
+    // gullies and buttresses the mesh is too coarse to carry
+    const relief = (s: number, amp: number) => {
+      const e = s / 128, u = w.xz.div(s);
+      const at = (dx: number, dz: number) => texture(noise, u.add(vec2(dx / 128, dz / 128))).r;
+      return vec2(at(1, 0).sub(at(-1, 0)), at(0, 1).sub(at(0, -1))).mul(amp / (2 * e));
+    };
+    const high = smoothstep(120, 460, w.y);
+    const rel = relief(1900, 170).add(relief(520, 34)).mul(high.mul(0.85).add(0.15));
+    const nd = normalize(vec3(nrm.x.sub(rel.x), nrm.y, nrm.z.sub(rel.y)));
     const alt = w.y.add(n1.r.sub(0.5).mul(260)).add(n2.g.sub(0.5).mul(90));
-    const steep = float(1).sub(nrm.y);
+    const steep = float(1).sub(nd.y);
     const snow = vec3(0.86, 0.90, 0.96);
-    const forest = mix(vec3(0.030, 0.050, 0.044), vec3(0.34, 0.40, 0.46), smoothstep(-650, 60, alt).mul(n2.b.mul(0.7).add(0.35)).clamp(0, 0.85));
-    const rock = mix(vec3(0.17, 0.175, 0.19), vec3(0.30, 0.30, 0.31), n3.b);
-    const treeCover = smoothstep(330, 200, alt).mul(smoothstep(0.42, 0.20, steep));
-    let c = mix(snow, rock, smoothstep(0.16, 0.36, steep.add(n3.a.sub(0.5).mul(0.2))));
-    c = mix(c, forest, treeCover.mul(smoothstep(0.28, 0.44, n2.r.mul(0.6).add(n1.g.mul(0.4)))));
+    const forest = mix(vec3(0.026, 0.046, 0.040), vec3(0.20, 0.25, 0.30), smoothstep(-500, 160, alt).mul(n3.a.mul(0.5).add(n2.b.mul(0.5)).add(0.1)).clamp(0, 0.8));
+    const rock = mix(vec3(0.085, 0.088, 0.10), vec3(0.23, 0.225, 0.225), n3.b);
+    const treeCover = smoothstep(330, 200, alt).mul(smoothstep(0.46, 0.24, steep));
+    let c = mix(snow, rock, smoothstep(0.20, 0.34, steep.add(n3.a.sub(0.5).mul(0.22)).add(n2.r.sub(0.5).mul(0.12))));
+    c = mix(c, forest, treeCover.mul(smoothstep(0.26, 0.42, n2.r.mul(0.6).add(n1.g.mul(0.4)))));
     m.colorNode = c;
+    m.normalNode = normalize(cameraViewMatrix.transformDirection(nd));
     m.roughnessNode = float(0.92);
     const mesh = new THREE.Mesh(g, m);
     mesh.frustumCulled = false;

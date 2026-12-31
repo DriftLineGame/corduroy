@@ -41,7 +41,7 @@ export class Pipeline {
       const t = renderOutput(vec4(max(c, 0), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar();
       // AgX is gentle; bring back some contrast and colour without clipping snow
       const l = luminance(t);
-      t.assign(mix(vec3(l), t, 1.24));
+      t.assign(mix(vec3(l), t, 1.16));
       t.assign(mix(t, t.mul(t).mul(float(3).sub(t.mul(2))), 0.42));
       t.mulAssign(mix(vec3(0.95, 0.985, 1.05), vec3(1.022, 1.0, 0.975), smoothstep(0.15, 0.85, l)));
       const d = screenUV.sub(0.5);

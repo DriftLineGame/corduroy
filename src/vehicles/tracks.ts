@@ -38,13 +38,20 @@ export class TrackBelts {
   private readonly one = new THREE.Vector3(1, 1, 1);
   private readonly X = new THREE.Vector3(1, 0, 0);
 
-  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, wheels: [number, number, number][], private readonly trackX: number, pitch: number) {
+  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, wheels: [number, number, number][], private readonly trackX: number, pitch: number, width: number) {
     this.path = beltPath(wheels);
     this.links = Math.round(this.path.len / pitch);
     this.mesh = new THREE.InstancedMesh(geo, mat, this.links * 2);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    // plain slabs stand in for the links in the shadow passes
+    const slab = new THREE.InstancedMesh(new THREE.BoxGeometry(width, 0.05, pitch), new THREE.MeshBasicNodeMaterial(), this.links * 2);
+    slab.instanceMatrix = this.mesh.instanceMatrix;
+    slab.castShadow = true;
+    slab.frustumCulled = false;
+    slab.layers.mask = 0b110;
+    this.mesh.add(slab);
     this.update(0, 0);
   }
 

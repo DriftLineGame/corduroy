@@ -120,7 +120,7 @@ export class Sky {
       const cl_ = this.clouds(dir);
       const dens = clamp(cl_.length().mul(1.6), 0, 0.85);
       c.assign(c.mul(float(1).sub(dens.mul(0.6))).add(cl_));
-      c.addAssign(this.sunColor.mul(smoothstep(0.99985, 0.99993, dot(dir, this.sunDir))).mul(this.disc).mul(6));
+      c.addAssign(this.sunColor.mul(smoothstep(0.99995, 0.99998, dot(dir, this.sunDir))).mul(this.disc).mul(6));
       return mix(c, this.gradient(vec3(dir.x, 0.03, dir.z).normalize()), this.murk.mul(0.92));
     })();
 

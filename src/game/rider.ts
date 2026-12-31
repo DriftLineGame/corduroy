@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
+import { shadowStandIns } from '../render/casters';
 import { model } from '../render/assets';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
@@ -73,7 +74,9 @@ export class Rider {
   }
 
   static async create(board: boolean, outfit: Outfit = {}): Promise<Rider> {
-    return new Rider((await model(board ? 'boarder' : 'skier')).scene, board, outfit);
+    const r = new Rider((await model(board ? 'boarder' : 'skier')).scene, board, outfit);
+    await shadowStandIns(r.root);
+    return r;
   }
 
   private material(src: THREE.MeshStandardMaterial): THREE.Material {

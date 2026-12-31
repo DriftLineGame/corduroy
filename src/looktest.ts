@@ -77,17 +77,17 @@ async function main() {
   };
   const spots: THREE.SpotLight[] = [];
   const mk = (part: string, dir: number, power: number, angle: number, down: number, shadow: boolean) => {
-    const l = new THREE.SpotLight(0xffe2b8, power, 130, angle, 0.65, 1.6);
+    const l = new THREE.SpotLight(0xffe2b8, power, 160, angle, 0.7, 1.35);
     const o = cat.find(part);
     l.position.set(0, 0.05, dir * 0.12);
     l.target.position.set(0, -down * 10, dir * 10);
-    if (shadow) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.camera.near = 0.6; l.shadow.bias = -0.002; l.shadow.normalBias = 0.04; }
+    if (shadow) { l.castShadow = true; l.shadow.camera.layers.enable(2); l.shadow.mapSize.set(1024, 1024); l.shadow.camera.near = 0.6; l.shadow.bias = -0.002; l.shadow.normalBias = 0.04; }
     o.add(l, l.target);
     spots.push(l);
   };
-  mk('light_head', 1, 260, 0.62, 0.10, true);
-  mk('light_work', 1, 520, 0.85, 0.30, false);
-  mk('light_rear', -1, 420, 0.95, 0.42, true);
+  mk('light_head', 1, 85, 0.62, 0.07, true);
+  mk('light_work', 1, 60, 0.85, 0.22, false);
+  mk('light_rear', -1, 34, 1.0, 0.36, true);
   const dome = new THREE.PointLight(0xffb870, 1.6, 4, 2);
   dome.position.set(0, 2.45, 0.7);
   cat.root.add(dome);
@@ -131,6 +131,20 @@ async function main() {
     w.tex.updateShadow(w.sky.lightDir.value, 1e9);
     w.update(renderer, camera, focus, 0.016);
     pipe.render();
+  };
+  (window as any).stats = () => {
+    const by: Record<string, number> = {};
+    w.scene.traverseVisible((o) => {
+      const m = o as THREE.InstancedMesh;
+      if (!m.isMesh) return;
+      const g = m.geometry as THREE.InstancedBufferGeometry;
+      const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * (m.isInstancedMesh ? m.count : g.isInstancedBufferGeometry ? g.instanceCount : 1);
+      let top: THREE.Object3D = o;
+      while (top.parent && top.parent !== w.scene) top = top.parent;
+      const k = `${['trees', 'cat', 'skier', 'boarder', 'ground', 'outer', 'ocean'][[w.trees.group, cat.root, skier.root, boarder.root, w.ground.mesh, w.ground.outer, w.ground.ocean].indexOf(top as any)] ?? 'other'}${m.isInstancedMesh ? ' inst' : ''}${o.layers.mask}`;
+      by[k] = (by[k] ?? 0) + n;
+    });
+    return by;
   };
   (window as any).shot = async (hour: number, view: string) => {
     frame(hour, view);

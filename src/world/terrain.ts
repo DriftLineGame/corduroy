@@ -78,7 +78,7 @@ export function farHeight(x: number, z: number): number {
   const rug = ridged(x / 2300, z / 2300, 6, 41);
   const alpine = smooth(300, -2600, u) * smooth(700, 1900, Math.hypot(x, z));
   let h = lerp(-1160, -420, land) + land * smooth(3200, -400, u) * 420;
-  h += rug * land * (130 + smooth(3000, -1000, u) * 160) + alpine * (rug * 900 - 160);
+  h += rug * land * (130 + smooth(3000, -1000, u) * 160) + alpine * (rug * 640 + ridged(x / 780 + 3, z / 780, 5, 143) * (0.35 + rug) * 420 - 190);
   // islands
   const isl = fbm(x / 2300 + 7, z / 1500, 4, 77);
   h = Math.max(h, -1160 + smooth(0.16, 0.62, isl) * 420 * smooth(4200, 6400, u) * smooth(15000, 9000, u));

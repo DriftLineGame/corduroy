@@ -20,6 +20,7 @@ const { chromium } = require('playwright');
     const [h, v] = s.split(':');
     const t = Date.now();
     const i = await p.evaluate(([h, v]) => window.shot(h, v), [Number(h), v]);
+    if (process.env.STATS) console.log(JSON.stringify(await p.evaluate("window.stats()")));
     await p.screenshot({ path: `${out}/${v}_${h}.jpg`, type: 'jpeg', quality: 88 });
     console.log(s, JSON.stringify(i), Date.now() - t, 'ms');
   }
