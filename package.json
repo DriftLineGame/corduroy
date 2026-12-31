@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run --testTimeout=30000"
+    "test": "vitest run --testTimeout=30000",
+    "winters": "rolldown tools/sim/winters.ts --platform node -f esm -d node_modules/.cache/winters && node node_modules/.cache/winters/winters.js"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",

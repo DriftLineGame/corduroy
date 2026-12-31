@@ -394,7 +394,7 @@ export class Resort {
   report(): DayReport {
     const s = this.s, T = this.today, day = this.day, D = this.weather.day(day), first = !s.reports.some((r) => r.day === day);
     if (first && s.phase === 'season') {
-      if (T.sold) this.pay('Staff', -(RUNNING.day + RUNNING.guest * T.guests + RUNNING.crowd * T.guests * T.guests + RUNNING.liftHour * 6.5 + (T.eveSold ? RUNNING.eveningHour * 5 : 0))); else this.pay('Staff', -RUNNING.shut);
+      if (T.sold) this.pay('Staff', -(RUNNING.day + RUNNING.guest * T.guests + RUNNING.crowd * T.guests * Math.min(RUNNING.big, T.guests) + RUNNING.liftHour * 6.5 + (T.eveSold ? RUNNING.eveningHour * 5 : 0))); else this.pay('Staff', -RUNNING.shut);
     }
     for (const g of [...this.guests]) if (this.hour >= SHUTS) { this.leave(g, this.scene()); }
     if (this.hour >= SHUTS) { this.guests.length = 0; this.queue = 0; }

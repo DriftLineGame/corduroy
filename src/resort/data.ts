@@ -63,7 +63,7 @@ export type Extra = keyof typeof EXTRAS;
 
 export const LOAN = { start: 180000, rate: 0.06, weekly: 2500 };
 /** Paid every open day, and for every guest. Lift crew, patrol, tickets and cleaning. */
-export const RUNNING = { day: 480, guest: 12, crowd: 0.07, liftHour: 42, eveningHour: 95, weekly: 1900, shut: 90 };
+export const RUNNING = { day: 480, guest: 22, crowd: 0.155, big: 250, liftHour: 42, eveningHour: 130, weekly: 1500, shut: 90 };
 export const FOOD = 7;
 export const FUEL_PRICE = 1.7;
 export const SEASON_MAX = 150;

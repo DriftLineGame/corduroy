@@ -46,7 +46,7 @@ export function playDay(h: Hill, skill = 0.9): void {
   // someone who is there fixes a stopped lift in about twenty minutes and usually gets to a rescue
   for (let t = d * 24 + 6; t < d * 24 + SHUTS + 0.5; t += 0.3) { R.until(t); if (s.lift.fault) R.fixLift(s.lift.fault.id); if (s.event && s.event.kind !== 'race' && s.event.until - s.t < 1) R.helped(); }
   // money: clear runs, then better gear, always keeping a cushion
-  const spare = R.cash - 9000;
+  const spare = R.cash - (s.level === 'hard' ? 16000 : 9000);
   if (h.trails.brush('blue') && spare > 11000) { if (!s.rigs.some((m) => m.model === 'mulcher')) { R.rent('rig', 'mulcher', 4); const uid = s.rigs[s.rigs.length - 1].uid; R.assign('clear', 'blue', 'bram', uid); } }
   else if (!h.trails.brush('blue') && h.trails.brush('black') && spare > 14000 && !s.rigs.some((m) => m.model === 'mulcher')) { R.rent('rig', 'mulcher', 4); R.assign('clear', 'black', 'bram', s.rigs[s.rigs.length - 1].uid); }
   for (const m of s.rigs.filter((x) => x.rent && !x.busy)) { m.x = 34; m.z = 220; R.giveBack(m.uid); }
