@@ -147,13 +147,13 @@ export class Stamps {
       const crumb = hash(floor(across.mul(14)).add(floor(along.mul(14)).mul(57.3)));
       // tiller: flat, with ridge phase; the sign of the heading gives alternate passes a different sheen
       const till = vec4(crumb.sub(0.5).mul(0.004), across, max(str.abs(), 0.02), str.sign().mul(0.5));
-      // cat track: pressed trench with a bar every 18.5 cm
+      // cat track: a bar every 18.5 cm. The trench itself is real snow, pressed by the simulation
       const bar = smoothstep(0.30, 0.42, abs(fract(along.div(0.185)).sub(0.5)).mul(1));
       const belt = smoothstep(0.55, 0.62, abs(fract(u.mul(4)).sub(0.5)).mul(2));
-      const cat = vec4(float(-0.045).sub(bar.mul(0.05)).add(belt.mul(0.018)).add(crumb.mul(0.012)).mul(edge).mul(str), 0, 0, bar.mul(-0.5).sub(0.32).mul(str));
+      const cat = vec4(float(-0.004).sub(bar.mul(0.034)).add(belt.mul(0.014)).add(crumb.mul(0.010)).mul(edge).mul(str), 0, 0, bar.mul(-0.5).sub(0.32).mul(str));
       // wheel: narrower, chevron tread
       const chev = step(0.5, fract(along.mul(7).add(abs(s).mul(0.9))));
-      const wheel = vec4(float(-0.05).sub(chev.mul(0.022)).add(crumb.mul(0.01)).mul(edge).mul(str), 0, 0, float(-0.38).sub(chev.mul(0.22)).mul(str));
+      const wheel = vec4(float(-0.004).sub(chev.mul(0.018)).add(crumb.mul(0.01)).mul(edge).mul(str), 0, 0, float(-0.38).sub(chev.mul(0.22)).mul(str));
       // blade: scraped smooth with fine drag lines
       const lines = hash(floor(across.mul(22))).mul(0.6).add(hash(floor(across.mul(6))).mul(0.4));
       const blade = vec4(lines.sub(0.5).mul(0.026), 0, 0, lines.mul(0.3).sub(0.32));

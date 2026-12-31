@@ -4,6 +4,7 @@ import { BASE_ALT, HALF, N, SIZE } from '../world/layout';
 import type { Terrain } from '../world/terrain';
 import type { GridTextures } from './groundtex';
 import type { Stamps } from './stamps';
+import type { FineTexture } from './finetex';
 import type { Sky } from './sky';
 
 const { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, float, floor, fract, fwidth, int, ivec2, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, textureLoad, uniform, vec2, vec3, hash, sin } = TSL;
@@ -38,7 +39,7 @@ export class Ground {
   private readonly box = new THREE.Box3();
   patches = 0;
 
-  constructor(terrain: Terrain, tex: GridTextures, stamps: Stamps, detail: THREE.Texture, noise: THREE.Texture, sky: Sky, private readonly opt: GroundOptions) {
+  constructor(terrain: Terrain, tex: GridTextures, stamps: Stamps, fine: FineTexture, detail: THREE.Texture, noise: THREE.Texture, sky: Sky, private readonly opt: GroundOptions) {
     // height bounds
     const bn = this.bn;
     this.lo = new Float32Array(bn * bn).fill(1e9);
@@ -81,6 +82,10 @@ export class Ground {
       return mix(mix(L(0, 0), L(1, 0), t.x), mix(L(0, 1), L(1, 1), t.x), t.y);
     };
 
+    // piles, windrows and ruts: real snow from the simulation, 25 cm cells
+    const pUV = (xz: Node) => xz.add(HALF).div(0.25).add(0.5).div(fine.res);
+    const close = (xz: Node) => { const p = xz.sub(fine.centre).abs(); return smoothstep(fine.reach, fine.reach - 6, max(p.x, p.y)); };
+    const LUMP = 1 / 1.3;
     const m = (this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 }));
     const P = attribute('aPatch', 'vec4');
     m.positionNode = Fn(() => {
@@ -97,7 +102,10 @@ export class Ground {
       const h = heightAt(w);
       const uv = nUV(w);
       const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, cell));
-      return vec3(w.x, h.add(d), w.y);
+      const f = texture(fine.tex, pUV(w)).level(0).rg.mul(close(w)).mul(smoothstep(2.2, 0.9, cell)).toVar();
+      // loose snow is lumpy
+      const lump = texture(detail, w.mul(LUMP)).level(1).b.sub(0.45).mul(smoothstep(0.03, 0.25, f.g)).mul(0.30);
+      return vec3(w.x, h.add(d.mul(smoothstep(0.12, 0.02, f.g))).add(f.r).add(lump), w.y);
     })();
 
     const xz = positionWorld.xz;
@@ -110,7 +118,10 @@ export class Ground {
 
     // plain expressions: three keeps any node that is used twice in one temporary
     const q = surf.r, ice = surf.g, bump = surf.b;
-    const depth = surf.a.mul(surf.a).mul(2);
+    const shut = close(xz);
+    const f1 = texture(fine.tex, pUV(xz)).rg.mul(shut);
+    const loose = smoothstep(0.015, 0.12, f1.g), scraped = smoothstep(-0.55, -0.9, f1.g);
+    const depth = max(surf.a.mul(surf.a).mul(2).add(f1.r), 0);
     const uv = nUV(xz);
     const nearIn = inside(uv, 0.03);
     const s0 = texture(nearT, uv);
@@ -120,7 +131,7 @@ export class Ground {
     // ---- slope from the macro grid, drifts, ripples and stamped detail
     let sl = slope;
     const nearFade = smoothstep(90, 12, dist);
-    const wild = float(1).sub(smoothstep(0.1, 0.7, max(q, st.b)));
+    const wild = max(float(1).sub(smoothstep(0.1, 0.7, max(q, st.b))).mul(mix(float(1), 0.35, smoothstep(-0.03, -0.12, f1.g))), loose);
     const d1 = texture(detail, xz.mul(1 / 11).add(vec2(0.13, 0.7)));
     const d2 = texture(detail, xz.mul(1 / 2.3));
     const mid = d1.rg.sub(0.5).mul(smoothstep(320, 60, dist));
@@ -129,11 +140,18 @@ export class Ground {
     // skied-in bumps
     sl = sl.add(vec2(cos(xz.x.mul(1.9).add(d1.a.mul(9))), sin(xz.y.mul(1.7).add(d1.b.mul(7)))).mul(bump.mul(0.10)).mul(smoothstep(160, 30, dist)));
 
+    // shape of piles and ruts, and the chunks they are made of
+    const fx = vec2(1 / fine.res, 0), fz = vec2(0, 1 / fine.res), fu = pUV(xz);
+    const fd = vec2(texture(fine.tex, fu.add(fx)).r.sub(texture(fine.tex, fu.sub(fx)).r), texture(fine.tex, fu.add(fz)).r.sub(texture(fine.tex, fu.sub(fz)).r)).div(0.5).mul(shut);
+    sl = sl.add(fd.clamp(-1.6, 1.6).mul(smoothstep(62, 30, dist)));
+    const c1 = texture(detail, xz.mul(LUMP)), c2 = texture(detail, xz.mul(1 / 0.47).add(0.37));
+    sl = sl.add(c1.rg.sub(0.5).mul(2.6).add(c2.rg.sub(0.5).mul(1.8)).mul(loose).mul(smoothstep(60, 20, dist)));
+
     const e = nearS.div(stamps.near.res);
     const ex = vec2(1 / stamps.near.res, 0), ez = vec2(0, 1 / stamps.near.res);
     const xp = texture(nearT, uv.add(ex)), xm = texture(nearT, uv.sub(ex)), zp = texture(nearT, uv.add(ez)), zm = texture(nearT, uv.sub(ez));
     const dh = vec2(xp.r.sub(xm.r), zp.r.sub(zm.r)).div(e.mul(2)).clamp(-1.4, 1.4);
-    sl = sl.add(dh.mul(nearIn).mul(smoothstep(110, 25, dist)));
+    sl = sl.add(dh.mul(nearIn).mul(float(1).sub(loose)).mul(smoothstep(110, 25, dist)));
 
     // ---- corduroy: ridge direction comes from how the cross-tool distance changes on the ground
     const du = vec2(xp.g.sub(xm.g), zp.g.sub(zm.g)).div(e.mul(2));
@@ -141,22 +159,24 @@ export class Ground {
     const ph = s0.g.mul(Math.PI * 2 / LAMBDA);
     const fw = fwidth(s0.g).div(LAMBDA);
     const crisp = smoothstep(0.55, 0.12, fw).mul(okd).mul(nearIn);
-    const ridge = s0.b.mul(smoothstep(0.05, 0.6, q));
+    const ridge = s0.b.mul(smoothstep(0.05, 0.6, q)).mul(float(1).sub(loose));
     const rs = sin(ph).add(sin(ph.mul(2)).mul(0.28));
     sl = sl.add(du.mul(rs.negate()).mul(ridge).mul(crisp).mul(0.50));
     const valley = cos(ph).mul(0.5).add(0.5);
 
     // ---- colour
     let col = vec3(0.905, 0.93, 0.965);
-    const drift = d1.a.mul(0.6).add(texture(noise, xz.mul(1 / 190)).r.mul(0.4));
+    const drift = d1.a.mul(0.6).add(texture(detail, xz.mul(1 / 190)).a.mul(0.4));
     col = col.mul(mix(0.90, 1.03, drift));
     col = col.mul(mix(float(1), d2.b.mul(0.22).add(0.88), nearFade.mul(wild.mul(0.8).add(0.2))));
-    const groomed = smoothstep(0.08, 0.6, q);
+    // hollows between the chunks of turned snow
+    col = col.mul(mix(float(1), c1.b.mul(0.9).add(c2.b.mul(0.55)).add(0.22).clamp(0.5, 1.05), loose));
+    const groomed = smoothstep(0.08, 0.6, q).mul(float(1).sub(loose));
     col = col.mul(mix(vec3(1), vec3(0.955, 0.97, 0.985), groomed));
     // pressed ridges: shaded valleys up close, a soft average far away
     col = col.mul(float(1).sub(float(1).sub(valley).mul(0.17).mul(ridge).mul(crisp)));
     // every other pass leans the ridges the other way, which reads as wide light and dark stripes
-    const tone = st.a.mul(mix(float(1), smoothstep(0.05, 0.5, q), step(0.02, st.b)));
+    const tone = st.a.mul(float(1).sub(loose)).mul(mix(float(1), smoothstep(0.05, 0.5, q), step(0.02, st.b)));
     const stripe = mix(tone.mul(0.30), tone.mul(0.105), step(0.02, st.b));
     col = col.mul(float(1).add(stripe));
     const uF = texture(farT, fUV(xz)).g, wF = fwidth(uF);
@@ -168,7 +188,7 @@ export class Ground {
 
     // ---- bare ground where snow is thin, broken up by the fine texture
     const lip = d2.b.mul(0.10).add(d1.b.mul(0.06));
-    const bare = smoothstep(0.09, 0.02, depth.add(lip).sub(0.085));
+    const bare = max(smoothstep(0.09, 0.02, depth.add(lip).sub(0.085)), scraped.mul(smoothstep(0.10, 0.05, depth)));
     col = mix(col, pow(under.rgb, vec3(2.2)).mul(d2.b.mul(0.8).add(0.6)), bare);
 
     let rough = mix(mix(float(0.86), float(0.60), groomed), 0.18, ice.mul(0.8));

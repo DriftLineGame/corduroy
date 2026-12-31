@@ -100,8 +100,11 @@ describe('snow work', () => {
       m.controls.throttle = 0.6;
       run(m, 9);
       expect(m.blade.load).toBeGreaterThan(5);
-      const after = snow.mass() + m.blade.load / 1000;
-      expect(Math.abs(after - before)).toBeLessThan(0.05);
+      // the heap in front of the blade is snow on the hill, so it is already in the total
+      const mid = snow.mass();
+      snow.fine.settle();
+      expect(Math.abs(mid - before)).toBeLessThan(0.05);
+      expect(Math.abs(snow.mass() - before)).toBeLessThan(0.05);
     }
   });
 

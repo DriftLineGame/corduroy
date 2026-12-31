@@ -5,7 +5,7 @@ import type { Speed } from './clock';
  * A save is a small JSON header plus named binary blocks, gzipped.
  * Raise VERSION and add a step to MIGRATE whenever the shape changes. Never edit an old step.
  */
-export const VERSION = 2;
+export const VERSION = 3;
 export const SLOTS = ['1', '2', '3', '4', '5'] as const;
 export type SlotId = (typeof SLOTS)[number] | 'auto';
 
@@ -38,6 +38,8 @@ export interface SlotInfo { id: SlotId; head: Header; thumb: string }
 export type Raw = { head: any; blocks: Record<string, Uint8Array> };
 /** Step n turns a version n save into version n + 1. */
 export const MIGRATE: Record<number, (s: Raw) => Raw> = {
+  // v2.0 and 2.1 saves had no close-up snow. The run and lot keep their depth and grade; ruts and piles start clean.
+  2: (s) => ({ head: { ...s.head, version: 3 }, blocks: s.blocks }),
   // v1.0 saves had a camera and a clock and nothing else. Machines and snow start fresh.
   1: (s) => ({ head: { ...s.head, version: 2, slot: s.head.slot ?? '1', current: 'cat', machines: [], cleared: 0, groomed: {} }, blocks: s.blocks }),
 };

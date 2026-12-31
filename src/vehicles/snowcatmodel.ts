@@ -80,6 +80,7 @@ export const turnWiper = (o: THREE.Object3D, up: number, fwd: number, a: number)
 
 export class SnowcatModel implements MachineView {
   readonly views: CamView[];
+  readonly lean: [number, number] = [0.16, 0.34];
   readonly chase = { dist: 11.6, up: 2.9 };
   readonly rough = 1;
   wipers = false;

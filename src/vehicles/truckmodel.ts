@@ -3,7 +3,7 @@ import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { glassLook, type MachineLook } from '../render/materials';
 import { shadowStandIns } from '../render/casters';
-import type { Machine, Truck } from '../sim/machines';
+import { SQUASH_TRUCK, type Machine, type Truck } from '../sim/machines';
 import { Weathering, dress, lamps, turnWiper } from './snowcatmodel';
 import type { CamView, MachineView } from './view';
 
@@ -15,6 +15,7 @@ export class TruckModel implements MachineView {
   readonly look: MachineLook = { snow: TSL.uniform(0.06) };
   readonly lamps = lamps();
   readonly views: CamView[];
+  readonly lean: [number, number] = [0.08, 0.16];
   readonly chase = { dist: 7.8, up: 1.7 };
   readonly rough = 0.55;
   wipers = false;
@@ -22,6 +23,7 @@ export class TruckModel implements MachineView {
   private readonly weather: Weathering;
   private readonly node: Map<string, THREE.Object3D>;
   private readonly wheels: [THREE.Object3D, number, boolean][];
+  private readonly ride = [0, 0, 0, 0];
   private readonly dial = new THREE.Vector3(0, 0.43, -1).normalize();
   private readonly column: THREE.Vector3;
   private readonly wheel0: THREE.Quaternion;
@@ -61,7 +63,13 @@ export class TruckModel implements MachineView {
     this.root.quaternion.copy(m.body.q);
     this.weather.update(this.root, m, this.wipers, dt);
     const steer = (m as Truck).wheelAngle;
-    for (const [o, u, s] of this.wheels) o.rotation.set(m.travel[u] / RADIUS, s ? steer : 0, 0, 'YXZ');
+    for (const [o, u, s] of this.wheels) {
+      o.rotation.set(m.travel[u] / RADIUS, s ? steer : 0, 0, 'YXZ');
+      // each wheel rides up and down on its spring, so its tyre stays on the snow
+      const up = m.body.pen[u] > 0 ? Math.max(-0.12, Math.min(0.14, m.body.pen[u] - SQUASH_TRUCK)) : -0.12;
+      const y = (this.ride[u] += (up - this.ride[u]) * (dt ? Math.min(1, dt * 30) : 1));
+      o.position.y = (o.userData.y0 ??= o.position.y) + y;
+    }
     this.find('steer_wheel').quaternion.copy(this.wheel0).premultiply(this.tmp.setFromAxisAngle(this.column, -steer * 6));
     const lift = Math.asin(Math.max(-0.45, Math.min(0.6, (Math.max(m.blade.set, ground) + 0.01) / ARM)));
     this.find('plow_arm').rotation.x = -lift;

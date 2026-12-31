@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2 – Wheels on the snow
+- Tyres and tracks now rest on the snow you can see. Tyres used to sit about 20 cm deep; now it is around 1 cm on firm snow, and at most a few centimetres on bumps.
+- Each truck wheel moves on its own spring, and tyres feel bumps along their whole contact patch.
+- Tracks and tyres press real ruts into soft snow, and those ruts affect driving.
+- Close to the machine, the snow is now simulated and drawn in 25 cm cells instead of 2 m ones.
+- Saves keep ruts and piles. Older saves still load.
+
 ## 2.1 – Solid things are solid
 - Light poles, lift towers, buildings, trees and parked machines now stop every part of a machine, including the blade, plow and tiller. Before, only the body was solid.
 - The lodge deck and steps, the lift's motor shed and the operator's stand are solid too.

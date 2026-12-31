@@ -34,6 +34,6 @@ it('three passes groom the green run in about eight minutes for a good grade', (
   console.log('green', (secs / 60).toFixed(1), 'min', s, 'chimes', chimes);
   expect(secs / 60).toBeGreaterThan(6.5);
   expect(secs / 60).toBeLessThan(10);
-  expect(s.percent).toBeGreaterThan(85);
-  expect(['A', 'S']).toContain(s.grade);
+  expect(s.percent).toBeGreaterThan(95); // grooming must stay as satisfying as it was: an S in three passes
+  expect(s.grade).toBe('S');
 }, 60000);

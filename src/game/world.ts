@@ -4,6 +4,7 @@ import { Terrain } from '../world/terrain';
 import { Forest } from '../world/forest';
 import { SnowGrid } from '../world/snow';
 import { Ground } from '../render/terrainmesh';
+import { FineTexture } from '../render/finetex';
 import { GridTextures } from '../render/groundtex';
 import { StampLog, Stamps } from '../render/stamps';
 import { ForestMesh } from '../render/forestmesh';
@@ -26,6 +27,7 @@ export class World {
   sky!: Sky;
   ground!: Ground;
   tex!: GridTextures;
+  fine!: FineTexture;
   stamps!: Stamps;
   trees!: ForestMesh;
   hour = 7.9;
@@ -36,8 +38,9 @@ export class World {
     setGrit(detail);
     this.sky = new Sky(noise);
     this.tex = new GridTextures(this.snow, this.terrain, this.forest);
+    this.fine = new FineTexture(this.snow.fine);
     this.stamps = new Stamps(this.log, q.stampRes, q.stampSpan, q.farRes);
-    this.ground = new Ground(this.terrain, this.tex, this.stamps, detail, noise, this.sky, { minLevel: q.minLevel, sparkle: q.sparkle, micro: true });
+    this.ground = new Ground(this.terrain, this.tex, this.stamps, this.fine, detail, noise, this.sky, { minLevel: q.minLevel, sparkle: q.sparkle, micro: true });
     this.trees = await ForestMesh.create(this.forest, this.tex, q.treeNear, q.treeMesh, q.msaa, this.ground.farShadow, this.sky.lightDir);
     const sun = this.sky.light;
     sun.castShadow = true;
@@ -84,6 +87,7 @@ export class World {
     this.sky.mesh.position.copy(camera.position);
     this.tex.update(renderer);
     this.tex.updateShadow(this.sky.lightDir.value);
+    this.fine.update(renderer, focus.x, focus.z);
     this.stamps.update(renderer, focus.x, focus.z);
     this.ground.update(camera);
     this.trees.update(camera.position);

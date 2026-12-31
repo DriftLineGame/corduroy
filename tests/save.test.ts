@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { terrain } from './world';
 import { MIGRATE, VERSION, decode, encode, migrate, type Header } from '../src/game/save';
 import { SnowGrid, packSnow, unpackSnow, RunScorer } from '../src/world/snow';
+import { Truck } from '../src/sim/machines';
+import { LOT } from '../src/world/layout';
 import { StampLog, Stroke } from '../src/render/stamps';
 import { parseSettings, DEFAULTS } from '../src/game/settings';
 import { Clock, dateText, temperature, timeText } from '../src/game/clock';
@@ -35,6 +37,28 @@ describe('saves', () => {
     expect(back.data[9]).toBeCloseTo(-0.9, 3);
     // saving a loaded game again must not drift
     expect(packSnow(b)).toEqual(s.blocks.marks && Object.fromEntries(Object.entries(s.blocks).filter(([k]) => k !== 'marks')));
+  });
+
+  it('keeps piles, ruts and scraped ground, and loads a version 2.0 save without them', async () => {
+    const a = new SnowGrid(terrain), m = new Truck(a);
+    m.place(LOT.x - 20, LOT.z, Math.PI / 2); m.hand = false; m.blade.goal = m.blade.set = m.blade.spec.down; m.blade.yaw = 0.35; m.controls.throttle = 0.6;
+    for (let i = 0; i < 700; i++) { m.step(1 / 120); m.work({ add() {} } as any, -5); }
+    const s = await decode(await encode({ head: head(), blocks: packSnow(a) })), b = new SnowGrid(terrain);
+    unpackSnow(b, s.blocks);
+    let worst = 0, high = 0;
+    for (let x = LOT.x - 24; x < LOT.x + 10; x += 0.4) for (let z = LOT.z - 4; z < LOT.z + 4; z += 0.4) {
+      worst = Math.max(worst, Math.abs(a.height(x, z) - b.height(x, z))); high = Math.max(high, b.fine.height(x, z));
+    }
+    expect(high).toBeGreaterThan(0.1); // there really is a windrow
+    expect(worst).toBeLessThan(0.012);
+    expect(b.fine.state(LOT.x - 10, LOT.z)).toBe(-1); // scraped down behind the plow
+    const { fine, ...old } = s.blocks;
+    expect(fine.length).toBeGreaterThan(1000);
+    const v2 = await decode(await encode({ head: { ...head(), version: 2 } as any, blocks: old }));
+    expect(v2.head.version).toBe(VERSION);
+    const c = new SnowGrid(terrain);
+    unpackSnow(c, v2.blocks);
+    expect(c.fine.tiles.size).toBe(0);
   });
 
   it('brings a version 1.0 save forward', async () => {

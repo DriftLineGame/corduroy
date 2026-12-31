@@ -21,6 +21,8 @@ export class MachineCam {
   private readonly shake = new Vector3();
   private t = 0;
   private fresh = true;
+  /** 0 sitting back, 1 leaning forward to watch the blade. */
+  private lean = 0;
 
   constructor(private readonly ob: Obstacles) {}
 
@@ -65,8 +67,11 @@ export class MachineCam {
       this.yaw = clamp(this.yaw, -lim, lim);
       this.pitch = clamp(this.pitch, -0.9, 0.7);
       if (this.idle > 2.5 && Math.abs(m.speed) > 1) { this.yaw = damp(this.yaw, 0, 1.5, dt); this.pitch = damp(this.pitch, 0, 1.5, dt); }
-      m.body.at(view.at![0], view.at![1], view.at![2], cam.position);
-      const h = view.yaw! + this.yaw, p = view.pitch! + this.pitch;
+      // with the blade down the driver leans in to see over the dash
+      this.lean = damp(this.lean, view.kind === 'cab' && m.blade.isDown ? 1 : 0, this.fresh ? 1e3 : 3, dt || 1e-3);
+      const [ly2, lz] = v.lean;
+      m.body.at(view.at![0], view.at![1] + ly2 * this.lean, view.at![2] + lz * this.lean, cam.position);
+      const h = view.yaw! + this.yaw, p = view.pitch! + this.pitch - 0.16 * this.lean;
       this.dir.set(Math.sin(h) * Math.cos(p), Math.sin(p), Math.cos(h) * Math.cos(p));
       this.look.lookAt(this.eye.set(0, 0, 0), this.dir, this.shake.set(0, 1, 0));
       this.q.setFromRotationMatrix(this.look);
