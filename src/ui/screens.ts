@@ -3,7 +3,7 @@ import { SLOTS, store, type SlotId, type SlotInfo } from '../game/save';
 import { dateText, timeText } from '../game/clock';
 import { BlackBox } from '../game/blackbox';
 import { JOBS, LATER, type Job } from '../game/jobs';
-import { RUNS, ratingOf } from '../world/layout';
+import { PEAK, RUNS, ratingOf } from '../world/layout';
 import { badge, buildPage, crewPage, garagePage, moneyPage, overviewPage, reviewsPage, runsPage, weatherPage } from './resortpages';
 export { newGameScreen } from './resortpages';
 import { h } from './dom';
@@ -100,6 +100,7 @@ function mapPage(g: Game): HTMLElement {
   const draw = () => { g.map.draw(g.pins()); say.textContent = words[g.map.layer]; };
   draw();
   return h('div.two', null, h('div.mapbox', null, g.map.el), h('div', null,
+    ...(g.hill.resort.s.peak ? [choice('Mountain', [[false, 'Tideline'], [true, PEAK.name]] as [boolean, string][], g.map.far, (v) => { g.map.far = v; draw(); })] : []),
     choice('Show', [['groomed', 'Grooming'], ['depth', 'Snow depth'], ['guns', 'Snowmaking'], ['light', 'Light']] as [typeof g.map.layer, string][], g.map.layer, (v) => { g.map.layer = v; draw(); }), say,
     h('table.runs', { style: 'margin-top:1rem' }, h('tr', null, h('th', null, 'Run'), h('th', null, 'Groomed'), h('th', null, 'Grade'), h('th', null, 'Snow')),
       ...RUNS.map((r) => { const n = g.hill.trails.brush(r.id), s = g.scores.score(r.id); return h('tr', null, h('td', null, badge(ratingOf(r)), ` ${r.name}`), ...(n ? [h('td', { colSpan: 2 }, `${n} trees left`)] : [h('td', null, `${s.percent.toFixed(0)}%`), h('td', null, s.grade === '-' ? 'None' : s.grade)]), h('td', null, `${Math.round(s.depth * 100)} cm`)); })),

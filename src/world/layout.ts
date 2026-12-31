@@ -26,6 +26,8 @@ export interface RunDef {
   rating?: Rating;
   /** Cut by the player. */
   own?: boolean;
+  /** On the second mountain, reached by its own lift. */
+  peak?: boolean;
   pts: [number, number][];
 }
 
@@ -45,6 +47,18 @@ export const RUNS: RunDef[] = [
 ];
 
 export const LIFT = { bottom: [-22, 168] as [number, number], top: [-14, -262] as [number, number], corridor: 9, towers: 8 };
+/** The second mountain: its lift, two runs above the trees, and the way across from the first summit. */
+export const PEAK = {
+  name: 'Gannet Peak',
+  lift: { bottom: [-150, -335] as [number, number], top: [-640, -690] as [number, number], corridor: 8, towers: 12 },
+  link: [[-14, -290], [-60, -325], [-108, -337], [-146, -330], [-176, -302], [-194, -262]] as [number, number][],
+  runs: [
+    { id: 'peak1', name: 'Skyline', width: 30, grade: 0.25, overgrown: false, rating: 'blue', peak: true, own: true,
+      pts: [[-652, -684], [-700, -668], [-760, -646], [-812, -608], [-818, -558], [-775, -520], [-710, -490], [-640, -462], [-560, -445], [-470, -430], [-385, -412], [-300, -395], [-235, -372], [-166, -340]] },
+    { id: 'peak2', name: 'Gale', width: 26, grade: 0.39, overgrown: false, rating: 'black', peak: true, own: true,
+      pts: [[-652, -682], [-692, -652], [-706, -604], [-676, -558], [-614, -526], [-540, -500], [-455, -474], [-380, -447], [-308, -416], [-235, -384], [-168, -344]] },
+  ] as RunDef[],
+};
 export const LOT = { x: 96, z: 252, w: 66, d: 38 };
 export const GARAGE = { x: 28, z: 236, w: 22, d: 14, rot: 0 };
 /** Everything built at the base. rot turns the model's front (its +Z side) to face that way, in radians. */
@@ -156,6 +170,7 @@ export function nearest(p: Path, x: number, z: number, out: Near = { d: 0, s: 0,
 
 export const PATHS = Object.fromEntries(RUNS.map((r) => [r.id, makePath(r.pts)])) as Record<RunId, Path>;
 export const FIRST_RUNS = 3;
+export const LINK_PATH = makePath(PEAK.link);
 /** Add a run the player drew. */
 export function addRun(r: RunDef): void { RUNS.push(r); PATHS[r.id] = makePath(r.pts); }
 /** Back to the three original runs. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CELL, HALF, LOT, N, PATHS, ROAD_PATH, type Path as RunPath } from '../world/layout';
+import { CELL, HALF, LOT, N, PATHS, PEAK, ROAD_PATH, nearest, type Path as RunPath } from '../world/layout';
 import { ropeAt } from '../world/liftline';
 import { angDiff, clamp } from '../world/noise';
 import { Crowd, POSES, type Figure } from '../render/crowd';
@@ -10,13 +10,15 @@ import type { Resort } from '../resort/resort';
 import type { Chair } from './base';
 
 type Pt = readonly [number, number];
-type State = 'path' | 'line' | 'chair' | 'ski' | 'stand' | 'gone';
+type State = 'path' | 'line' | 'wait' | 'chair' | 'ski' | 'stand' | 'gone';
 interface One {
   kind: RiderKind; rides: 'ski' | 'board'; state: State; x: number; z: number; y: number; yaw: number; v: number;
   seed: number; skill: number;
   path: Pt[]; at: number; then: () => void;
   run: string; s: number; lat: number; wave: number; ph: number; lean: number; shy: number;
   chair: number; seat: number; t: number; walked: number; leaving: boolean;
+  /** On the lift of the second mountain, and the run they mean to ride there. */
+  up: boolean; goal: string;
 }
 interface Car { slot: number; kind: Prop; color: THREE.Color; path: Pt[]; at: number; x: number; z: number; yaw: number; state: 'in' | 'parked' | 'out' }
 
@@ -27,6 +29,7 @@ const LINE: Pt[] = [[-23.9, 165.6], [-26.9, 168.6], [-27.6, 195], [-30.6, 195], 
 const FROM_LOT: Pt[] = [[64, 240], [58, 214], [12, 201], [-16, 197], [-26, 199]];
 const TOP: Pt[] = [[-19, -268], [-13, -277]];
 const LODGE: Pt = [-40, 205];
+const B2 = PEAK.lift.bottom, U2 = (() => { const [a, b] = PEAK.lift.top, l = Math.hypot(a - B2[0], b - B2[1]); return [(a - B2[0]) / l, (b - B2[1]) / l]; })();
 const PAINT = [0x2f5d7c, 0x8e2f28, 0xd9dcdc, 0x23272b, 0x5c6b4a, 0xb8bcc0, 0xc98a2b, 0x3b3f63, 0x7a3b52, 0xe7e3d6].map((c) => new THREE.Color(c).multiplyScalar(1.9));
 const ROWS: [number, number, number][] = [[235.9, 242.3, 0], [248.7, 242.3, Math.PI], [254.2, 260.6, 0], [267.2, 260.6, Math.PI]];
 const row = (() => { const out = {} as Record<RiderKind, Record<string, number>>; for (const k of ['ski', 'board', 'foot'] as const) out[k] = Object.fromEntries(POSES[k].map((n, i) => [n, i])); return out; })();
@@ -41,7 +44,7 @@ export class Life {
   readonly people: One[] = [];
   readonly cars: Car[] = [];
   /** Chairs that you are sitting on. */
-  readonly taken = new Set<number>();
+  readonly taken = new Set<number>(); readonly taken2 = new Set<number>();
   /** Which chair each filled seat is on, so nobody sits on a lap. */
   private readonly seats = new Set<number>();
   private wait = 0; private carWait = 0;
@@ -60,8 +63,8 @@ export class Life {
   clear(): void { this.people.length = 0; this.cars.length = 0; this.seats.clear(); this.jump = true; }
   private jump = true;
 
-  private open(skill: number): string {
-    const O = this.r.open;
+  private open(skill: number, peak = false): string {
+    const O = peak ? this.r.open.filter((o) => o.peak) : this.r.high || !this.w.base2 ? this.r.open.filter((o) => !o.peak) : this.r.open;
     if (!O.length) return '';
     const like = O.filter((o) => (skill === 0 ? o.rating === 'green' : skill === 1 ? o.rating !== 'black' : true));
     const L = like.length ? like : O;
@@ -69,10 +72,26 @@ export class Life {
   }
   private make(): One {
     const seed = Math.random(), x = Math.random(), skill = x < 0.42 ? 0 : x < 0.78 ? 1 : 2, rides = Math.random() < 0.3 ? 'board' : 'ski';
-    return { kind: 'foot', rides, state: 'gone', x: 64, z: 240, y: 0, yaw: 0, v: 0, seed, skill, path: [], at: 0, then: () => {}, run: '', s: 0, lat: 0, wave: 1, ph: Math.random() * 6, lean: 0, shy: 0, chair: -1, seat: 0, t: 0, walked: Math.random() * 3, leaving: false };
+    return { kind: 'foot', rides, state: 'gone', x: 64, z: 240, y: 0, yaw: 0, v: 0, seed, skill, path: [], at: 0, then: () => {}, run: '', s: 0, lat: 0, wave: 1, ph: Math.random() * 6, lean: 0, shy: 0, chair: -1, seat: 0, t: 0, walked: Math.random() * 3, leaving: false, up: false, goal: '' };
   }
   private go(o: One, path: Pt[], then: () => void): void { o.state = 'path'; o.path = path; o.at = 0; o.then = then; }
   private toLine(o: One): void { o.state = 'line'; o.kind = o.rides; o.t = 0; }
+  /** Join the few waiting for the chair up the second mountain. */
+  private toPeak(o: One, run: string, path: Pt[]): void { o.goal = run; this.go(o, [...path, [B2[0] + U2[1] * 1.8 + (Math.random() - 0.5) * 2 - U2[0] * 2, B2[1] - U2[0] * 1.8 - U2[1] * 2]], () => { o.state = 'wait'; o.t = 0; }); }
+  private peakLift(dt: number): void {
+    const base = this.w.base2;
+    if (!base?.group.visible) return;
+    const first = this.people.filter((o) => o.state === 'wait');
+    for (let i = 0; i < base.chairCount; i++) {
+      const c = base.chair(i, this.c), was = this.prev2[i] ?? c.d;
+      if (c.side === 1 && was < LOAD && c.d >= LOAD && !this.taken2.has(i)) for (const seat of [0, 1]) { const o = first.shift(); if (!o) break; o.state = 'chair'; o.up = true; o.chair = i; o.seat = seat; o.t = 0; }
+      this.prev2[i] = c.side === 1 ? c.d : 0;
+    }
+    for (const o of this.people) if (o.state === 'wait') { o.v = 0; o.t += dt; const a = Math.atan2(U2[0], U2[1]); o.yaw += angDiff(a, o.yaw) * Math.min(1, dt * 3); if (this.r.high && o.t > 20) this.toLantern(o); }
+  }
+  private readonly prev2: number[] = [];
+  /** Off the second mountain: across to Lantern and down. */
+  private toLantern(o: One): void { o.up = false; this.go(o, [[-176, -302], [-194, -262]], () => { this.start(o, 'green'); o.s = nearest(PATHS.green, o.x, o.z).s; }); }
   private toLodge(o: One): void { this.go(o, [[LODGE[0] + (Math.random() - 0.5) * 9, LODGE[1] + (Math.random() - 0.5) * 3]], () => { o.state = 'stand'; o.t = 20 + Math.random() * 50; }); }
   private home(o: One): void { o.leaving = true; o.kind = 'foot'; this.go(o, [...FROM_LOT].reverse(), () => { o.state = 'gone'; }); }
   private start(o: One, run: string): void {
@@ -105,6 +124,7 @@ export class Life {
       }
       this.prev[i] = c.side === 1 ? c.d : 0;
     }
+    this.peakLift(dt);
     let place = 0;
     for (const o of line) if (o.state === 'line') { const k = place++, [x, z] = spot(LINE, Math.floor(k / 2) * 1.55), side = (k % 2 ? 0.42 : -0.42); this.step(o, x + side, z, 1.4, dt); if (o.v < 0.05) o.yaw += angDiff(Math.PI, o.yaw) * Math.min(1, dt * 3); o.t += dt; }
     // ---- everyone else
@@ -115,9 +135,14 @@ export class Life {
         const [x, z] = o.path[o.at], foot = o.kind === 'foot';
         if (this.step(o, x, z, foot ? 1.45 : o.at === o.path.length - 1 ? 3 : 5.5, dt) < (foot ? 0.6 : 1.6) && ++o.at >= o.path.length) o.then();
       } else if (o.state === 'stand') { o.v = 0; if ((o.t -= dt) <= 0) { if (R.open.length) this.toLine(o); else this.home(o); } } else if (o.state === 'chair') {
+        if (o.up) {
+          const b = this.w.base2!, c = b.chair(o.chair, this.c); o.t += dt; o.v = 0; o.x = c.p.x; o.z = c.p.z; o.yaw = c.yaw;
+          if (c.side !== 1 || c.d > b.line.len - OFF) { const run = (PATHS[o.goal] && o.goal) || this.open(o.skill, true) || 'peak1'; o.chair = -1; this.go(o, [[PATHS[run].x[2], PATHS[run].z[2]]], () => this.start(o, run)); }
+          continue;
+        }
         const c = base.chair(o.chair, this.c); o.t += dt;
         o.v = 0; o.x = c.p.x; o.z = c.p.z; o.yaw = c.yaw;
-        if (c.side !== 1 || c.d > off) { const run = this.open(o.skill); o.chair = -1; if (!run) { o.kind = o.rides; this.go(o, TOP.slice(), () => { const g = 'green'; this.start(o, g); }); } else this.go(o, [...TOP, [PATHS[run].x[2], PATHS[run].z[2]]], () => this.start(o, run)); o.x -= 2; o.v = 1.5; }
+        if (c.side !== 1 || c.d > off) { const run = this.open(o.skill); o.chair = -1; if (!run) { o.kind = o.rides; this.go(o, TOP.slice(), () => { const g = 'green'; this.start(o, g); }); } else if (this.r.open.find((q) => q.id === run)?.peak) this.toPeak(o, run, [...TOP, ...PEAK.link.slice(1, 4)]); else this.go(o, [...TOP, [PATHS[run].x[2], PATHS[run].z[2]]], () => this.start(o, run)); o.x -= 2; o.v = 1.5; }
       } else if (o.state === 'ski') this.ski(o, dt, player);
     }
     this.drive(dt);
@@ -152,6 +177,7 @@ export class Life {
     // easing in from wherever the last bit of travel ended
     const e = Math.min(1, dt * 6 + (o.s > 14 ? 1 : 0)); o.x += (x - o.x) * e; o.z += (z - o.z) * e;
     o.lean = clamp(o.lat * k * k * Math.sin(o.ph) * o.v * o.v * 0.12, -1, 1);
+    if (o.s >= p.len - 3 && this.r.open.find((q) => q.id === o.run)?.peak) { const again = !this.r.high && Math.random() < 0.6 ? this.open(o.skill, true) : ''; if (again) this.toPeak(o, again, []); else this.toLantern(o); return; }
     if (o.s >= p.len - 3) {
       const end: Pt[] = p.z[p.n - 1] < 150 ? [[12, 158], [-6, 190]] : [[-18, 197]];
       const stop = !this.r.open.length || Math.random() < 0.12;
@@ -222,7 +248,7 @@ export class Life {
       const K = row[o.kind];
       f.kind = o.kind; f.x = o.x; f.z = o.z; f.seed = o.seed; f.gx = f.gz = 0; f.t = 0;
       if (o.state === 'chair') {
-        const c = base.chair(o.chair, this.c), k = Math.min(1, o.t / 0.7), s = (o.seat ? 0.29 : -0.29) * wide, y = c.p.y - 2.33 - 0.45, ground = g.height(c.p.x, c.p.z);
+        const c = (o.up ? this.w.base2! : base).chair(o.chair, this.c), k = Math.min(1, o.t / 0.7), s = (o.seat ? 0.29 : -0.29) * (o.up ? 1 : wide), y = c.p.y - 2.33 - 0.45, ground = g.height(c.p.x, c.p.z);
         f.x = c.p.x + Math.cos(c.yaw) * s; f.z = c.p.z - Math.sin(c.yaw) * s; f.y = ground + (y - ground) * k; f.yaw = c.yaw; f.a = K.stand; f.b = K.chair; f.t = k;
       } else {
         f.y = g.height(o.x, o.z);

@@ -1,4 +1,4 @@
-import { CELL, HALF, N, PATHS, ROAD_PATH, RUNS, addRun, makePath, nearest, ratingOf, resetRuns, type Near, type Rating, type RunDef, type RunId } from '../world/layout';
+import { CELL, HALF, LINK_PATH, N, PATHS, PEAK, ROAD_PATH, RUNS, addRun, makePath, nearest, ratingOf, resetRuns, type Near, type Rating, type RunDef, type RunId } from '../world/layout';
 import { Forest } from '../world/forest';
 import { zoneOf } from '../world/terrain';
 import type { RunScorer, SnowGrid } from '../world/snow';
@@ -90,7 +90,7 @@ export class Trails {
 
   /** Put a new run on the mountain. Its trees still have to be cleared. */
   add(r: RunDef): void {
-    addRun({ ...r, own: true, overgrown: true });
+    addRun({ ...r, own: true, overgrown: !r.peak });
     const p = PATHS[r.id], z = zoneOf(r.id), f = this.forest, near: Near = { d: 0, s: 0, side: 0, i: 0 }, zone = this.snow.terrain.zone;
     const seen = new Set<number>();
     for (let i = 0; i < p.n; i++) {
@@ -101,6 +101,17 @@ export class Trails {
     for (let i = 0; i < f.n; i++) if (!f.run[i]) { nearest(p, f.x[i], f.z[i], near); if (near.d < r.width / 2 + 1) f.run[i] = z; }
     this.scores.measure(RUNS[RUNS.length - 1]);
     this.start.delete(r.id);
+  }
+  /** Open up the second mountain: fell what stands on its runs, under its lift and on the way across. Returns the trees. */
+  openPeak(): number[] {
+    const f = this.forest, near: Near = { d: 0, s: 0, side: 0, i: 0 }, zones = PEAK.runs.map((r) => zoneOf(r.id)), cut: number[] = [], [bx, bz] = PEAK.lift.bottom, [tx, tz] = PEAK.lift.top, lx = tx - bx, lz = tz - bz;
+    for (let i = 0; i < f.n; i++) {
+      const x = f.x[i], z = f.z[i]; if (f.gone[i] || x > 10 || z > -240) continue;
+      nearest(LINK_PATH, x, z, near);
+      const u = Math.max(-0.02, Math.min(1.02, ((x - bx) * lx + (z - bz) * lz) / (lx * lx + lz * lz)));
+      if (zones.includes(f.run[i]) || near.d < 9 || Math.hypot(x - bx - lx * u, z - bz - lz * u) < PEAK.lift.corridor || Math.hypot(x - bx, z - bz) < 20 || Math.hypot(x - tx, z - tz) < 24) { this.cut(i); cut.push(i); }
+    }
+    return cut;
   }
   /** Take out everything the player added, before a new game or a load. */
   reset(): void {

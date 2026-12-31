@@ -1,18 +1,20 @@
 import { LIFT } from './layout';
 import type { Terrain } from './terrain';
 
+export interface LiftPlace { bottom: [number, number]; top: [number, number]; corridor: number; towers: number }
+
 export interface Support { x: number; z: number; ground: number; y: number; pitch: number }
 export interface LiftLine { supports: Support[]; heading: number; ux: number; uz: number; len: number; sag: number[] }
 export const GAUGE = 1.8;
 export const STATION_ROPE = 4.4;
 
 /** Works out tower heights so the rope and chairs clear the ground. First and last supports are the stations. */
-export function liftLine(t: Terrain): LiftLine {
-  const [bx, bz] = LIFT.bottom, [tx, tz] = LIFT.top;
+export function liftLine(t: Terrain, at0: LiftPlace = LIFT): LiftLine {
+  const [bx, bz] = at0.bottom, [tx, tz] = at0.top;
   const len = Math.hypot(tx - bx, tz - bz), ux = (tx - bx) / len, uz = (tz - bz) / len;
   const at = [0];
   // short first and last spans, even ones between
-  for (let i = 0; i < LIFT.towers; i++) at.push(16 + ((len - 32) * i) / (LIFT.towers - 1));
+  for (let i = 0; i < at0.towers; i++) at.push(16 + ((len - 32) * i) / (at0.towers - 1));
   at.push(len);
   const s: Support[] = at.map((d, i) => {
     const x = bx + ux * d, z = bz + uz * d, ground = t.height(x, z);

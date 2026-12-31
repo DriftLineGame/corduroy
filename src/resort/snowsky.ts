@@ -82,19 +82,20 @@ export class SnowSky {
   }
 
   private cell(k: number, L: Load): void {
-    const g = this.g, D = g.depth, R = g.density;
+    // it snows more and melts less high on the second mountain
+    const g = this.g, D = g.depth, R = g.density, y = g.terrain.h[k], up = y > 200 ? Math.min(1, (y - 200) / 200) : 0, melt = L.melt * (1 - 0.45 * up), snow = L.snow * (1 + 0.4 * up);
     let d = D[k], den = R[k];
     if (L.settle > 0 && den < 330 && d > 0.02) {
       const nd = den + (330 - den) * Math.min(0.9, L.settle);
       d *= den / nd; den = nd;
     }
-    if (L.melt > 0 && d > 0) {
+    if (melt > 0 && d > 0) {
       // dense snow holds out better than its weight alone: less air, less surface
-      const kg = d * den, left = Math.max(0, kg - L.melt * (den > 400 ? 0.8 : 1));
-      if (left < 2) { d = 0.005; den = 300; } else { den = Math.min(560, den + L.melt * 1.2); d = left / den; }
+      const kg = d * den, left = Math.max(0, kg - melt * (den > 400 ? 0.8 : 1));
+      if (left < 2) { d = 0.005; den = 300; } else { den = Math.min(560, den + melt * 1.2); d = left / den; }
     }
     if (L.snow > 0) {
-      const dh = L.snow / L.density, kg = d * den + L.snow, q = g.quality[k];
+      const dh = snow / L.density, kg = d * den + snow, q = g.quality[k];
       d += dh; den = kg / d;
       if (q) g.quality[k] = q * (1 - Math.min(1, dh * 9));
       if (g.ice[k]) g.ice[k] = g.ice[k] * (1 - Math.min(1, dh * 14));

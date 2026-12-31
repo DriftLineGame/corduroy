@@ -1,8 +1,8 @@
 import type { Game } from '../game/game';
 import type { Tab } from './screens';
-import { PATHS, RUNS, ratingOf, type Rating } from '../world/layout';
+import { PEAK, PATHS, RUNS, ratingOf, type Rating } from '../world/layout';
 import { SPEEDS, dateText } from '../game/clock';
-import { DIFFICULTY, EXTRAS, GUNS, HANDS, HYDRANT, LIFTMODEL, LIFTS, LOAN, LOCALS, MODEL, MODELS, SWITCHES, TOWER, money, type Difficulty, type Extra, type Switch } from '../resort/data';
+import { SUMMIT_LIFT, DIFFICULTY, EXTRAS, GUNS, HANDS, HYDRANT, LIFTMODEL, LIFTS, LOAN, LOCALS, MODEL, MODELS, SWITCHES, TOWER, money, type Difficulty, type Extra, type Switch } from '../resort/data';
 import { FAULTS, TASK, type DayReport, type Gun, type Rig, type Season, type Task } from '../resort/resort';
 import { HEADINGS, Ledger, type Sums } from '../resort/ledger';
 import { SKY, WINTER, type Guess } from '../resort/weather';
@@ -251,13 +251,15 @@ export function buildPage(g: Game): HTMLElement {
     const s = R.s, say = (no: string, key: string) => { if (no) g.hud.toast(no, 3.5); redo(box, key); }, now = LIFTS.findIndex((l) => l.id === s.lift.model);
     const item = (name: string, sub: string, btn: string, cost: number, on: () => void, off = false) => h('div.kit', null, h('p', null, h('b', null, name), h('small', null, sub)), h('div.acts', null, button(btn, on, { key: name, note: cost ? money(cost) : undefined, disabled: off || R.cash < cost })));
     return [
-      h('div', null, h('h2', null, 'New runs'), item('Plan a run', 'Draw it on the map from the top of the lift. You see the slope, the trees and the price before you pay', 'Draw a run', 0, () => g.menus.push(planScreen(g))),
+      h('div', null, h('h2', null, 'New runs'), item('Plan a run', 'Draw it on the map from the top of the lift. You see the slope, the trees and the price before you pay', 'Draw a run', 0, () => { g.map.far = false; g.menus.push(planScreen(g)); }),
+        s.peak ? item(`Plan a run on ${PEAK.name}`, 'From the top of the summit lift. It has to end at that lift, or on another run', 'Draw it', 0, () => { g.map.far = true; g.menus.push(planScreen(g)); }) : null,
         h('h2', { style: 'margin-top:1.2rem' }, 'Snowmaking and light'), item('Water hydrant', `Snow guns within ${HYDRANT.reach} m can use it. Carry it to its place, then press Triangle`, 'Place one', HYDRANT.buy, () => { g.resume(); if (g.at !== -2) g.go(-2); g.hill.take('hydrant'); }, !!g.hill.load),
         quiet(`Portable snow guns and light towers are in the garage. The map shows what they reach.`),
         h('h2', { style: 'margin-top:1.2rem' }, 'The base'), ...(Object.keys(EXTRAS) as Extra[]).map((id) => { const E = EXTRAS[id], n = s.extras[id] ?? 0, max = id === 'lot' || id === 'bay' ? 3 : 1; return item(E.name, n >= max ? 'Built' : `${E.note}${n ? `. You have ${n}` : ''}`, n >= max ? 'Built' : 'Build', n >= max ? 0 : E.buy, () => say(R.buy('extra', id), E.name), n >= max); })),
       h('div', null, h('h2', null, 'Chairlift'), h('p.quiet0', null, `You have the ${small(LIFTMODEL[s.lift.model].name)}. It carries ${LIFTMODEL[s.lift.model].perHour} people an hour, and is in ${s.lift.health > 0.75 ? 'good' : s.lift.health > 0.45 ? 'fair' : 'poor'} shape.`),
         ...LIFTS.slice(now + 1).map((l) => item(l.name, `${l.perHour} people an hour. ${l.note}. ${money(l.weekly)} more each week`, 'Build it', l.buy, () => g.menus.push({ ...dialogBox(`Build the ${small(l.name)}?`, `It costs ${money(l.buy)}, and ${money(l.weekly)} more every week to run.`, [button('Not now', () => g.menus.pop(), { first: true }), button('Build it', () => { g.menus.pop(); say(R.buy('lift', l.id), l.name); })]), back: () => g.menus.pop() }))),
-        now === LIFTS.length - 1 ? quiet('There is no better lift.') : null, h('h3', null, 'Coming later'), quiet('A terrain park, and the mountain next door.'), list(button('Back to the hill', () => g.resume(), { first: true }))),
+        now === LIFTS.length - 1 ? quiet('There is no better lift.') : null, h('h2', { style: 'margin-top:1.2rem' }, 'The second mountain'),
+        s.peak ? quiet(`${PEAK.name} is yours. It snows more up there, and the wind stops its lift sooner.`) : item(PEAK.name, `The peak behind yours, above the trees. The lease comes with a lift and two runs. More snow, more wind, and ${money(SUMMIT_LIFT.weekly)} more each week`, 'Lease it', SUMMIT_LIFT.buy, () => g.menus.push({ ...dialogBox(`Lease ${PEAK.name}?`, `It costs ${money(SUMMIT_LIFT.buy)}, and ${money(SUMMIT_LIFT.weekly)} more every week to run.`, [button('Not now', () => g.menus.pop(), { first: true }), button('Lease it', () => { const no = R.buyPeak(); g.menus.pop(); say(no, PEAK.name); })]), back: () => g.menus.pop() })), list(button('Back to the hill', () => g.resume(), { first: true }))),
     ];
   });
   return box;
@@ -266,7 +268,7 @@ export function buildPage(g: Game): HTMLElement {
 const NAMES = ['Driftwood', 'Kelp Line', 'Heron', 'Barnacle', 'Longshore', 'Riptide', 'Sou’wester', 'Lighthouse', 'Eagle Ledge', 'Fogbound', 'Spindrift', 'Undertow'];
 /** Draw a run on the map with the stick: Cross adds a point, Square takes the last one back. */
 export function planScreen(g: Game): Screen {
-  const R = g.hill.resort, T = R.tops()[0], C = { x: T[0], z: T[1] + 30 }, pts: [number, number][] = [[T[0] + (T[0] < 0 ? -12 : 12), T[1] - 6]];
+  const R = g.hill.resort, T = R.tops()[g.map.far ? 1 : 0], C = { x: T[0], z: T[1] + 30 }, pts: [number, number][] = [[T[0] + (T[0] < 0 ? -12 : 12), T[1] - 6]];
   let width = 28, dirty = 0;
   const name = () => NAMES.find((n) => !RUNS.some((r) => r.name === n)) ?? `Run ${RUNS.length + 1}`;
   const info = h('div');
@@ -276,7 +278,7 @@ export function planScreen(g: Game): Screen {
     g.menus.pop(); g.menus.push(note(g, `${title} is marked out`, 'Clear its trees with the mulcher, yourself or with crew. Then it needs 30 cm of snow and a groom before it opens.'));
   }, { key: 'buy' });
   const draw = () => {
-    const all = [...pts, [C.x, C.z] as [number, number]], fixed = pts.length > 1 ? R.trails.plan(pts, width, R.tops(), [[-22, 168], [20, 190]]) : null, next = R.trails.plan(all, width, R.tops(), [[-22, 168], [20, 190]]), p = fixed?.ok ? fixed : next;
+    const all = [...pts, [C.x, C.z] as [number, number]], fixed = pts.length > 1 ? R.trails.plan(pts, width, R.tops(), R.ends()) : null, next = R.trails.plan(all, width, R.tops(), R.ends()), p = fixed?.ok ? fixed : next;
     g.map.layer = 'groomed'; g.map.draw([], { pts, cursor: C, width, rating: p.rating, ok: p.ok });
     info.replaceChildren(h('h2', null, name()), h('dl.facts', null, h('dt', null, 'Rating'), h('dd', null, badge(p.rating), ` ${RATING_NAME[p.rating]}`), h('dt', null, 'Length'), h('dd', null, `${Math.round(p.len)} m, ${Math.round(p.drop)} m down`), h('dt', null, 'Steepest'), h('dd', null, `${Math.round(p.steep * 100)}%`), h('dt', null, 'Trees'), h('dd', null, `${p.trees} to clear`), h('dt', null, 'Price'), h('dd', null, `${money(p.cost)} of your ${money(R.cash)}`)), h('p.advice', null, fixed?.ok ? 'This works. Mark it out when you are happy.' : pts.length > 1 && fixed ? `${fixed.why}.` : 'Add points down the hill to the base or another run.'));
     (buy as HTMLButtonElement).disabled = !fixed?.ok || R.cash < fixed.cost;
@@ -290,7 +292,7 @@ export function planScreen(g: Game): Screen {
     shown: () => { draw(); el.addEventListener('pointerdown', tap); off = () => el.removeEventListener('pointerdown', tap); }, hidden: () => off(),
     drive: (i, dt) => {
       const pad = i.left, x = pad.x, y = pad.y, m = Math.hypot(x, y);
-      if (m > 0.05) { C.x = Math.max(-300, Math.min(270, C.x + x * 150 * dt)); C.z = Math.max(-330, Math.min(300, C.z + y * 150 * dt)); if ((dirty -= dt) < 0) { dirty = 0.08; draw(); } }
+      if (m > 0.05) { C.x += x * 150 * dt; C.z += y * 150 * dt; g.map.hold(C); if ((dirty -= dt) < 0) { dirty = 0.08; draw(); } }
       if (i.pressed(Btn.Cross)) add(); if (i.pressed(Btn.Square)) undo(); if (i.pressed(Btn.Left)) wide(-1); if (i.pressed(Btn.Right)) wide(1);
       if (i.pressed(Btn.Triangle) && !(buy as HTMLButtonElement).disabled) buy.click();
       if (i.pressed(Btn.Circle) || i.pressed(Btn.Options)) g.menus.pop();

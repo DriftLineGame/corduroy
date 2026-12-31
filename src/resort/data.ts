@@ -61,6 +61,8 @@ export const EXTRAS = {
 } as const;
 export type Extra = keyof typeof EXTRAS;
 
+/** The second mountain: the lease, its lift and two runs. */
+export const SUMMIT_LIFT = { name: 'Summit chair', buy: 700000, perHour: 1200, speed: 2.6, weekly: 4200, wind: 11 };
 export const LOAN = { start: 180000, rate: 0.06, weekly: 2500 };
 /** Paid every open day, and for every guest. Lift crew, patrol, tickets and cleaning. */
 export const RUNNING = { day: 480, guest: 22, crowd: 0.155, big: 250, liftHour: 42, eveningHour: 130, weekly: 1500, shut: 90 };

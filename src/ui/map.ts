@@ -1,11 +1,13 @@
 import type { World } from '../game/world';
-import { CELL, HALF, LIFT, N, PATHS, RUNS, ratingOf, type Rating } from '../world/layout';
+import { CELL, HALF, LIFT, N, PATHS, PEAK, RUNS, ratingOf, type Rating } from '../world/layout';
 import { HYDRANT, TOWER } from '../resort/data';
 import type { Resort } from '../resort/resort';
 import { GROOMED_AT } from '../world/snow';
 import { decodeDir } from '../world/snow';
 
-const X0 = -330, X1 = 300, Z0 = -350, Z1 = 330, K = 2; // metres shown, pixels per metre
+/** West, north, metres across, metres down. Both pictures are the same size on the page. */
+const HERE = [-330, -350, 630, 680] as const, FAR = [-860, -800, 740, 798] as const, PX = 1260, PY = 1360;
+let X0: number = HERE[0], X1 = X0 + HERE[2], Z0: number = HERE[1], Z1 = Z0 + HERE[3], K = PX / HERE[2]; // pixels per metre
 export type Layer = 'groomed' | 'depth' | 'guns' | 'light';
 export interface Sketch { pts: [number, number][]; cursor: { x: number; z: number }; width: number; rating: Rating; ok: boolean }
 const INK: Record<Rating, string> = { green: '#157a3c', blue: '#1c57c9', black: '#101318' };
@@ -15,6 +17,12 @@ export interface Pin { x: number; z: number; heading: number; label: string; me:
 export class HillMap {
   readonly el = document.createElement('canvas');
   layer: Layer = 'groomed';
+  private away = false;
+  /** Showing the second mountain. */
+  get far(): boolean { return this.away; }
+  set far(on: boolean) { if (on === this.away) return; this.away = on; const B = on ? FAR : HERE; X0 = B[0]; Z0 = B[1]; X1 = X0 + B[2]; Z1 = Z0 + B[3]; K = PX / B[2]; this.stale = true; }
+  /** Keep a point on the picture. */
+  hold(c: { x: number; z: number }): void { c.x = Math.max(X0 + 20, Math.min(X1 - 20, c.x)); c.z = Math.max(Z0 + 20, Math.min(Z1 - 20, c.z)); }
   private stale = false;
   /** Trees or runs changed; the picture is drawn again when next looked at. */
   reshade(): void { this.stale = true; }
@@ -28,8 +36,8 @@ export class HillMap {
     this.el.className = 'map';
     this.el.setAttribute('role', 'img');
     this.el.setAttribute('aria-label', 'Map of the hill');
-    this.el.width = this.back.width = (X1 - X0) * K;
-    this.el.height = this.back.height = (Z1 - Z0) * K;
+    this.el.width = this.back.width = PX;
+    this.el.height = this.back.height = PY;
     this.shade();
   }
 
@@ -91,6 +99,7 @@ export class HillMap {
     if (R && this.layer === 'light') for (const t of R.s.towers) oval(t.x, t.z, TOWER.reach, TOWER.reach, 0, 'rgba(255,214,90,.42)', '#a86f00');
     c.strokeStyle = '#26364f'; c.lineWidth = 2.5; c.setLineDash([9, 7]);
     c.beginPath(); c.moveTo(X(LIFT.bottom[0]), Z(LIFT.bottom[1])); c.lineTo(X(LIFT.top[0]), Z(LIFT.top[1])); c.stroke();
+    if (R?.s.peak) { c.beginPath(); c.moveTo(X(PEAK.lift.bottom[0]), Z(PEAK.lift.bottom[1])); c.lineTo(X(PEAK.lift.top[0]), Z(PEAK.lift.top[1])); c.stroke(); c.textAlign = 'center'; label('Summit lift', X(PEAK.lift.bottom[0]) + 20, Z(PEAK.lift.bottom[1]) + 60); }
     c.setLineDash([]);
     c.textAlign = 'center';
     for (const r of RUNS) {

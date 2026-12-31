@@ -12,11 +12,13 @@ import { Sky } from '../render/sky';
 import { noiseTex, snowDetail } from '../render/textures';
 import { setGrit } from '../render/materials';
 import { BaseArea } from './base';
+import { PEAK } from '../world/layout';
 import { Snowfall } from '../render/snowfall';
 import type { Now } from '../resort/weather';
 import type { Quality } from '../render/quality';
 
 /** The mountain: simulation data plus everything needed to draw it. */
+const NONE: THREE.PointLight[] = [];
 export class World {
   readonly terrain = new Terrain();
   readonly forest = new Forest(this.terrain);
@@ -24,6 +26,8 @@ export class World {
   readonly log = new StampLog();
   readonly scene = new THREE.Scene();
   readonly base = new BaseArea(this.terrain);
+  /** The lift on the second mountain, once it is yours. */
+  base2: BaseArea | null = null; private making: Promise<void> | null = null;
   /** Real lights shared between yard lamps; always present so shaders never rebuild. */
   readonly yard: THREE.PointLight[] = [];
   sky!: Sky;
@@ -75,6 +79,11 @@ export class World {
     void camera;
   }
 
+  /** Show or hide the lift on the second mountain. It is only made when first needed. */
+  async peak(on: boolean): Promise<void> {
+    if (on && !this.base2) { this.making ??= (async () => { const b = new BaseArea(this.terrain, PEAK.lift, true); await b.build(); this.scene.add(b.group); this.base2 = b; })(); await this.making; }
+    if (this.base2) this.base2.group.visible = on;
+  }
   /** Forget every tool mark, for a new game or before loading one. */
   clearMarks(): void { this.log.clear(); this.stamps.invalidate(); }
 
@@ -121,6 +130,7 @@ export class World {
     this.trees.update(camera.position);
     this.base.towerGlow = this.ground.towers.value as number;
     this.base.update(camera.position, this.yard);
+    if (this.base2?.group.visible) this.base2.update(camera.position, NONE);
     this.sky.updateEnv(renderer, this.scene);
   }
 }

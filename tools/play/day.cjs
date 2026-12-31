@@ -1,4 +1,4 @@
-// Plays the running of the hill with a simulated controller. node tools/play/day.cjs open|crew|year [OUTDIR]
+// Plays the running of the hill with a simulated controller. node tools/play/day.cjs open|crew|year|peak [OUTDIR]
 (async () => {
   const [part = 'open', out] = process.argv.slice(2), t0 = Date.now();
   const g = await require('./pad.cjs')({ preset: 'low', size: '640x360', query: 'webgl&test&lite' });
@@ -78,6 +78,18 @@
     await g.axes(0.75, 0.66, 0, 0); await g.frames(110); await g.axes(0, 0, 0, 0); await g.tap('cross'); await g.axes(0, 1, 0, 0); await g.frames(70); await g.axes(0, 0, 0, 0); await g.tap('cross'); const line = await g.ev(() => document.querySelector('.advice').textContent); ok('points go on the map', !/Add points/.test(line), line); await g.tap('square'); await g.tap('circle'); ok('and Circle leaves', await g.ev(() => /Build/.test(document.querySelector('.tabs .on')?.textContent || '')));
     // a save from before the business existed
     const okOld = await g.ev(async () => { game.menus.clear(); game.resume(); const s = game.snapshot('3'); s.head.version = 5; s.head.day = 22; s.head.hour = 13; delete s.head.resort; delete s.blocks.gone; const m = (await import('/src/game/save.ts')).migrate(s); await game.restore(m); return [game.clock.day, game.clock.time, game.hill.resort.s.phase, game.machines.length]; }); ok('a v3 save opens with a fresh business', okOld[0] === 22 && okOld[2] === 'before' && okOld[3] === 2, okOld.join());
+  }
+  if (part === 'peak') {
+    await g.ev(() => { const R = game.hill.resort; R.book.put(0, 'Loan', 9e5); game.pause('Build'); }); ok('the second mountain is for sale', await press('Lease it')); await g.frames(4);
+    await g.ev(() => { [...document.querySelectorAll('.dialog [data-f]')].find((b) => /Lease it/.test(b.textContent)).click(); }); ok('leased', await g.ev(() => !!game.hill.resort.s.peak)); ok('its lift is built', await wait(() => !!game.world.base2)); await g.ev(() => game.menus.clear());
+    await snow(); await g.ev(() => { const R = game.hill.resort; for (const id of ['peak1', 'peak2']) for (const k of game.scores.list(id)) if (game.world.snow.depth[k] < 0.8) game.world.snow.add(k, 160, 420); R.until(24 * 6 + 8); R.s.runs = ['green', 'peak1', 'peak2']; R.s.stars = 3.4; R.s.extras.lot = 3; R.startSeason(); game.clock.day = 6; game.clock.hour = 8; game.skip(3, false); }); await g.frames(10);
+    ok('its runs are open', await g.ev(() => game.hill.resort.open.some((o) => o.peak)), await g.ev(() => game.hill.resort.open.map((o) => o.name).join()));
+    await g.ev(() => game.go(-3)); await wait(() => game.at === -3 && !game.swap); await g.ev(() => { game.folk.all[1].sim.place(-152, -331, 2.2); game.folk.all[1].settle(); }); await g.frames(25); ok('the summit lift offers a ride', /Gannet Peak/.test(await prompt()), await prompt()); await g.tap('triangle');
+    ok('sat down', await wait(() => game.hill.ride?.chair >= 0, 40000)); await g.frames(60); if (out) await g.shot(`${out}/peak-ride.jpg`); await g.btn('triangle', 1); await g.frames(40); await g.btn('triangle', 0); ok('and at the top', await wait(() => !game.hill.ride && game.folk.all[1].sim.p.y > 380 && !game.swap)); await g.frames(10); if (out) await g.shot(`${out}/peak-top.jpg`);
+    ok('people ride up there', await g.ev(() => game.hill.life.people.some((o) => /peak/.test(o.run) || o.up)));
+    const b = await g.ev(() => { game.pause('Map'); return 1; }); if (out && b) { await g.ev(() => { document.querySelector('[data-f="Mountain"]').dispatchEvent(new CustomEvent('cycle', { detail: 1 })); }); await g.frames(5); await g.shot(`${out}/peak-map.jpg`); } await g.ev(() => game.menus.clear());
+    const w = await g.ev(async () => { await game.save('3'); return game.hill.resort.s.own.length; }); await g.ev(() => game.loadSlot('3')); await wait(() => game.playing && !game.swap); ok('kept in the save', w === 2 && await g.ev(() => !!game.hill.resort.s.peak && game.world.base2.group.visible));
+    await g.ev(() => game.found('2', 'normal', {}, false, 5)); await wait(() => !game.swap); ok('and gone in a new game', await g.ev(() => !game.world.base2.group.visible && !game.hill.resort.s.peak));
   }
   ok('no errors in the log', !g.logs.length, g.logs.slice(0, 5).join('\n'));
   await g.close(); process.exit(bad ? 1 : 0);

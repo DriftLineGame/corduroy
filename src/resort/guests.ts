@@ -40,10 +40,12 @@ export const SAY: Record<Cause, Say> = {
 export interface Felt { v: number; run: string; seg: number; n: number }
 export interface Guest {
   skill: number; at: 'queue' | 'lift' | 'ski' | 'lodge'; t: number; waited: number; run: string; laps: number; leave: number; felt: Map<Cause, Felt>; local: string; evening: boolean; pass: number; young: boolean; first: boolean;
+  /** Riding the lift on the second mountain. */
+  up?: boolean;
 }
 export interface Review { day: number; stars: number; text: string; who: string; cause: Cause; run: string; x: number; z: number; local?: string }
 
-export interface OpenRun { id: string; name: string; rating: Rating; len: number; c: Condition; riders: number }
+export interface OpenRun { id: string; name: string; rating: Rating; len: number; c: Condition; riders: number; peak?: boolean }
 export interface Scene {
   runs: OpenRun[]; dark: boolean; crowdAt: number;
 }

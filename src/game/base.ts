@@ -4,8 +4,8 @@ import { model } from '../render/assets';
 import { keepNormals, machineMaterial, type MachineLook } from '../render/materials';
 import { unpack } from '../vehicles/snowcatmodel';
 import { mergeStandIns, rough, shadowStandIns } from '../render/casters';
-import { BUILDINGS } from '../world/layout';
-import { GAUGE, liftLine, ropeAt, type LiftLine } from '../world/liftline';
+import { BUILDINGS, LIFT } from '../world/layout';
+import { GAUGE, liftLine, ropeAt, type LiftLine, type LiftPlace } from '../world/liftline';
 import type { Terrain } from '../world/terrain';
 import { baseSolids, type Post, type Wall } from '../world/solids';
 
@@ -37,12 +37,14 @@ export class BaseArea {
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private readonly tmp = new THREE.Vector3();
 
-  constructor(private readonly terrain: Terrain) {
-    this.line = liftLine(terrain);
-    ({ posts: this.posts, walls: this.walls } = baseSolids(this.line));
+  /** alone: only the lift, for the second mountain. */
+  constructor(private readonly terrain: Terrain, at: LiftPlace = LIFT, private readonly alone = false) {
+    this.line = liftLine(terrain, at);
+    ({ posts: this.posts, walls: this.walls } = baseSolids(this.line, alone));
   }
 
   async build(): Promise<void> {
+    if (this.alone) { this.lift((await model('lift')).scene); await shadowStandIns(this.group); mergeStandIns(this.group); await this.chairLods(); return; }
     const src = { garage: (await model('garage')).scene, lodge: (await model('lodge')).scene, lift: (await model('lift')).scene };
     const byPart = new Map<string, typeof BUILDINGS>();
     for (const b of BUILDINGS) byPart.set(b.part, [...(byPart.get(b.part) ?? []), b]);
