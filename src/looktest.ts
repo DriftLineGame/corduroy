@@ -3,7 +3,7 @@ import { World } from './game/world';
 import { Pipeline } from './render/pipeline';
 import { QUALITY, type Preset } from './render/quality';
 import { SnowcatModel } from './vehicles/snowcatmodel';
-import { Rider } from './game/rider';
+import { Rider, stand } from './game/rider';
 import { PATHS } from './world/layout';
 import { Stroke } from './render/stamps';
 import { groomQuality } from './world/snow';
@@ -62,14 +62,14 @@ async function main() {
   cat.pose({ left: 0.05, right: 0.05, bladeLift: 0.1, bladeYaw: 0, bladePitch: 0, tillerLift: 0, rotor: 1, steer: 0, throttle: 0.5, rpm: 0.6, temp: 0.5, fuel: 0.7, wipers: 0, dt: 0 });
   cat.look.snow.value = Number(qs.get('snow') ?? 0.14);
 
-  const skier = await Rider.create(false), boarder = await Rider.create(true);
+  const skier = await Rider.create('ski'), boarder = await Rider.create('board');
   const a = at(222, -3), b = at(214, -9.4);
   put(skier.root, a.x, a.z, a.h + 0.42);
   skier.root.position.y += 0.062;
-  skier.pose({ lean: 0.50, crouch: 0.45, lead: 1, plant: 0, tuck: 0, edge: 0, time: 0 });
+  skier.pose({ ...stand(), lean: 0.50, crouch: 0.45 });
   put(boarder.root, b.x, b.z, b.h - Math.PI / 2 - 0.35);
   boarder.root.position.y += 0.062;
-  boarder.pose({ lean: 0, crouch: 0.5, lead: 0, plant: 0, tuck: 0, edge: -0.55, time: 0 });
+  boarder.pose({ ...stand(), lean: -0.36, crouch: 0.5 });
   w.scene.add(skier.root, boarder.root);
 
   const lampsOn = (on: boolean) => {
