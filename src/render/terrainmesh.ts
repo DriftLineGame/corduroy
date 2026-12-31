@@ -92,7 +92,7 @@ export class Ground {
       return xz.add(n.mul(move).mul(step(u, fine.bladeHalf)));
     };
     const LUMP = 1 / 1.3;
-    const m = (this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 }));
+    const m = (this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0, name: 'snow' }));
     const P = attribute('aPatch', 'vec4');
     m.positionNode = Fn(() => {
       const size = P.z;

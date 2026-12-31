@@ -3,7 +3,9 @@ import { Quaternion, Vector3 } from 'three';
 /** One spot where a machine touches the snow. unit picks the track or wheel that drives it, -1 for bare hull. */
 export interface Contact { x: number; y: number; z: number; unit: number; steer?: boolean; mu?: number;
   /** Wheel radius: the ground is felt under the whole tyre, not just its lowest point. */
-  wheel?: number }
+  wheel?: number;
+  /** Half the length of stiff track this spot stands for: it bridges hollows and rides on the highest snow under it. */
+  belt?: number }
 
 export interface BodySpec {
   mass: number;
@@ -154,6 +156,13 @@ export class Body {
         const hx = this.forward.x, hz = this.forward.z, R = ct.wheel;
         for (let e = -2; e <= 2; e++) if (e) {
           const d = e * R * 0.36, y = s.height(P.x + hx * d, P.z + hz * d) - (R - Math.sqrt(R * R - d * d));
+          if (y > h) h = y;
+        }
+      }
+      if (ct.belt) {
+        const f = this.forward, slope = f.y / Math.max(0.2, Math.hypot(f.x, f.z));
+        for (let e = -2; e <= 2; e++) if (e) {
+          const d = (e * ct.belt) / 2, y = s.height(P.x + f.x * d, P.z + f.z * d) - slope * d;
           if (y > h) h = y;
         }
       }

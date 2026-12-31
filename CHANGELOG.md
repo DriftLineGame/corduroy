@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.8 – Graphics that repair themselves
+- If the snow surface fails to start, which left a see-through ground on one iPad, the game notices and builds it again.
+- If that does not help, or the graphics chip resets, the game saves, restarts and carries on where you were. After two restarts it uses WebGL 2.
+- The picture always matches the shape of the screen, also when the browser's toolbars slide away.
+
+## 2.7 – Driving only packs
+- Tracks and tires pack the snow down and never dig it away. Three passes used to leave bare ground, which wrecked runs.
+- The snowcat's tracks bridge small hollows and ride over hard bumps, so they sit about 1 cm deep on a run instead of 5 cm.
+
+## 2.6 – Steady plow
+- The plow and blade no longer bounce. They were being drawn on top of their own heap, so they jumped up to half a metre every time the heap changed.
+- Big heaps spread out and end in slopes. They used to stop at a jagged cliff.
+- Back away from a heap and it falls to its own angle instead of standing like a wall.
+
 ## 2.5 – To-do list
 - New "To do" tab in the tablet, also on the quick wheel: what to do, how to do it, and what is done. Progress is saved.
 - The current job stays on screen as one line. Pick another job in the list to follow that one instead.

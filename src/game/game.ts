@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Btn, Input } from '../input/input';
 import { Pipeline } from '../render/pipeline';
+import { Guard } from '../render/guard';
 import { QUALITY, type Preset, type Quality } from '../render/quality';
 import type { Wall } from '../world/solids';
 import { PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
@@ -75,6 +76,8 @@ export class Game {
   private envWait = 0;
   private swap: { t: number; to: number } | null = null;
   private titleT = 0;
+  /** Size and sharpness the picture was last made for. */
+  private readonly shape = new THREE.Vector3();
   private readonly focus = new THREE.Vector3();
   private readonly near: Near = { d: 0, s: 0, side: 0, i: 0 };
   private busy = false;
@@ -89,7 +92,10 @@ export class Game {
     input.onLost = () => this.padLost();
     input.onFound = () => { if (this.lost) { this.lost = false; this.menus.pop(); } };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.perf.retry(); if (document.hidden && this.playing) { void this.autosave(); if (!this.menus.open) this.pause(); } });
+    // the canvas itself is watched, because toolbars sliding away on a tablet can change it without a window resize
+    new ResizeObserver(() => this.resize()).observe(renderer.domElement);
     addEventListener('resize', () => this.resize());
+    new Guard(renderer, () => this.world.scene, () => void this.reload(false));
     this.apply();
   }
 
@@ -137,10 +143,13 @@ export class Game {
   // ------------------------------------------------------------------ picture
   private dpr(): number { return Math.min(devicePixelRatio || 1, this.q.maxPixelRatio); }
   resize(): void {
-    const r = this.renderer;
-    r.setPixelRatio(this.dpr() * this.perf.scale);
-    r.setSize(innerWidth, innerHeight, false);
-    this.camera.aspect = innerWidth / innerHeight;
+    // measured from the canvas as it is shown, so the picture is never stretched
+    const r = this.renderer, c = r.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, k = this.dpr() * this.perf.scale;
+    if (w === this.shape.x && h === this.shape.y && k === this.shape.z) return;
+    this.shape.set(w, h, k);
+    r.setPixelRatio(k);
+    r.setSize(w, h, false);
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
   async gpu(): Promise<void> {
@@ -312,8 +321,9 @@ export class Game {
     void this.reload();
   }
   retest(): void { this.settings.preset = null; saveSettings(this.settings); void this.reload(); }
-  private async reload(): Promise<void> {
-    if (this.playing) { if (!(await this.save('auto'))) return; sessionStorage.setItem(RELOAD, 'game'); } else sessionStorage.setItem(RELOAD, 'title');
+  /** picture: also take a new thumbnail, which needs working graphics. */
+  private async reload(picture = true): Promise<void> {
+    if (this.playing) { if (!(await this.save('auto', !picture, picture)) && picture) return; sessionStorage.setItem(RELOAD, 'game'); } else sessionStorage.setItem(RELOAD, 'title');
     location.reload();
   }
 
@@ -352,11 +362,11 @@ export class Game {
     c.getContext('2d')!.drawImage(v, (384 - v.width * k) / 2, (192 - v.height * k) / 2, v.width * k, v.height * k);
     return c.toDataURL('image/jpeg', 0.72);
   }
-  async save(id: SlotId, quiet = false): Promise<boolean> {
+  async save(id: SlotId, quiet = false, picture = true): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
     try {
-      await store.put(id, this.snapshot(), this.thumb());
+      await store.put(id, this.snapshot(), picture ? this.thumb() : '');
       this.sinceSave = 0;
       if (!quiet) this.hud.toast(id === 'auto' ? 'Autosaved' : `Saved in slot ${id}`);
       return true;
@@ -622,9 +632,7 @@ export class Game {
     if (this.playing && dark < 1 !== this.wasDark) { this.wasDark = dark < 1; if (this.me) this.me.lights = this.wasDark; }
     this.machines.forEach((m, k) => {
       const v = this.views[k], b = m.blade, s = this.world.snow;
-      const e = b.edge(m.body, 0, 0, this.tmp);
-      const bare = s.height(e.x, e.z) - s.sample(s.depth, e.x, e.z);
-      v.sync(m, dt, b.set + (bare + 0.02 - e.y));
+      v.sync(m, dt, b.shown(m.body, s));
       glow(v, k === this.at && m.lights);
       this.world.trees.part(k, m);
       if (k === this.at || (this.at < 0 && !k)) {

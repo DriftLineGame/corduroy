@@ -2,7 +2,7 @@
 // Used by the scripts beside it. PORT, PRESET, SIZE and URL can be set in the environment.
 const { chromium } = require('playwright');
 const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 };
-module.exports = async function play({ preset = process.env.PRESET || 'low', size = process.env.SIZE || '640x360', query = 'webgl&test', settings = {}, ctx, gpu = false } = {}) {
+module.exports = async function play({ preset = process.env.PRESET || 'low', size = process.env.SIZE || '640x360', query = 'webgl&test', settings = {}, ctx, gpu = false, init, arg } = {}) {
   const [width, height] = size.split('x').map(Number);
   const args = gpu ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
   const b = await chromium.launch({ args });
@@ -20,6 +20,7 @@ module.exports = async function play({ preset = process.env.PRESET || 'low', siz
     const tick = () => { window.frames++; requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }, [{ preset, dynamicRes: false, ...settings }, preset !== 'none']);
+  if (init) await p.addInitScript(init, arg);
   await p.goto(`${process.env.URL || `http://localhost:${process.env.PORT || 5173}/`}?${query}`);
   const frames = (n) => p.evaluate((k) => new Promise((ok) => { const to = window.frames + k; const w = () => (window.frames >= to ? ok() : setTimeout(w, 5)); w(); }), n);
   const api = {
