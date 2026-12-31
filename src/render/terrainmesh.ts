@@ -1,0 +1,318 @@
+import * as THREE from 'three/webgpu';
+import { TSL, type Node } from './tsl';
+import { BASE_ALT, HALF, N, SIZE } from '../world/layout';
+import type { Terrain } from '../world/terrain';
+import type { GridTextures } from './groundtex';
+import type { Stamps } from './stamps';
+import type { Sky } from './sky';
+
+const { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, float, floor, fract, fwidth, int, ivec2, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, textureLoad, uniform, vec2, vec3, hash, sin } = TSL;
+
+const GRID = 16; // quads along a patch
+const ROOT = 256;
+const LEVELS = 8; // patches of 2, 4, ... 256 m
+const RANGE = 3.6;
+const MAXP = 900;
+const BC = 16; // cell of the height bounds used for culling
+
+export interface GroundOptions { minLevel: number; sparkle: boolean; micro: boolean }
+
+/** Shared snow shading: takes world position, returns slope, colour, roughness and sparkle. */
+export class Ground {
+  readonly mesh: THREE.Mesh;
+  readonly outer: THREE.Mesh;
+  readonly ocean: THREE.Mesh;
+  readonly material: THREE.MeshStandardNodeMaterial;
+  private readonly inst: THREE.InstancedBufferAttribute;
+  private readonly geo: THREE.InstancedBufferGeometry;
+  private readonly eye = uniform(new THREE.Vector3());
+  /** Seconds, for drifting snow. */
+  readonly time = uniform(0);
+  /** How strongly the long-distance shadow map applies; zero at night so lamps are not dimmed. */
+  readonly farShadow = uniform(1);
+  private readonly lo: Float32Array;
+  private readonly hi: Float32Array;
+  private readonly bn = SIZE / BC;
+  private readonly frustum = new THREE.Frustum();
+  private readonly pm = new THREE.Matrix4();
+  private readonly box = new THREE.Box3();
+  patches = 0;
+
+  constructor(terrain: Terrain, tex: GridTextures, stamps: Stamps, detail: THREE.Texture, noise: THREE.Texture, sky: Sky, private readonly opt: GroundOptions) {
+    // height bounds
+    const bn = this.bn;
+    this.lo = new Float32Array(bn * bn).fill(1e9);
+    this.hi = new Float32Array(bn * bn).fill(-1e9);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const h = terrain.h[j * N + i];
+      const a = Math.min(bn - 1, i >> 3), b = Math.min(bn - 1, j >> 3), k = b * bn + a;
+      this.lo[k] = Math.min(this.lo[k], h - 0.3);
+      this.hi[k] = Math.max(this.hi[k], h + 3);
+    }
+
+    const g = (this.geo = new THREE.InstancedBufferGeometry());
+    const pos = new Float32Array((GRID + 1) ** 2 * 3), idx: number[] = [];
+    for (let j = 0; j <= GRID; j++) for (let i = 0; i <= GRID; i++) pos.set([i, 0, j], (j * (GRID + 1) + i) * 3);
+    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+      const a = j * (GRID + 1) + i, b = a + 1, c = a + GRID + 1, d = c + 1;
+      // flip diagonals in a checker so slopes do not all lean one way
+      if ((i + j) & 1) idx.push(a, c, b, b, c, d);
+      else idx.push(a, c, d, a, d, b);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setIndex(idx);
+    this.inst = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4);
+    this.inst.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('patch', this.inst);
+
+    const nearC = stamps.near.centre, nearS = stamps.near.span, nearT = stamps.near.rt.texture;
+    const farC = stamps.far.centre, farS = stamps.far.span, farT = stamps.far.rt.texture;
+    const nUV = (xz: Node) => { const p = xz.sub(nearC).div(nearS); return vec2(p.x.add(0.5), p.y.add(0.5)); };
+    const fUV = (xz: Node) => { const p = xz.sub(farC).div(farS); return vec2(p.x.add(0.5), p.y.add(0.5)); };
+    const inside = (uv: Node, m: number) => smoothstep(0, m, min(min(uv.x, uv.y), min(float(1).sub(uv.x), float(1).sub(uv.y))));
+
+    /** Bilinear height by hand: 32-bit float textures cannot be filtered everywhere. */
+    const heightAt = (xz: Node): Node => {
+      const gp = clamp(xz.add(HALF).div(2), 0, N - 1.001);
+      const f = floor(gp), t = gp.sub(f);
+      const ix = int(f.x), iz = int(f.y);
+      const L = (a: number, b: number) => textureLoad(tex.height, ivec2(ix.add(a), iz.add(b)), int(0)).r;
+      return mix(mix(L(0, 0), L(1, 0), t.x), mix(L(0, 1), L(1, 1), t.x), t.y);
+    };
+
+    const m = (this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 }));
+    const P = attribute('patch', 'vec4');
+    m.positionNode = Fn(() => {
+      const size = P.z;
+      const cell = size.div(GRID);
+      const gi = positionGeometry.xz;
+      const w0 = P.xy.add(gi.mul(cell));
+      const h0 = heightAt(w0);
+      const dist = vec3(w0.x, h0, w0.y).sub(this.eye).length();
+      const range = size.mul(RANGE);
+      const k = smoothstep(range.mul(0.62), range.mul(0.94), dist);
+      const snap = fract(gi.mul(0.5)).mul(2);
+      const w = P.xy.add(gi.sub(snap.mul(k)).mul(cell));
+      const h = heightAt(w);
+      const uv = nUV(w);
+      const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, cell));
+      return vec3(w.x, h.add(d), w.y);
+    })();
+
+    const xz = positionWorld.xz;
+    const gridUV = xz.add(HALF).div(2).add(0.5).div(N);
+    const surf = texture(tex.surf, gridUV);
+    const slope = texture(tex.slope, gridUV).rg;
+    const under = texture(tex.ground, gridUV);
+    const dist = positionWorld.sub(cameraPosition).length();
+    const LAMBDA = 0.102;
+
+    // plain expressions: three keeps any node that is used twice in one temporary
+    const q = surf.r, ice = surf.g, bump = surf.b;
+    const depth = surf.a.mul(surf.a).mul(2);
+    const uv = nUV(xz);
+    const nearIn = inside(uv, 0.03);
+    const s0 = texture(nearT, uv);
+    const f0 = texture(farT, fUV(xz)).mul(inside(fUV(xz), 0.01));
+    const st = mix(f0, s0, nearIn);
+
+    // ---- slope from the macro grid, drifts, ripples and stamped detail
+    let sl = slope;
+    const nearFade = smoothstep(90, 12, dist);
+    const wild = float(1).sub(smoothstep(0.1, 0.7, max(q, st.b)));
+    const d1 = texture(detail, xz.mul(1 / 11).add(vec2(0.13, 0.7)));
+    const d2 = texture(detail, xz.mul(1 / 2.3));
+    const mid = d1.rg.sub(0.5).mul(smoothstep(320, 60, dist));
+    sl = sl.add(mid.mul(wild.mul(0.42).add(0.03)));
+    sl = sl.add(d2.rg.sub(0.5).mul(nearFade).mul(wild.mul(0.46).add(0.05)));
+    // skied-in bumps
+    sl = sl.add(vec2(cos(xz.x.mul(1.9).add(d1.a.mul(9))), sin(xz.y.mul(1.7).add(d1.b.mul(7)))).mul(bump.mul(0.10)).mul(smoothstep(160, 30, dist)));
+
+    const e = nearS.div(stamps.near.res);
+    const ex = vec2(1 / stamps.near.res, 0), ez = vec2(0, 1 / stamps.near.res);
+    const xp = texture(nearT, uv.add(ex)), xm = texture(nearT, uv.sub(ex)), zp = texture(nearT, uv.add(ez)), zm = texture(nearT, uv.sub(ez));
+    const dh = vec2(xp.r.sub(xm.r), zp.r.sub(zm.r)).div(e.mul(2)).clamp(-1.4, 1.4);
+    sl = sl.add(dh.mul(nearIn).mul(smoothstep(110, 25, dist)));
+
+    // ---- corduroy: ridge direction comes from how the cross-tool distance changes on the ground
+    const du = vec2(xp.g.sub(xm.g), zp.g.sub(zm.g)).div(e.mul(2));
+    const okd = step(du.length(), 1.35).mul(step(0.4, du.length()));
+    const ph = s0.g.mul(Math.PI * 2 / LAMBDA);
+    const fw = fwidth(s0.g).div(LAMBDA);
+    const crisp = smoothstep(0.55, 0.12, fw).mul(okd).mul(nearIn);
+    const ridge = s0.b.mul(smoothstep(0.05, 0.6, q));
+    const rs = sin(ph).add(sin(ph.mul(2)).mul(0.28));
+    sl = sl.add(du.mul(rs.negate()).mul(ridge).mul(crisp).mul(0.50));
+    const valley = cos(ph).mul(0.5).add(0.5);
+
+    // ---- colour
+    let col = vec3(0.905, 0.93, 0.965);
+    const drift = d1.a.mul(0.6).add(texture(noise, xz.mul(1 / 190)).r.mul(0.4));
+    col = col.mul(mix(0.90, 1.03, drift));
+    col = col.mul(mix(float(1), d2.b.mul(0.22).add(0.88), nearFade.mul(wild.mul(0.8).add(0.2))));
+    const groomed = smoothstep(0.08, 0.6, q);
+    col = col.mul(mix(vec3(1), vec3(0.955, 0.97, 0.985), groomed));
+    // pressed ridges: shaded valleys up close, a soft average far away
+    col = col.mul(float(1).sub(float(1).sub(valley).mul(0.17).mul(ridge).mul(crisp)));
+    // every other pass leans the ridges the other way, which reads as wide light and dark stripes
+    const tone = st.a.mul(mix(float(1), smoothstep(0.05, 0.5, q), step(0.02, st.b)));
+    const stripe = mix(tone.mul(0.30), tone.mul(0.105), step(0.02, st.b));
+    col = col.mul(float(1).add(stripe));
+    const uF = texture(farT, fUV(xz)).g, wF = fwidth(uF);
+    const seam = smoothstep(0.6, 3.0, wF.div(max(fwidth(xz.x).add(fwidth(xz.y)), 0.0005))).mul(groomed).mul(smoothstep(30, 80, dist));
+    col = col.mul(float(1).sub(seam.mul(0.10)));
+    col = mix(col, vec3(0.60, 0.72, 0.80), ice.mul(0.75));
+    // under the trees: needles, shade and hollows
+    col = col.mul(mix(vec3(1), vec3(0.60, 0.66, 0.76), under.a.mul(0.72).mul(wild)));
+
+    // ---- bare ground where snow is thin, broken up by the fine texture
+    const lip = d2.b.mul(0.10).add(d1.b.mul(0.06));
+    const bare = smoothstep(0.09, 0.02, depth.add(lip).sub(0.085));
+    col = mix(col, pow(under.rgb, vec3(2.2)).mul(d2.b.mul(0.8).add(0.6)), bare);
+
+    let rough = mix(mix(float(0.86), float(0.60), groomed), 0.18, ice.mul(0.8));
+    rough = mix(rough, 0.92, bare);
+    const n = normalize(vec3(sl.x.negate(), 1, sl.y.negate()));
+
+    const R = { n, col, rough, bare };
+    m.colorNode = R.col;
+    m.roughnessNode = R.rough;
+    m.normalNode = normalize(cameraViewMatrix.transformDirection(R.n));
+
+    const farSh = texture(tex.shadow, xz.add(HALF).div(SIZE)).r;
+    m.receivedShadowNode = Fn(([s]: any) => s.mul(mix(float(1), farSh, smoothstep(55, 130, dist).mul(this.farShadow))));
+
+    // light bleeding through snow: shadows and grazing slopes keep a cold inner glow
+    const L = sky.lightDir;
+    const wrap = clamp(dot(R.n, L).add(0.35).div(1.35), 0, 1).sub(clamp(dot(R.n, L), 0, 1)).max(0);
+    let emis = sky.sunColor.mul(vec3(0.45, 0.72, 1)).mul(wrap).mul(0.052).mul(float(1).sub(R.bare)).mul(mix(float(1), farSh, this.farShadow));
+    if (opt.sparkle) {
+      const glint = Fn(() => {
+        const s = max(dist.mul(0.0042), 0.012);
+        const lv = pow(2, floor(TSL.log2(s)));
+        const c = floor(xz.div(lv));
+        const r1 = hash(c.x.mul(127.1).add(c.y.mul(311.7)).add(1000)), r2 = hash(c.x.mul(269.5).add(c.y.mul(183.3)).add(3000));
+        const V = normalize(cameraPosition.sub(positionWorld));
+        const H = normalize(V.add(L));
+        const jn = normalize(R.n.add(vec3(r1.sub(0.5), 0, r2.sub(0.5)).mul(1.5)));
+        const dotc = fract(xz.div(lv)).sub(0.5).length();
+        return pow(max(dot(jn, H), 0), 420).mul(smoothstep(0.5, 0.12, dotc)).mul(smoothstep(70, 6, dist)).mul(float(1).sub(R.bare));
+      })();
+      emis = emis.add(sky.sunColor.mul(glint).mul(5.5).mul(mix(float(1), farSh, this.farShadow)));
+    }
+    m.emissiveNode = emis;
+
+    this.mesh = new THREE.Mesh(g, m);
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.castShadow = false;
+
+    this.outer = this.buildOuter(terrain, noise, detail);
+    this.ocean = this.buildOcean(noise);
+  }
+
+  private buildOuter(t: Terrain, noise: THREE.Texture, detail: THREE.Texture): THREE.Mesh {
+    // coordinates that start at the map edge and stretch out to 30 km
+    const cs: number[] = [];
+    const inner = 24;
+    for (let i = 0; i <= inner; i++) cs.push(-HALF + 24 + ((SIZE - 48) * i) / inner);
+    let s = 60, p = HALF - 24;
+    const outs: number[] = [];
+    while (p < 30000) { p += s; s *= 1.085; outs.push(p); }
+    const axis = [...outs.map((v) => -v).reverse(), ...cs, ...outs];
+    const n = axis.length, pos = new Float32Array(n * n * 3), idx: number[] = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = axis[i], z = axis[j];
+      const edge = Math.max(Math.abs(x), Math.abs(z));
+      pos.set([x, t.outer(x, z) - (edge < HALF ? 3.5 : 0), z], (j * n + i) * 3);
+    }
+    const o = outs.length;
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      if (i >= o && i < o + inner && j >= o && j < o + inner) continue;
+      const a = j * n + i;
+      idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    const w = positionWorld;
+    const nrm = TSL.normalWorldGeometry;
+    const n1 = texture(noise, w.xz.mul(1 / 1400)), n2 = texture(noise, w.xz.mul(1 / 260)), n3 = texture(detail, w.xz.mul(1 / 90));
+    const alt = w.y.add(n1.r.sub(0.5).mul(260)).add(n2.g.sub(0.5).mul(90));
+    const steep = float(1).sub(nrm.y);
+    const snow = vec3(0.86, 0.90, 0.96);
+    const forest = mix(vec3(0.030, 0.050, 0.044), vec3(0.34, 0.40, 0.46), smoothstep(-650, 60, alt).mul(n2.b.mul(0.7).add(0.35)).clamp(0, 0.85));
+    const rock = mix(vec3(0.17, 0.175, 0.19), vec3(0.30, 0.30, 0.31), n3.b);
+    const treeCover = smoothstep(330, 200, alt).mul(smoothstep(0.42, 0.20, steep));
+    let c = mix(snow, rock, smoothstep(0.16, 0.36, steep.add(n3.a.sub(0.5).mul(0.2))));
+    c = mix(c, forest, treeCover.mul(smoothstep(0.28, 0.44, n2.r.mul(0.6).add(n1.g.mul(0.4)))));
+    m.colorNode = c;
+    m.roughnessNode = float(0.92);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  private buildOcean(noise: THREE.Texture): THREE.Mesh {
+    const g = new THREE.RingGeometry(1500, 52000, 64, 12);
+    g.rotateX(-Math.PI / 2);
+    const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    const w = positionWorld.xz;
+    const a = texture(noise, w.mul(1 / 5200)).r, b = texture(noise, w.mul(1 / 900)).g;
+    m.colorNode = mix(vec3(0.010, 0.030, 0.050), vec3(0.022, 0.055, 0.080), a);
+    m.roughnessNode = mix(float(0.24), float(0.42), b);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.position.y = -BASE_ALT;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  private bounds(x: number, z: number, s: number): void {
+    const bn = this.bn;
+    const i0 = Math.max(0, Math.floor((x + HALF) / BC)), j0 = Math.max(0, Math.floor((z + HALF) / BC));
+    const i1 = Math.min(bn - 1, Math.floor((x + s + HALF - 0.01) / BC)), j1 = Math.min(bn - 1, Math.floor((z + s + HALF - 0.01) / BC));
+    let lo = 1e9, hi = -1e9;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * bn + i;
+      if (this.lo[k] < lo) lo = this.lo[k];
+      if (this.hi[k] > hi) hi = this.hi[k];
+    }
+    this.box.min.set(x, lo, z);
+    this.box.max.set(x + s, hi, z + s);
+  }
+
+  private visit(x: number, z: number, s: number, level: number, cull: boolean): void {
+    this.bounds(x, z, s);
+    if (cull) {
+      if (!this.frustum.intersectsBox(this.box)) return;
+    }
+    const e = this.eye.value;
+    if (level > this.opt.minLevel) {
+      const c = s / 2;
+      if (this.box.distanceToPoint(e) < c * RANGE) {
+        this.visit(x, z, c, level - 1, cull);
+        this.visit(x + c, z, c, level - 1, cull);
+        this.visit(x, z + c, c, level - 1, cull);
+        this.visit(x + c, z + c, c, level - 1, cull);
+        return;
+      }
+    }
+    if (this.patches >= MAXP) return;
+    const a = this.inst.array as Float32Array, o = this.patches * 4;
+    a[o] = x; a[o + 1] = z; a[o + 2] = s; a[o + 3] = level;
+    this.patches++;
+  }
+
+  update(camera: THREE.PerspectiveCamera): void {
+    this.eye.value.setFromMatrixPosition(camera.matrixWorld);
+    this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pm, camera.coordinateSystem);
+    this.patches = 0;
+    for (let z = -HALF; z < HALF; z += ROOT) for (let x = -HALF; x < HALF; x += ROOT) this.visit(x, z, ROOT, LEVELS - 1, true);
+    this.geo.instanceCount = this.patches;
+    this.inst.needsUpdate = true;
+  }
+}

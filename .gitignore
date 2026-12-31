@@ -2,3 +2,4 @@ node_modules/
 dist/
 .cache/
 *.blend1
+__pycache__/
