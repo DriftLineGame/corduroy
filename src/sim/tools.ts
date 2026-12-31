@@ -163,17 +163,19 @@ export class Blade {
       }
       // ---- cut: everything above the edge in the strip the face just swept goes to its front
       // wet snow sticks together: it stands steep, stays on the blade and weighs more. Dry snow runs out like sugar.
-      const { wet, dry } = snowKind(temp), stand = (s.scrape ? 0.8 : 0.9) * (1 + 0.75 * wet - 0.3 * dry);
+      // 0 while the snowcat's blade skims for grooming, 1 when it is lowered to dig and shove, and always 1 for a plow
+      const dig = s.scrape ? 1 : smooth(0.02, 0.08, s.down - this.goal);
+      const { wet, dry } = snowKind(temp), stand = (s.scrape ? 0.8 : 1 - 0.1 * dig) * (1 + 0.75 * wet - 0.3 * dry);
       // pushed snow holds together: a straight blade keeps its heap, and only turning the blade lets it run off that end
-      const hold = Math.max(0, 1 - Math.abs(this.yaw) / 0.3) * (1 - 0.7 * dry) * (1 - 0.85 * smooth(0.6, 1.2, this.load / (s.half * s.height * 1800)));
+      const hold = dig * Math.max(0, 1 - Math.abs(this.yaw) / 0.3) * (1 - 0.7 * dry) * (1 - 0.85 * smooth(0.6, 1.2, this.load / (s.half * s.height * 1800)));
       const lean = Math.sin(this.yaw), slide = lean * ds * (s.scrape ? 3.2 : 1.8) * (1 - 0.35 * wet + 0.35 * dry);
       let bite = 0, thrown = 0;
-      const full = smooth(0.5 + 0.35 * wet, 1.05 + 0.35 * wet, this.heap / s.height);
+      const full = dig * smooth(0.5 + 0.35 * wet, 1.05 + 0.35 * wet, this.heap / s.height);
       // left at its normal setting the blade never takes the bed thinner than a good groom needs; lower it to dig
       const keep = s.scrape || !(this.goal < LEVEL) ? 0 : KEEP * Math.max(0, 1 - Math.max(0, s.down - this.goal) / 0.12);
       if (cutting) for (let e = 0; e < n; e++) {
         const q = act[e], base = wB[q], a = wA[q], u = wU[q];
-        if (a > gap * 0.5 || a < back || Math.abs(u) > half + 0.2) continue;
+        if (a > gap * 0.5 || a < back || Math.abs(u) > half + (dig ? 0.2 : 0.08)) continue;
         const i = i0 + (q % W), j = j0 + ((q / W) | 0), x = FineSnow.pos(i), z = FineSnow.pos(j);
         const depth = snow.sample(snow.depth, x, z), ground = base - depth, edge = my + dy * u + grade * Math.min(0, a);
         const k = snow.index(x, z), loose = Math.max(0, wS[q]);
@@ -181,7 +183,7 @@ export class Blade {
         const hard = smooth(400, 560, snow.density[k]) * 0.9;
         let y = Math.max(edge, ground + Math.max(s.scrape ? this.skin(i, j, wH[q] - ground, loose, ds) : 0.012, keep * (GROOMED / Math.max(150, snow.density[k])))), over = wH[q] - y;
         // the ends of the edge cover part of a cell, so the side of the cut is a clean line and not a row of steps
-        if (Math.abs(u) > half - 0.05) y = Math.max(y, ground + depth * Math.min(1, (Math.abs(u) - half + 0.05) * 4)), over = wH[q] - y;
+        if (dig && Math.abs(u) > half - 0.05) y = Math.max(y, ground + depth * Math.min(1, (Math.abs(u) - half + 0.05) * 4)), over = wH[q] - y;
         if (a > -0.3 && over > -0.03) touch++;
         if (over <= 0.002) continue;
         if (!s.scrape && over > loose) { y += (over - loose) * Math.pow(hard, ds / (ds + 0.44)); over = wH[q] - y; }
@@ -196,9 +198,9 @@ export class Blade {
         const du = slide * (0.6 + 0.8 * steep(j, i));
         // as the heap nears the top of the blade, new snow rolls over its crest and down the front, so the mound grows forward and not over the blade
         const dice = Math.sin(i * 12.9898 + j * 78.233 + Math.floor(this.rolled * 3) * 37.7) * 43758.5453, out = full * (0.1 + 1.9 * (dice - Math.floor(dice)));
-        this.put(q, i0, j0, x + nx * (gap + 0.12 + out - a) + ex * du, z + nz * (gap + 0.12 + out - a) + ez * du, put * 0.4);
+        this.put(q, i0, j0, x + nx * (gap + 0.12 + out - a) + ex * du, z + nz * (gap + 0.12 + out - a) + ez * du, put * (0.65 - 0.25 * dig));
         this.put(q, i0, j0, x + nx * (gap + 0.42 + out * 1.5 - a) + ex * du, z + nz * (gap + 0.42 + out * 1.5 - a) + ez * du, put * 0.35);
-        this.put(q, i0, j0, x + nx * (gap + 0.7 + out * 0.7 - a) + ex * du, z + nz * (gap + 0.7 + out * 0.7 - a) + ez * du, put * 0.25);
+        if (dig) this.put(q, i0, j0, x + nx * (gap + 0.7 + out * 0.7 - a) + ex * du, z + nz * (gap + 0.7 + out * 0.7 - a) + ez * du, put * 0.25 * dig);
       }
       // ---- cling: snow that has crept past the ends is dragged along with the heap and drawn back in front
       if (moved > 0 && hold > 0) for (let e = 0; e < n; e++) {
@@ -210,7 +212,7 @@ export class Blade {
       }
       // ---- slump: loose snow runs downhill until it stands at its own angle; the blade is a wall
       const top = Math.max(my, bed) + s.height * 1.3;
-      const rounds = moved > 0 || !cutting ? 8 : 1;
+      const rounds = moved > 0 || !cutting ? (dig ? 8 : 6) : 1;
       for (let t = 0; t < rounds; t++) for (let e = 0; e < n; e++) {
         const q = act[t & 1 ? n - 1 - e : e];
         if (wS[q] < 0.004) continue;
@@ -251,7 +253,7 @@ export class Blade {
           }
           // a mound has a round back: whatever stands above its neighbours all round settles into them
           const tip = wH[q] - (wH[q - 1] + wH[q + 1] + wH[q - W] + wH[q + W]) / 4;
-          if (tip > 0.004 && wA[q] > 0.35 && wB[q - 1] === wB[q - 1] && wB[q + 1] === wB[q + 1] && wB[q - W] === wB[q - W] && wB[q + W] === wB[q + W]) { const m = Math.min(wS[q] * 0.1, tip * 0.22); wF[q] -= m * 4; for (const p of [q - 1, q + 1, q - W, q + W]) wG[p] += m; }
+          if (dig && tip > 0.004 && wA[q] > 0.35 && wB[q - 1] === wB[q - 1] && wB[q + 1] === wB[q + 1] && wB[q - W] === wB[q - W] && wB[q + W] === wB[q + W]) { const m = Math.min(wS[q] * 0.1, tip * 0.22); wF[q] -= m * 4; for (const p of [q - 1, q + 1, q - W, q + W]) wG[p] += m; }
         }
         for (let e = 0; e < n; e++) {
           const q = act[e], d = wF[q] + wG[q];
@@ -290,7 +292,7 @@ export class Blade {
       if (cutting) {
       // dragging the heap, cutting, and throwing the cut snow up to speed, which is what stops a truck charging through deep snow
       const v = Math.max(0, body.speed), flow = (thrown * FINE * FINE * WORKED) / Math.max(0.02, ds);
-      const push = this.load * 9.81 * (s.scrape ? 0.32 : 1.5) * (1 + 1.2 * wet - 0.5 * dry) + ((bite * FINE * FINE * 290) / Math.max(0.02, ds)) * 9 + flow * v * v * (s.scrape ? 0.16 : 0.3);
+      const push = this.load * 9.81 * (s.scrape ? 0.32 : 1.5) * (1 + (0.7 + 0.5 * dig) * wet - (0.35 + 0.15 * dig) * dry) + ((bite * FINE * FINE * 290) / Math.max(0.02, ds)) * 9 + flow * v * v * (s.scrape ? 0.16 : 0.3);
       this.drag += (push - this.drag) * Math.min(1, ds * 3);
       if (this.working) this.cut.mark(marks, l.x, l.z, r.x, r.z, Stroke.Blade, 1, ds);
       else this.cut.lift();

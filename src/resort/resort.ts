@@ -46,14 +46,14 @@ const HOLIDAYS: [number, number, string][] = [[23, 32, 'Christmas holidays'], [7
 const START_VALUE: Record<string, number> = { cat: 30000, truck: 12000 };
 export const POPULAR: [number, number][] = [[1, 22], [1.5, 40], [2, 120], [3, 300], [4, 600], [5, 1000]];
 
-/** What every new resort owns for making snow: three guns up the lower half of Lantern, each beside its own water. */
+/** What every new resort owns for making snow: three guns along the lower half of Lantern, off the edge where they are out of the snowcat's way, each beside its own water. */
 export const STARTER: { guns: Gun[]; hydrants: [number, number][] } = {
   guns: [
-    { uid: 'gun1', model: 'gun', x: -96, z: 178, yaw: -2.0, on: false, auto: false, made: 0 },
-    { uid: 'gunB', model: 'gun', x: -148.5, z: 111.2, yaw: 2.84, on: false, auto: false, made: 0 },
-    { uid: 'gunC', model: 'gun', x: -102, z: 53.8, yaw: 2.75, on: false, auto: false, made: 0 },
+    { uid: 'gun1', model: 'gun', x: -98, z: 190.5, yaw: -2.2, on: false, auto: false, made: 0 },
+    { uid: 'gunB', model: 'gun', x: -143.4, z: 122.5, yaw: -2.6, on: false, auto: false, made: 0 },
+    { uid: 'gunC', model: 'gun', x: -119.3, z: 33.5, yaw: 2.34, on: false, auto: false, made: 0 },
   ],
-  hydrants: [[-104, 188], [-142.8, 112.9], [-96.4, 56]],
+  hydrants: [[-104, 196], [-138.9, 122.5], [-123.6, 32.3]],
 };
 
 /**

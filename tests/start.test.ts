@@ -8,6 +8,7 @@ describe('a new resort', () => {
     expect(s.guns.filter((g) => !g.rent).length).toBe(3);
     for (const g of s.guns) {
       expect(R.hydrantFor(g.x, g.z), g.uid).not.toBeNull();
+      nearest(PATHS.green, g.x, g.z, out); expect(out.d, `${g.uid} is clear of the run`).toBeGreaterThan(RUNS[0].width / 2 + 1);
       let on = 0;
       for (const { k, w } of R.plume(g, 0)) { nearest(PATHS.green, (k % 1153) * 2 - 1152, Math.floor(k / 1153) * 2 - 1152, out); if (out.d < RUNS[0].width / 2 + 2) on += w; }
       expect(on, g.uid).toBeGreaterThan(0.6);
