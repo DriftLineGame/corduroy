@@ -130,10 +130,10 @@ export class Rider {
     return r;
   }
 
-  /** First person hides the head so the eyes can look out. The shadow keeps it. */
+  /** First person leaves out the head and collar, which would fill the view. The shadow keeps them. */
   set eyes(on: boolean) { this.skin!.geometry = on ? this.headless! : this.whole!; }
 
-  /** The same mesh with some whole pieces left out: skis, poles and bindings, or everything on the head. */
+  /** The same mesh with some whole pieces left out: skis, poles and bindings, or the head and collar. */
   private without(m: THREE.SkinnedMesh, what: 'gear' | 'head'): THREE.BufferGeometry {
     const g = m.geometry, idx = g.index!, pos = g.getAttribute('position'), sl = g.getAttribute('uv1'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), names = m.skeleton.bones.map((b) => b.name);
     // join corners that share a place, then find the separate pieces
@@ -151,9 +151,10 @@ export class Rider {
     for (let i = 0; i < n; i++) { const r = root(i), f = front.get(r) ?? [9, -9]; low.set(r, Math.min(low.get(r) ?? 9, y[i])); f[0] = Math.min(f[0], z[i]); f[1] = Math.max(f[1], z[i]); front.set(r, f); }
     const main = (i: number) => { let b = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, b)) b = k; return names[si.getComponent(i, b)]; };
     const slot = (i: number) => SLOTS[Math.min(15, Math.floor(sl.getX(i) * 16))];
+    const collar = this.restP.get('neck')!.y - 0.03;
     const drop = (i: number) => {
       const b = main(i), s = slot(i);
-      if (what === 'head') return b === 'head' || (b === 'neck' && y[i] > 1.50);
+      if (what === 'head') return b === 'head' || b === 'neck' || (b === 'chest' && y[i] > collar);
       if (s === 'gearA' || s === 'base') return true;
       if (b.startsWith('hand')) return s === 'gearB' || s === 'dark' || s === 'metal';
       if (!b.startsWith('foot') || s === 'boot' || s === 'bootB' || s === 'pants') return false;
@@ -161,7 +162,7 @@ export class Rider {
       return low.get(r)! < -0.012 || f[0] > 0.17 || f[1] < -0.10;
     };
     const keep: number[] = [];
-    for (let i = 0; i < idx.count; i += 3) { const a = idx.getX(i); if (!drop(a)) keep.push(a, idx.getX(i + 1), idx.getX(i + 2)); }
+    for (let i = 0; i < idx.count; i += 3) { const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2); if (!drop(a) && !(what === 'head' && (drop(b) || drop(c)))) keep.push(a, b, c); }
     const out = new THREE.BufferGeometry();
     for (const k in g.attributes) out.setAttribute(k, g.getAttribute(k));
     out.setIndex(keep);
@@ -254,9 +255,14 @@ export class Rider {
       this.aim(s.hand, h.dir, h.front);
     }
   }
-  private legs(hips: THREE.Vector3, bend: (s: Side) => THREE.Vector3): void {
+  private legs(hips: THREE.Vector3, bend: (s: Side) => THREE.Vector3, stiff = false): void {
     for (const s of this.sides) {
       this.reach(s.thigh, s.shin, this.joint('hips', hips, s.thigh), this.feet[s.i], bend(s), FWD, s.leg1, s.leg2);
+      if (stiff) {
+        // ski boots hardly bend: the foot may only be so far from square to the shin
+        const up = v3(0, 1, 0).applyQuaternion(this.turn[s.i]), sh = v3(0, -1, 0).applyQuaternion(q4().copy(this.world.get(s.shin)!).multiply(this.restI.get(s.shin)!)).negate(), a = up.angleTo(sh);
+        if (a > 0.24) this.turn[s.i].premultiply(q4().setFromUnitVectors(up, sh).slerp(q4().identity(), 0.24 / a));
+      }
       this.set(s.foot, q4().copy(this.turn[s.i]).multiply(this.restQ.get(s.foot)!));
     }
   }
@@ -288,9 +294,9 @@ export class Rider {
       const x = s.x, inside = x * sg < 0 ? 1 : 0, push = Math.max(0, sk * x), rest = this.restP.get(s.foot)!, foot = this.feet[s.i], eq = this.turn[s.i];
       // tips together in a wedge, tips apart to skate, one tail kicked across to grab
       const yaw = x * (p.skate * (0.20 + push * 0.22) - p.wedge * 0.34) + p.grab * -0.35 + f * Math.sin(p.tumble * 1.3 + x) * 0.5;
-      eq.setFromAxisAngle(FWD, -edge + x * p.wedge * 0.22 + x * push * 0.35).multiply(q4().setFromAxisAngle(UP, yaw)).multiply(q4().setFromAxisAngle(RIGHT, p.air * -0.10 + p.grab * 0.16 + f * Math.sin(p.tumble + x * 1.5) * 0.4));
+      eq.setFromAxisAngle(FWD, edge + x * p.wedge * 0.22 + x * push * 0.5).multiply(q4().setFromAxisAngle(UP, yaw)).multiply(q4().setFromAxisAngle(RIGHT, p.air * -0.10 + p.grab * 0.16 + f * Math.sin(p.tumble + x * 1.5) * 0.4));
       foot.set(0, rest.y + SOLE, 0).applyQuaternion(eq);
-      foot.x += x * wide * (1 - th * 0.12) + x * push * 0.20;
+      foot.x += x * wide * (1 - th * 0.12) + x * push * 0.15;
       foot.y += -SOLE + inside * th * 0.16 + (x > 0 ? p.left : p.right) + (p.skate - Math.abs(sk)) * 0 + Math.max(0, -sk * x) * 0.05 + p.grab * 0.12 + f * (0.12 + 0.1 * Math.sin(p.tumble * 1.7 + x));
       foot.z = rest.z + (inside ? 0.16 : -0.06) * th * 1.3 - push * 0.16;
     }
@@ -303,7 +309,7 @@ export class Rider {
     this.legs(hips, (s) => v3(-Math.sin(edge) * 1.1 + s.x * (0.05 - p.wedge * 0.35), 0.1, 1));
     for (const s of this.sides) {
       const x = s.x, H = this.hands[s.i], pl = Math.max(0, -p.plant * x), wave = f * Math.sin(p.tumble * 2 + x * 2) * 0.28, drive = p.skate * Math.cos(p.stride * Math.PI * 2);
-      H.off.set(x * (0.27 - p.tuck * 0.17 + p.air * 0.13 + p.fp * 0.05), -0.36 - pl * 0.06 + p.tuck * 0.14 + th * 0.09 * -x * sg + p.air * 0.10 + p.fp * 0.17 + wave - drive * 0.06, 0.34 + pl * 0.16 + p.tuck * 0.14 + p.fp * 0.13 - drive * 0.22);
+      H.off.set(x * (0.27 - p.tuck * 0.17 + p.air * 0.13 - p.fp * 0.05), -0.36 - pl * 0.06 + p.tuck * 0.14 + th * 0.09 * -x * sg + p.air * 0.10 + p.fp * 0.33 + wave - drive * 0.06, 0.34 + pl * 0.16 + p.tuck * 0.14 + p.fp * 0.26 - drive * 0.22);
       H.dir.set(x * (-0.10 + p.air * 0.3), -0.62 + p.tuck * 0.56 - pl * 0.25 + p.fp * 0.10, 0.78 - pl * 0.35).normalize();
       if (p.grab > 0 && x < 0) { // right hand to the outside of the ski
         H.off.lerp(v3(-0.16, -0.62, 0.20), p.grab * 0.9); H.dir.lerp(v3(0.1, -1, 0.1), p.grab).normalize();
@@ -334,7 +340,7 @@ export class Rider {
     if (this.bones.has('board')) this.bones.get('board')!.position.y = this.restP.get('board')!.y - this.restP.get('root')!.y + lift + (p.left + p.right) / 2;
     for (const s of this.sides) {
       const x = s.x, H = this.hands[s.i], wave = f * Math.sin(p.tumble * 2 + x * 2) * 0.3;
-      if (x > 0) H.off.set(0.40 + p.air * 0.06, -0.20 - lean * 0.06 + p.air * 0.16 + wave + p.fp * 0.08, 0.14 + heel * 0.16); else H.off.set(-0.36 - p.air * 0.05, -0.24 + th * 0.12 + p.air * 0.20 + wave, 0.02 + heel * 0.22 - toe * 0.10);
+      if (x > 0) H.off.set(0.40 + p.air * 0.06 + p.fp * 0.08, -0.20 - lean * 0.06 + p.air * 0.16 + wave + p.fp * 0.17, 0.14 + heel * 0.16 + p.fp * 0.05); else H.off.set(-0.36 - p.air * 0.05, -0.24 + th * 0.12 + p.air * 0.20 + wave, 0.02 + heel * 0.22 - toe * 0.10);
       H.dir.copy(H.off).add(v3(x * 0.1, 0.02, 0.12)).normalize();
       if (p.grab > 0 && x < 0) { H.off.lerp(v3(-0.02, -0.66, 0.16), p.grab * 0.92); H.dir.lerp(v3(0.1, -1, 0), p.grab).normalize(); }
       H.front.set(0, 0.5, 1); H.pole.set(x * 0.1, -1, -0.5);
@@ -349,7 +355,7 @@ export class Rider {
       // planted: slides back under the body at walking pace. Swinging: lifted and thrown forward, clumsy in stiff boots
       const reach = 2 * half * stance, on = u < stance, w = on ? u / stance : (u - stance) / (1 - stance);
       const z = on ? lerp(0.5, -0.5, w) * reach : lerp(-0.5, 0.5, w * w * (3 - 2 * w)) * reach, up = on ? 0 : Math.sin(w * Math.PI) * lerp(0.13, 0.22, run);
-      const roll = on ? lerp(-0.26, 0.34, w * w) : lerp(0.55, -0.26, w);
+      const roll = on ? lerp(-0.22, 0.30, w * w) : lerp(0.42, -0.22, w);
       this.turn[s.i].setFromAxisAngle(RIGHT, roll * g).premultiply(q4().setFromAxisAngle(UP, s.x * 0.14));
       foot.set(s.x * lerp(0.13, 0.10, g), rest.y + (up + Math.max(0, roll) * 0.10) * g + (s.x > 0 ? p.left : p.right), rest.z + z * g * 0.96);
     }
@@ -357,7 +363,7 @@ export class Rider {
     const hips = v3(side * 0.028 * g + shift * 0.025, 0.862 - g * (0.035 + 0.02 * c) - run * 0.055 - p.crouch * 0.25 + (1 - g) * Math.sin(t * 1.5) * 0.004, -0.02 + run * 0.05);
     const twist = Math.sin(p.phase * Math.PI + 0.3) * 0.18 * g, front = v3(twist, 0, 1).normalize(), fwd = 0.05 + g * 0.05 + run * 0.16 + p.tip * 0.4;
     const chest = this.torso(hips, v3(-side * 0.03 * g, Math.cos(fwd), Math.sin(fwd)).normalize(), front, v3(Math.sin(p.look) + (1 - g) * Math.sin(t * 0.31) * 0.25, -0.04, Math.cos(p.look)).normalize());
-    this.legs(hips, (s) => v3(s.x * 0.12, 0.1, 1));
+    this.legs(hips, (s) => v3(s.x * 0.12, 0.1, 1), true);
     for (const s of this.sides) {
       const H = this.hands[s.i], sw = -Math.cos(p.phase * Math.PI + (s.x > 0 ? Math.PI : 0)) * g, bent = run * 0.20;
       H.off.set(s.x * (0.13 - run * 0.02), -0.50 + bent + Math.max(0, sw) * 0.07 + (1 - g) * Math.sin(t * 1.5) * 0.004, 0.05 + sw * lerp(0.20, 0.28, run) + bent * 0.6);

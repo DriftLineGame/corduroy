@@ -155,9 +155,14 @@ function controlsPage(g: Game): HTMLElement {
     ...k(['r2'], 'Go'), ...k(['l2'], 'Brake, then reverse'), ...k(['lstick'], 'Steer'), ...k(['rstick'], 'Look around'),
     ...k(['cross'], 'Main tool: tiller, or plow on the truck'), ...k(['square'], 'Blade down or up (snowcat)'),
     ...k(['dpadv'], 'Raise or lower the blade'), ...k(['dpadh'], 'Angle the blade'), ...k(['circle'], 'Tap for the handbrake'),
-    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['l1', 'r1'], 'Previous or next machine'), ...k(['options'], 'Tablet and pause')))] : [];
-  return h('div.two', null, ...drive, h('div', null, h('h2', null, 'Fly camera'), h('div.keys', null,
-    ...k(['lstick'], 'Move', 'W A S D'), ...k(['rstick'], 'Look'), ...k(['r2', 'l2'], 'Rise and sink', 'E Q'), ...k(['cross'], 'Hold to go faster', 'Shift'), ...(g.machines.length ? k(['r1'], 'Back to a machine', '1 or 2') : []), ...k(['circle'], 'Hold for the quick wheel', 'Tab'), ...k(['options'], 'Tablet and pause')),
+    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['l1', 'r1'], 'On foot, skis, snowboard, snowcat, truck'), ...k(['options'], 'Tablet and pause')))] : [];
+  const ride = h('div', null, h('h2', null, 'Skis and snowboard'), h('div.keys', null,
+    ...k(['lstick'], 'Turn. In the air: spin, and up or down to flip'), ...k(['r2'], 'Push off, then tuck to go faster'), ...k(['l2'], 'Brake'),
+    ...k(['cross'], 'Hold, then let go to jump'), ...k(['square'], 'Grab in the air'), ...k(['circle'], 'Tap for a quick stop'), ...k(['circle'], 'Hold for the quick wheel: back to the top, headlamp', 'Tab'),
+    ...k(['dpadv'], 'Zoom'), ...k(['r3'], 'First person, third person, wide')),
+    h('h2', { style: 'margin-top:1.4rem' }, 'On foot'), h('div.keys', null, ...k(['lstick'], 'Walk', 'W A S D'), ...k(['r2'], 'Run', 'Shift'), ...k(['rstick'], 'Look'), ...k(['r3'], 'Third person, first person')));
+  return h('div.two', null, ...drive, ride, h('div', null, h('h2', null, 'Fly camera'), h('div.keys', null,
+    ...k(['lstick'], 'Move', 'W A S D'), ...k(['rstick'], 'Look'), ...k(['r2', 'l2'], 'Rise and sink', 'E Q'), ...k(['cross'], 'Hold to go faster', 'Shift'), ...(g.machines.length ? k(['r1'], 'Back to where you were', '1 to 5') : []), ...k(['circle'], 'Hold for the quick wheel', 'Tab'), ...k(['options'], 'Tablet and pause')),
     h('p', { style: 'margin-top:1.4rem;color:var(--mist);line-height:1.45' }, 'Pair a PS4 controller over Bluetooth, then press any button on it. Keyboard and mouse always work too. Click the picture to look around with the mouse.')));
 }
 

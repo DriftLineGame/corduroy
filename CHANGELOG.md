@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0 – Ski, ride and walk
+- Ski and snowboard the runs you groom. Corduroy holds a hard turn, powder floats and slows you down, ice slides away, and slush drags. The snow's name is on screen next to your speed.
+- Jump anywhere: hold Cross and let go. Spin and flip with the left stick, grab with Square, and land it straight for points.
+- Falls are a tumble in a cloud of snow, and you are up again in about three seconds.
+- Walk and run around the base. Boots sink in deep snow and leave footprints.
+- First person shows your gloves, poles and ski tips. R3 switches to third person and a wide view. On foot it starts in third person.
+- R1 and L1 now go through on foot, skis, snowboard, snowcat and truck. Each one waits where you left it.
+- "Back to the top" on the quick wheel, until the lift runs. A headlamp comes on by itself after dark.
+- Ride a run from top to bottom to get a time. Your best times and best trick are saved.
+- Real recordings of skis and of boots in snow, and wind that grows with speed.
+- Two new jobs on the to-do list: ride Lantern from top to bottom, and land a clean spin.
+- The skier's and snowboarder's jackets no longer stretch between the arms and the hips.
+
 ## 2.9 – Snow that flows
 - Snow rolls in front of the plow and blade: it climbs the blade, folds over in soft sheets and tumbles forward as you drive. The size of the roll is the real snow standing there.
 - Heaps are smooth and move like a thick liquid. They used to look like piles of gravel. Wet snow is thicker, dry snow runs more.

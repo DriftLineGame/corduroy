@@ -14,6 +14,7 @@ export class LampRig {
   private readonly spots: THREE.SpotLight[] = [];
   private readonly dome = new THREE.PointLight(0xffb870, 0, 4, 2);
   private on = false;
+  private worn = false;
 
   constructor(q: Quality) {
     for (const [i, [, , , angle]] of SPOTS.entries()) {
@@ -43,12 +44,20 @@ export class LampRig {
     v.root.add(this.dome);
   }
 
-  set(on: boolean): void {
-    if (on === this.on) return;
-    this.on = on;
+  /** A headlamp for someone on foot or on snow. The other lamps stay behind, dark. */
+  wear(g: THREE.Object3D): void {
+    const l = this.spots[0];
+    l.position.set(0, 0.45, 0.75);
+    l.target.position.set(0, -1.9, 10);
+    g.add(l, l.target);
+  }
+
+  set(on: boolean, worn = false): void {
+    if (on === this.on && worn === this.worn) return;
+    this.on = on; this.worn = worn;
     SPOTS.forEach(([, , power], i) => {
       const l = this.spots[i];
-      l.intensity = on ? power : 0;
+      l.intensity = !on ? 0 : worn ? (i ? 0 : 46) : power;
       l.shadow.autoUpdate = on;
       l.shadow.needsUpdate = true;
     });

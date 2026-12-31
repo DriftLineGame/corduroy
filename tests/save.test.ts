@@ -9,7 +9,7 @@ import { parseSettings, DEFAULTS } from '../src/game/settings';
 import { Clock, dateText, temperature, timeText } from '../src/game/clock';
 import { Perf, pickPreset } from '../src/game/perf';
 
-const head = (): Header => ({ format: 'corduroy', version: VERSION, name: 'T', slot: '2', saved: 1, playSeconds: 9, day: 14, hour: 6.5, speed: 12, cash: 0, stars: 0, camera: [1, 2, 3, 0, 0], current: 'fly', machines: [], cleared: 0, groomed: {}, jobs: { done: ['drive'], picked: 'lot' } });
+const head = (): Header => ({ format: 'corduroy', version: VERSION, name: 'T', slot: '2', saved: 1, playSeconds: 9, day: 14, hour: 6.5, speed: 12, cash: 0, stars: 0, camera: [1, 2, 3, 0, 0], current: 'fly', machines: [], cleared: 0, groomed: {}, jobs: { done: ['drive'], picked: 'lot' }, riders: { people: [], best: { trick: '', points: 0, runs: {} } } });
 
 describe('saves', () => {
   it('keeps the snow, grade and tool marks through a full round trip', async () => {
@@ -73,6 +73,7 @@ describe('saves', () => {
   });
 
   it('explains bad, newer and cut-off files', async () => {
+    const v4 = { ...head(), version: 4 } as any; delete v4.riders; const up = migrate({ head: v4, blocks: {} }); expect(up.head.version).toBe(VERSION); expect(up.head.riders).toEqual({ people: [], best: { trick: '', points: 0, runs: {} } });
     expect(() => migrate({ head: { ...head(), version: VERSION + 1 }, blocks: {} })).toThrow(/newer/);
     await expect(decode(new Uint8Array([1, 2, 3]))).rejects.toThrow(/not a Corduroy save/);
     const f = await encode({ head: head(), blocks: { a: new Uint8Array(500).fill(3) } });

@@ -143,3 +143,17 @@ describe('marks and walking', () => {
     expect(w.p.x).toBeLessThan(59.5);
   });
 });
+
+describe('forgiving air', () => {
+  it('turns a short push of the stick into a clean half spin on any slope', () => {
+    for (const snow of [slopes.packed, slope('packed', 0.05)]) for (const kind of ['ski', 'board'] as const) for (const hold of [0.1, 0.3, 0.4, 0.5]) {
+      const m = start(snow, kind, 11); run(m, 0.2); m.controls.jump = true; run(m, 0.6); m.controls.jump = false; m.controls.steer = 1; m.events.length = 0;
+      run(m, 2.5, -8, (t) => { if (t > hold) m.controls.steer = 0; });
+      expect(m.events.some((e) => e.type === 'crash')).toBe(false);
+      const trick = m.events.find((e) => e.type === 'trick')?.trick; expect(trick?.name).toBe(hold < 0.2 ? undefined : '180'); if (trick) expect(trick.clean).toBe(true);
+    }
+  });
+  it('remembers a stop asked for in the air', () => {
+    const m = start(slopes.packed, 'ski', 11); m.controls.jump = true; run(m, 0.5); m.controls.jump = false; run(m, 0.3); expect(m.air).toBe(true); m.controls.stop = true; run(m, 3.2); expect(m.speed).toBeLessThan(1);
+  });
+});

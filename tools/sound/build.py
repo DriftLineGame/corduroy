@@ -1,6 +1,6 @@
 """Turns CC0 field recordings into the seamless machine loops in public/audio.
 
-  python3 tools/sound/build.py RAW_DIR      (needs numpy, scipy and ffmpeg)
+  python3 tools/sound/build.py RAW_DIR [ski]      (needs numpy, scipy and ffmpeg)
 
 RAW_DIR holds the Freesound previews as <sound id>.mp3. Sources and authors are in CREDITS.md.
 Each loop gets a steady engine note, even loudness and a hidden 0.2 s run-up at both ends,
@@ -90,9 +90,31 @@ def loud(n, floor, lo=None, hi=None, least=0.35):
         if (j - k) * 0.05 > least: out.append(x[k * h:j * h])
         k = max(j, k + 1)
     print(f'    {name_of(n)}: {len(out)} parts, {sum(map(len, out)) / R:.1f} s'); return out
+def steps(name, n, count=8, slot=0.5, lo=70):
+    """Single footsteps, loudest and cleanest first, one every half second. Played one at a time."""
+    x = band(load(n), lo); h = int(0.01 * R); e = np.array([np.std(x[i:i + h]) for i in range(0, len(x) - h, h)]); found = []
+    for i in range(12, len(e) - 50):
+        if e[i] == e[max(0, i - 25):i + 25].max():
+            a = i  # back to where the foot first touches
+            while a > i - 18 and e[a - 1] > e[i] * 0.10: a -= 1
+            before = e[max(0, a - 8):a].mean() / e[i]; found.append((before, e[i], a))
+    mid = np.median([f[1] for f in found]); best = sorted(f for f in found if 0.6 * mid < f[1] < 3 * mid)[:count]
+    out = np.zeros(int(count * slot * R)); w = int((slot - 0.06) * R); fade = np.ones(w); fade[:220] = np.linspace(0, 1, 220); fade[-int(0.16 * R):] = np.linspace(1, 0, int(0.16 * R)) ** 2
+    for k, (_, _, a) in enumerate(best):
+        g = x[a * h:a * h + w] * fade; g = g / np.sqrt((g ** 2).mean()) * 0.075; out[int(k * slot * R):int(k * slot * R) + w] = np.tanh(g / 0.8) * 0.8
+    with tempfile.NamedTemporaryFile(suffix='.wav') as t:
+        wavfile.write(t.name, R, (out * 32767).astype(np.int16)); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', t.name, '-ac', '1', '-b:a', '96k', '-map_metadata', '-1', f'{OUT}/{name}.mp3'], check=True)
+    print(f'{name:14} {len(best)} of {len(found)} steps, peak {np.abs(out).max():.2f}')
 def name_of(n): return f'recording {n}'
 
+def skiing():
+    texture('ski-glide', [band(p, 260, 5200) for p in cut(592379, (1.75, 3.65))], secs=5, grain=0.7, smooth=0.25)
+    texture('ski-carve', [band(p, 220) for p in cut(592379, (0.40, 1.45), (4.0, 5.0))], secs=4, grain=0.4, smooth=0.14)
+    steps('steps-firm', 559459)
+    steps('steps-soft', 453168)
+
 if __name__ == '__main__':
+    if len(sys.argv) > 2: skiing(); sys.exit()  # only the skiing sounds
     # ---- snowcat: a big slow diesel on steel tracks
     engine('cat-idle', 565598, [(11, 42)], 42.6, 42.6, secs=7, grain=1.4)
     engine('cat-load', 165199, [(14, 24), (52, 59)], 79, 79, secs=7, grain=1.2)
@@ -109,3 +131,5 @@ if __name__ == '__main__':
     texture('truck-tires', [np.concatenate([a, a]) * 0.7 + np.concatenate([b, b]) * 0.7], secs=5, grain=1.0)
     texture('truck-pump', [band(p, 90, 7000) for p in cut(342463, (54.2, 56.3), (60.2, 62.4))], secs=4, grain=0.7, smooth=0.16)
     texture('snow-scrape', loud(382270, -38, 180), secs=5, grain=0.3, smooth=0.2)
+    # ---- on skis, on a board and on foot
+    skiing()

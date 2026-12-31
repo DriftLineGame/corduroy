@@ -1,11 +1,12 @@
 import type { MachineId, MachineState } from '../sim/machines';
+import type { PersonId, PersonState } from '../sim/skier';
 import type { Speed } from './clock';
 
 /**
  * A save is a small JSON header plus named binary blocks, gzipped.
  * Raise VERSION and add a step to MIGRATE whenever the shape changes. Never edit an old step.
  */
-export const VERSION = 4;
+export const VERSION = 5;
 export const SLOTS = ['1', '2', '3', '4', '5'] as const;
 export type SlotId = (typeof SLOTS)[number] | 'auto';
 
@@ -26,13 +27,15 @@ export interface Header {
   stars: number;
   /** Fly-camera position and direction: x, y, z, yaw, pitch. */
   camera: number[];
-  current: MachineId | 'fly';
+  current: MachineId | PersonId | 'fly';
   machines: MachineState[];
   /** Runs whose brush has been cleared, as a bit mask. */
   cleared: number;
   groomed: Record<string, { percent: number; grade: string }>;
   /** The to-do list: finished jobs, and the one the player picked. */
   jobs: { done: string[]; picked: string };
+  /** Where each person waits, their views, and the best trick and run times. */
+  riders: { people: PersonState[]; best: { trick: string; points: number; runs: Record<string, number> } };
 }
 export interface SaveData { head: Header; blocks: Record<string, Uint8Array> }
 export interface SlotInfo { id: SlotId; head: Header; thumb: string }
@@ -40,6 +43,8 @@ export interface SlotInfo { id: SlotId; head: Header; thumb: string }
 export type Raw = { head: any; blocks: Record<string, Uint8Array> };
 /** Step n turns a version n save into version n + 1. */
 export const MIGRATE: Record<number, (s: Raw) => Raw> = {
+  // v2.5 to 2.9 saves had machines only. The three people start in their usual places.
+  4: (s) => ({ head: { ...s.head, version: 5, riders: { people: [], best: { trick: '', points: 0, runs: {} } } }, blocks: s.blocks }),
   // v2.2 to 2.4 saves had no to-do list. Anyone who has groomed already knows the first three jobs.
   3: (s) => ({ head: { ...s.head, version: 4, jobs: { done: (s.head.groomed?.green?.percent ?? 0) > 15 ? ['drive', 'tools', 'pass'] : [], picked: '' } }, blocks: s.blocks }),
   // v2.0 and 2.1 saves had no close-up snow. The run and lot keep their depth and grade; ruts and piles start clean.

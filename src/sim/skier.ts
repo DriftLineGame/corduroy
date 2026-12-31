@@ -117,8 +117,12 @@ export class Skier {
   view = 0;
   /** A hockey stop in progress: which way the skis are thrown across, or 0. */
   private halt = 0;
+  /** Seconds a stop asked for in the air is remembered, so it happens on landing. */
+  private asked = 0;
   private backT = 0;
   sunk = 0;
+  /** 0 to 1: gliding through powder nobody has touched. */
+  private fresh = 0;
   readonly spec: GearSpec;
   private readonly surface: SnowSurface;
   private readonly f = new Vector3(); private readonly r = new Vector3(); private readonly a = new Vector3(); private readonly was = new Vector3();
@@ -139,6 +143,7 @@ export class Skier {
     this.edge = this.lean = this.tip = this.crouch = this.charge = this.tuck = this.wedge = this.skate = this.squash = this.spin = this.flip = this.spinV = this.flipV = this.grab = this.grabT = this.skid = this.cut = this.halt = 0;
     this.air = false; this.airT = 0; this.down = -1; this.tumble = 0; this.events.length = 0;
     this.trails[0].lift(); this.trails[1].lift();
+    this.fresh = 0;
     this.soak(1);
     this.p.y = this.ground(x, z);
     this.normal(1);
@@ -147,7 +152,10 @@ export class Skier {
   /** Snow height under the whole length of the skis, so single lumps do not kick. */
   private ground(x: number, z: number): number {
     const s = this.snow, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-    return (s.height(x, z) * 2 + s.height(x + fx * 0.7, z + fz * 0.7) + s.height(x - fx * 0.7, z - fz * 0.7) + s.height(x + fz * 0.3, z - fx * 0.3) + s.height(x - fz * 0.3, z + fx * 0.3)) / 6 - this.sunk;
+    // in untouched powder the skis ride at one depth, and must not climb out of the trench they are making
+    const even = this.fresh > 0.01 ? s.sample(s.surface, x, z) : 0;
+    const real = (s.height(x, z) * 2 + s.height(x + fx * 0.7, z + fz * 0.7) + s.height(x - fx * 0.7, z - fz * 0.7) + s.height(x + fz * 0.3, z - fx * 0.3) + s.height(x - fz * 0.3, z + fx * 0.3)) / 6;
+    return lerp(real, even, this.fresh) - this.sunk;
   }
   private normal(k: number): void {
     const { x, z } = this.p, e = 0.8, n = this.a.set(this.ground(x - e, z) - this.ground(x + e, z), 2 * e, this.ground(x, z - e) - this.ground(x, z + e)).normalize();
@@ -165,8 +173,12 @@ export class Skier {
 
   step(dt: number, temp: number): void {
     const c = this.controls;
+    if (c.stop) this.asked = 0.7;
     this.was.copy(this.v);
-    feel(this.snow, this.p.x, this.p.z, temp, this.feel);
+    // felt at the tips, which reach fresh snow first; under the boots it is already pressed
+    const ahead = Math.min(1.1, this.speed * 0.4);
+    feel(this.snow, this.p.x + Math.sin(this.heading) * ahead, this.p.z + Math.cos(this.heading) * ahead, temp, this.feel);
+    this.fresh = damp(this.fresh, this.snow.fine.state(this.p.x + Math.sin(this.heading) * ahead, this.p.z + Math.cos(this.heading) * ahead) > 0.02 ? 0 : this.feel.soft, 8, dt);
     this.soak(Math.min(1, dt * 5));
     this.squash = damp(this.squash, 0, 5, dt);
     if (this.down >= 0) this.fallen(dt);
@@ -177,6 +189,7 @@ export class Skier {
     if (Math.abs(this.p.x) > lim) { this.p.x = Math.sign(this.p.x) * lim; this.v.x = 0; }
     if (Math.abs(this.p.z) > lim) { this.p.z = Math.sign(this.p.z) * lim; this.v.z = 0; }
     if (this.down < 0) this.posture(dt);
+    this.asked = Math.max(0, this.asked - dt);
     c.stop = false;
   }
 
@@ -200,8 +213,9 @@ export class Skier {
     const way = Math.atan2(v.x, v.z), side = -Math.sign(this.edge);
     if (speed > 2) turn = clamp(hold / speed + (lerp(0.42, 0.16, clamp(F.grip, 0, 1)) * e - angDiff(this.heading, way) * side) * 5, 0, turn);
     turn *= side;
-    if (c.stop && speed > 1.5) this.halt = this.halt || (Math.abs(this.edge) > 0.1 ? Math.sign(this.edge) : 1);
+    if (this.asked > 0 && speed > 1.5) this.halt = this.halt || (Math.abs(this.edge) > 0.1 ? Math.sign(this.edge) : 1);
     if (this.halt) {
+      this.asked = 0;
       turn = clamp(angDiff(way - this.halt * 1.42, this.heading) * 9, -6.5, 6.5);
       if (speed < 0.6 || (!idle && speed < 2.5) || c.push < -0.4) this.halt = 0;
     }
@@ -224,7 +238,7 @@ export class Skier {
     this.skid = Math.abs(vs);
 
     // ---- along the skis: snow friction, air, brakes and skating
-    let slow = F.drag * G * (F.soft > 0 ? 1 - F.soft * (1 - S.plow) * 0.6 : 1) + this.sunk * 3.2 * S.plow + S.air * (1 - 0.52 * this.tuck) * speed * speed;
+    let slow = F.drag * G * (F.soft > 0 ? 1 - F.soft * (1 - S.plow) * 0.6 : 1) + this.sunk * (2.2 + 0.36 * speed) * S.plow + S.air * (1 - 0.52 * this.tuck) * speed * speed;
     this.wedge = damp(this.wedge, c.brake * (1 - smooth(7, 12, speed)), 7, dt);
     if (c.brake > 0) slow += c.brake * (0.09 + F.grip * 0.5) * G;
     slow += F.rough * 0.012 * G * Math.min(1, speed / 8);
@@ -289,9 +303,9 @@ export class Skier {
     // spin and flip with the stick; let go and the body unwinds to the nearest clean landing
     const near = (a: number, unit: number) => Math.round(a / unit) * unit - a;
     if (Math.abs(c.steer) > 0.25) this.spinV = damp(this.spinV, -c.steer * S.spin, 6, dt);
-    else this.spinV += (near(this.spin, PI) * 34 - this.spinV * 9) * dt;
+    else this.spinV += (near(this.spin, PI) * 95 - this.spinV * 17) * dt;
     if (Math.abs(c.push) > 0.45) this.flipV = damp(this.flipV, -c.push * 7.8, 8, dt);
-    else this.flipV += (near(this.flip, 2 * PI) * 26 - this.flipV * 7) * dt;
+    else this.flipV += (near(this.flip, 2 * PI) * 40 - this.flipV * 10) * dt;
     this.spin += this.spinV * dt; this.flip += this.flipV * dt;
     this.grab = damp(this.grab, c.grab && this.airT > 0.12 ? 1 : 0, 9, dt);
     if (this.grab > 0.6) this.grabT += dt;
