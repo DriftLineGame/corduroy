@@ -17,7 +17,7 @@ export interface Facts {
   /** The business. A gun is running, the season has started, guests ever, days reported, crew ever used, something rented. */
   gun: boolean; season: boolean; guests: number; reports: number; crew: boolean; rented: boolean;
   /** Runs without trees on them, how far the best overgrown run is cleared, evening skiing, what is owed, and the rating. */
-  runs: number; clearing: number; evening: boolean; loan: number; stars: number;
+  runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean;
 }
 export interface Job {
   id: string; title: string;
@@ -111,6 +111,16 @@ export const JOBS: Job[] = [
     done: (f) => f.evening, line: () => 'Light a run with towers and open in the evening',
   },
   {
+    id: 'park', title: 'Build a terrain park', machine: 'any', extra: true,
+    how: [[['options'], 'Mark out a park on the Build page, then place jumps, boxes and rails'], [['triangle'], 'Beside a jump in the snowcat: shape it out of the snow around it']],
+    done: (f) => f.park >= 3, line: (f) => `Things to ride in the park: ${f.park} of 3 in shape`,
+  },
+  {
+    id: 'peak', title: 'Lease the second mountain', machine: 'any', extra: true,
+    how: [[[], 'It costs a lot. Save up, then look on the Build page']],
+    done: (f) => f.peak, line: () => 'Save up for the second mountain on the Build page',
+  },
+  {
     id: 'run', extra: true, title: 'Ride Lantern from top to bottom', machine: 'ski',
     how: [[['r1'], 'Switch to the skis or the snowboard. They wait at the top'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
     done: (f) => f.ran > 0,
@@ -133,10 +143,7 @@ export const JOBS: Job[] = [
   },
 ];
 
-export const LATER: [string, string][] = [
-  ['Terrain park', 'Jumps and rails to build and groom.'],
-  ['The mountain next door', 'A second peak with its own lift.'],
-];
+export const LATER: [string, string][] = [];
 /** The first jobs that "skip the lesson" passes over. */
 const LESSON = ['drive', 'tools', 'pass'];
 

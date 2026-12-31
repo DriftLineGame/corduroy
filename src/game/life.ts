@@ -1,3 +1,4 @@
+import { FEATURE, deckAt, isJump } from '../resort/park';
 import * as THREE from 'three/webgpu';
 import { CELL, HALF, LOT, N, PATHS, PEAK, ROAD_PATH, nearest, type Path as RunPath } from '../world/layout';
 import { ropeAt } from '../world/liftline';
@@ -240,6 +241,21 @@ export class Life {
     const f = this.fig; f.kind = kind; f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.a = f.b = row[kind][pose] ?? 0; f.t = 0; f.seed = seed; f.gx = f.gz = 0;
     this.crowd.put(f, close);
   }
+  /** Riders slide along boxes and rails, and fly a little off jumps that are in shape. */
+  private hop(o: One): number {
+    const P = this.r.s.park;
+    if (!P || o.run !== P.run || o.state !== 'ski') return 0;
+    for (const q of P.items) {
+      const F = FEATURE[q.kind], a = Math.sin(q.yaw), b = Math.cos(q.yaw), dx = o.x - q.x, dz = o.z - q.z, s = dx * a + dz * b, w = Math.abs(dx * b - dz * a), fly = isJump(q.kind) ? 9 : 0;
+      if (s < -F.up - 1 || s > F.down + 1 + fly) continue;
+      const g = this.w.snow;
+      if (!fly) { if (w > F.wide / 2 + 0.5) continue; const l = (F.up + F.down) / 2, y0 = g.height(q.x - a * l, q.z - b * l), y1 = g.height(q.x + a * l, q.z + b * l), t = clamp((s + l) / (2 * l), 0, 1), edge = Math.min(1, s + F.up + 1, F.down + 1 - s); return Math.max(0, (y0 + (y1 - y0) * t + deckAt(q.kind, t) - g.height(o.x, o.z)) * edge); }
+      if (w > F.wide / 2 || s < 0 || s > fly || o.v < 5) continue;
+      const u = s / fly, y0 = g.height(q.x, q.z), y1 = g.height(q.x + a * fly, q.z + b * fly);
+      return Math.max(0, y0 + (y1 - y0) * u + 2.6 * u * (1 - u) - g.height(o.x, o.z));
+    }
+    return 0;
+  }
   private draw(eye: THREE.Vector3): void {
     const f = this.fig, g = this.w.snow, base = this.w.base, wide = base.wide;
     for (const o of this.people) {
@@ -251,7 +267,7 @@ export class Life {
         const c = (o.up ? this.w.base2! : base).chair(o.chair, this.c), k = Math.min(1, o.t / 0.7), s = (o.seat ? 0.29 : -0.29) * (o.up ? 1 : wide), y = c.p.y - 2.33 - 0.45, ground = g.height(c.p.x, c.p.z);
         f.x = c.p.x + Math.cos(c.yaw) * s; f.z = c.p.z - Math.sin(c.yaw) * s; f.y = ground + (y - ground) * k; f.yaw = c.yaw; f.a = K.stand; f.b = K.chair; f.t = k;
       } else {
-        f.y = g.height(o.x, o.z);
+        f.y = g.height(o.x, o.z) + this.hop(o);
         // skis and boots follow the slope; the board model stands sideways
         if (d2 < 130 * 130) { const e = 0.7, gx = (g.height(o.x + e, o.z) - g.height(o.x - e, o.z)) / (2 * e), gz = (g.height(o.x, o.z + e) - g.height(o.x, o.z - e)) / (2 * e); f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); }
         f.yaw = o.yaw - (o.kind === 'board' ? Math.PI / 2 : 0);

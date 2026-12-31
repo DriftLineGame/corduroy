@@ -14,6 +14,7 @@ export const MODELS = {
   lodge: 'models/base_b.glb',
   lift: 'models/lift.glb',
   sled: 'models/sled.glb',
+  park: 'models/park.glb',
   props: 'models/props.glb',
   crowdSki: 'models/crowd_ski.glb',
   crowdBoard: 'models/crowd_board.glb',

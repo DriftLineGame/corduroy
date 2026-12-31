@@ -5,6 +5,7 @@ import type { Post, Wall } from '../world/solids';
 import { angDiff, clamp, damp, lerp, smooth } from '../world/noise';
 import { Stroke } from '../render/strokes';
 import { SnowSurface } from './machines';
+import type { Slide } from './slide';
 import { Trail, snowKind, type Marks } from './tools';
 
 const G = 9.81, PI = Math.PI;
@@ -82,6 +83,7 @@ export interface SkiEvent { type: 'jump' | 'land' | 'trick' | 'crash' | 'up' | '
  * A skier or snowboarder on the real snow surface. Gravity pulls down the hill, edges bend the path as hard as the
  * snow can hold, and whatever the snow cannot hold turns into a skid.
  */
+const NONE: readonly Slide[] = [];
 export class Skier {
   readonly p = new Vector3();
   readonly v = new Vector3();
@@ -124,6 +126,9 @@ export class Skier {
   /** 0 to 1: gliding through powder nobody has touched. */
   private fresh = 0;
   readonly spec: GearSpec;
+  /** Boxes and rails that can be ridden, and the one being ridden now. */
+  slides: readonly Slide[] = NONE;
+  on: Slide | null = null; private slid = 0; private slidFar = 0;
   private readonly surface: SnowSurface;
   private readonly f = new Vector3(); private readonly r = new Vector3(); private readonly a = new Vector3(); private readonly was = new Vector3();
   private readonly trails = [new Trail(1.3), new Trail(1.3)];
@@ -141,7 +146,7 @@ export class Skier {
     this.p.set(x, 0, z); this.v.set(0, 0, 0);
     this.heading = heading; this.switched = false;
     this.edge = this.lean = this.tip = this.crouch = this.charge = this.tuck = this.wedge = this.skate = this.squash = this.spin = this.flip = this.spinV = this.flipV = this.grab = this.grabT = this.skid = this.cut = this.halt = 0;
-    this.air = false; this.airT = 0; this.down = -1; this.tumble = 0; this.events.length = 0;
+    this.air = false; this.airT = 0; this.down = -1; this.tumble = 0; this.events.length = 0; this.on = null; this.slid = 0;
     this.trails[0].lift(); this.trails[1].lift();
     this.fresh = 0;
     this.soak(1);
@@ -182,6 +187,7 @@ export class Skier {
     this.soak(Math.min(1, dt * 5));
     this.squash = damp(this.squash, 0, 5, dt);
     if (this.down >= 0) this.fallen(dt);
+    else if (this.on) this.grind(dt);
     else if (this.air) this.fly(dt);
     else this.ride(dt);
     // stay on the map
@@ -267,6 +273,7 @@ export class Skier {
 
     // ---- move, and stay on the snow unless it drops away
     this.p.addScaledVector(v, dt);
+    if (speed > 2.5 && this.mount(false)) return;
     const g = this.ground(this.p.x, this.p.z), gap = this.p.y - g;
     this.charge = c.jump ? Math.min(1, this.charge + dt / 0.55) : this.charge;
     if (!c.jump && this.charge > 0) return this.leap();
@@ -276,13 +283,16 @@ export class Skier {
     // the ground falls away faster than legs can follow: a natural lip
     if (gap > 0.004 && into - Math.min(0, before) > 1.15 + 0.5 * this.crouch && speed > 5) { this.lift(); return; }
     if (gap > 0.16) { this.lift(); return; }
+    // a longer curve, like a built jump: a body falling freely would by now be further above the snow than legs can reach
+    this.free = Math.max(0, this.free + Math.max(-1, into - G * this.n.y * dt)); this.reach = this.free > 0 ? this.reach + this.free * dt : 0;
+    if (this.reach > 0.06 && speed > 5) { v.addScaledVector(this.n, this.free - into); this.lift(); return; }
     if (into < -0.8) { this.squash = Math.min(1, this.squash + -into / 7); if (into < -2) this.events.push({ type: 'bump', force: -into / 6 }); }
     v.addScaledVector(this.n, -into);
     this.p.y = g;
   }
-  private wobble = 0;
+  private wobble = 0; private free = 0; private reach = 0;
 
-  private lift(): void { this.air = true; this.airT = 0; this.spin = this.flip = this.spinV = this.flipV = this.grabT = 0; this.trails[0].lift(); this.trails[1].lift(); }
+  private lift(): void { this.air = true; this.free = this.reach = 0; this.airT = 0; this.spin = this.flip = this.spinV = this.flipV = this.grabT = 0; this.trails[0].lift(); this.trails[1].lift(); }
   private leap(): void {
     const up = this.spec.pop * (0.55 + 0.75 * this.charge) * (1 - 0.35 * this.feel.soft);
     this.v.addScaledVector(this.n, up * 0.4); this.v.y += up * 0.75;
@@ -311,11 +321,63 @@ export class Skier {
     if (this.grab > 0.6) this.grabT += dt;
     this.charge = 0; this.cut = 0; this.skid = 0; this.skate = damp(this.skate, 0, 8, dt); this.wedge = damp(this.wedge, 0, 8, dt);
     this.edge = damp(this.edge, 0, 4, dt);
+    if (v.y < 0.5 && this.mount(true)) return;
     const g = this.ground(this.p.x, this.p.z);
     if (this.p.y > g) return;
     this.p.y = g;
     this.normal(1);
     this.land();
+  }
+
+  /** Get onto a box or rail: slide on at its start, or come down on it from above. */
+  private mount(air: boolean): boolean {
+    const { p, v } = this, flat = Math.hypot(v.x, v.z);
+    for (const o of this.slides) {
+      const s = o.along(p.x, p.z), w = Math.abs(o.off(p.x, p.z));
+      if (s < -0.3 || s > o.len - 0.4 || w > o.half + (air ? 0.4 : 0.55)) continue;
+      const straight = (v.x * o.ux + v.z * o.uz) / Math.max(flat, 0.1), top = o.top(s);
+      if (straight < 0.8 || (air ? p.y > top + 0.08 || p.y < top - 0.45 : s > 0.9)) continue;
+      if (air) {
+        const over = Math.abs(this.flip - Math.round(this.flip / (2 * PI)) * 2 * PI);
+        if (over > 1.2) continue;
+        this.heading += this.spin; this.slidFar += Math.abs(Math.round(this.spin / PI)); this.spin = this.flip = 0; this.air = false; this.airT = 0;
+      }
+      this.on = o; this.slid = 0; this.squash = Math.max(this.squash, 0.35); this.charge = 0; this.halt = 0;
+      const go = v.x * o.ux + v.z * o.uz; v.set(o.ux * go, 0, o.uz * go);
+      this.trails[0].lift(); this.trails[1].lift();
+      this.events.push({ type: 'land', force: 0.45 });
+      return true;
+    }
+    return false;
+  }
+  /** Sliding along a box or rail. Turn the stick to slide it sideways, Cross to pop off. */
+  private grind(dt: number): void {
+    const o = this.on!, { p, v, n } = this, c = this.controls, way = Math.atan2(o.ux, o.uz);
+    let go = v.x * o.ux + v.z * o.uz;
+    const s0 = o.along(p.x, p.z), hill = (o.top(s0 + 0.4) - o.top(s0 - 0.4)) / 0.8;
+    go += (-G * hill - Math.sign(go) * 0.5) * dt;
+    const s = s0 + go * dt, w = o.off(p.x, p.z) * Math.exp(-6 * dt);
+    this.slid += dt;
+    p.x = o.o.x + o.ux * (s - o.len / 2) + o.uz * w; p.z = o.o.z + o.uz * (s - o.len / 2) - o.ux * w; p.y = o.top(s);
+    v.set(o.ux * go, 0, o.uz * go);
+    // skis turn across the rail with the stick, and come straight again when it is let go
+    const back = Math.abs(angDiff(this.heading, way)) > PI / 2 ? PI : 0;
+    this.heading += clamp(angDiff(way + back - c.steer * 1.45, this.heading) * 8, -7, 7) * dt;
+    n.set(-o.ux * hill, 1, -o.uz * hill).normalize();
+    this.edge = damp(this.edge, 0, 6, dt); this.cut = 0; this.skid = 0; this.skate = this.wedge = 0;
+    this.charge = c.jump ? Math.min(1, this.charge + dt / 0.55) : this.charge;
+    const pop = !c.jump && this.charge > 0, end = s >= o.len;
+    if (!pop && !end && go > 0.6) return;
+    this.on = null;
+    const across = Math.abs(Math.sin(angDiff(this.heading, way))) > 0.6, points = Math.round((40 + s * 9 + (across ? 60 : 0) + this.slidFar * 70) / 10) * 10;
+    if (s > o.len * 0.5) this.events.push({ type: 'trick', force: 0, trick: { name: `${across ? 'Boardslide' : 'Slide'} on the ${o.o.kind === 'box' ? 'box' : 'rail'}`, points, clean: end || pop, air: this.slid } });
+    this.slidFar = 0;
+    v.y = go * hill;
+    if (go <= 0.6 && !end) { p.x += o.uz * (o.half + 0.5); p.z -= o.ux * (o.half + 0.5); }
+    if (pop) { this.leap(); return; }
+    this.lift();
+    // the board swings straight again before it touches down
+    const off = angDiff(way + back, this.heading); this.heading += off; this.spin = -off;
   }
 
   private land(): void {
@@ -398,7 +460,7 @@ export class Skier {
 
   /** Leave tracks. Call after stepping; ds-based, so it does not depend on the frame rate. */
   work(marks: Marks): void {
-    if (this.air || this.down >= 0) return;
+    if (this.air || this.on || this.down >= 0) return;
     const { p, r } = this, v = this.speed;
     const ds = Math.hypot(p.x - this.px, p.z - this.pz);
     if (ds < 0.18) return;
@@ -425,7 +487,9 @@ export class Skier {
   collide(posts: readonly Post[], walls: readonly Wall[]): void {
     const p = this.p, R = 0.28;
     let nx = 0, nz = 0, depth = 0;
+    if (this.on) return;
     for (const o of posts) {
+      if (o.low && this.air) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = R + o.r;
       if (d < min && min - d > depth) { depth = min - d; nx = d > 1e-4 ? dx / d : 1; nz = d > 1e-4 ? dz / d : 0; }
     }

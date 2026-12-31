@@ -3,7 +3,7 @@ import type { Condition, Seg } from './trails';
 import type { Local } from './data';
 
 /** Everything that can please or annoy a guest. Each one is something that really happened to them. */
-export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park';
+export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park' | 'worn';
 interface Say { cap: number; text: string[] }
 /** {run} and {place} are filled in. cap is the most a cause can move someone's rating. */
 export const SAY: Record<Cause, Say> = {
@@ -35,6 +35,7 @@ export const SAY: Record<Cause, Say> = {
   parking: { cap: 0.6, text: ['Took forever to find a parking spot', 'The parking lot was full of snow'] },
   closed: { cap: 0.6, text: ['A run I wanted was closed'] },
   park: { cap: 0.6, text: ['The jumps are so good', 'Best little terrain park around'] },
+  worn: { cap: 0.5, text: ['The jumps on {run} were falling apart', 'The park on {run} needs reshaping'] },
 };
 
 export interface Felt { v: number; run: string; seg: number; n: number }
@@ -45,7 +46,7 @@ export interface Guest {
 }
 export interface Review { day: number; stars: number; text: string; who: string; cause: Cause; run: string; x: number; z: number; local?: string }
 
-export interface OpenRun { id: string; name: string; rating: Rating; len: number; c: Condition; riders: number; peak?: boolean }
+export interface OpenRun { id: string; name: string; rating: Rating; len: number; c: Condition; riders: number; peak?: boolean; /** How good the terrain park on it is. */ fun?: number }
 export interface Scene {
   runs: OpenRun[]; dark: boolean; crowdAt: number;
 }
@@ -62,7 +63,7 @@ export function choose(g: Guest, S: Scene, r: () => number): OpenRun | null {
   let best: OpenRun | null = null, top = -1e9;
   for (const o of S.runs) {
     const hard = o.rating === 'green' ? 0 : o.rating === 'blue' ? 1 : 2, d = hard - g.skill;
-    const v = (d > 0 ? -d * 2.2 : d * 0.55) + r() * 0.9 - o.riders / 260 + o.c.fresh * (g.skill > 0 ? 2.4 : -0.3) + o.c.groomed * 0.3 - o.c.ice * 0.8 - (g.run === o.id && S.runs.length > 1 ? 0.3 : 0);
+    const v = (d > 0 ? -d * 2.2 : d * 0.55) + r() * 0.9 - o.riders / 260 + o.c.fresh * (g.skill > 0 ? 2.4 : -0.3) + o.c.groomed * 0.3 - o.c.ice * 0.8 - (g.run === o.id && S.runs.length > 1 ? 0.3 : 0) + (g.young && o.fun ? 1.4 * o.fun : 0);
     if (v > top) { top = v; best = o; }
   }
   return best;

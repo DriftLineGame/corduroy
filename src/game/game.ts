@@ -1,3 +1,4 @@
+import { shapeOf } from '../resort/park';
 import * as THREE from 'three/webgpu';
 import { Btn, Input } from '../input/input';
 import { Pipeline } from '../render/pipeline';
@@ -800,6 +801,7 @@ export class Game {
       // someone left behind finishes sliding, then waits
       if (!now && s.speed < 0.05 && !(p.ski && (p.ski.air || p.ski.down >= 0))) continue;
       const posts = this.ob.near(s.p.x, s.p.z, 5), walls = this.parked(s.p.x, s.p.z, 14);
+      if (p.ski) { p.ski.slides = this.hill.slides; for (const o of this.hill.slides) if (Math.abs(o.o.x - s.p.x) + Math.abs(o.o.z - s.p.z) < 30) o.rest(this.world.snow); }
       for (let k = 0; k < n; k++) {
         if (!now && p.ski) p.ski.controls.brake = 1;
         s.step(h, this.temp);
@@ -984,7 +986,7 @@ export class Game {
   facts(): Facts {
     const m = this.me, cat = m?.tiller ? m : this.machines[0], R = this.hill.resort, S = R.s, s = this.scores.score('green'), p = cat.body.p;
     return {
-      machine: m ? m.kind : (this.who?.id ?? null), gun: S.guns.some((g) => (g.on || g.auto) && !!R.hydrantFor(g.x, g.z)), season: S.phase !== 'before' || S.year > 0, guests: S.total, reports: S.reports.length + S.history.length, crew: S.hired.length > 0, rented: S.rigs.some((g) => !!g.rent) || S.guns.some((g) => !!g.rent) || S.towers.some((g) => !!g.rent), runs: Math.max(S.runs.filter((id) => !this.hill.trails.brush(id)).length, 1), clearing: Math.max(this.hill.trails.cleared('blue'), this.hill.trails.cleared('black')) * 100, evening: S.evening, loan: S.loan, stars: S.stars, ran: this.ran.size, onTop: this.lap.run !== '', trick: this.landed, away: Math.hypot(p.x - PARKING.cat[0], p.z - PARKING.cat[1]), tiller: !!m?.tiller?.on, blade: !!m?.blade.isDown,
+      machine: m ? m.kind : (this.who?.id ?? null), gun: S.guns.some((g) => (g.on || g.auto) && !!R.hydrantFor(g.x, g.z)), season: S.phase !== 'before' || S.year > 0, park: S.park?.items.filter((o) => shapeOf(this.world.snow, o) > 0.8).length ?? 0, peak: !!S.peak, guests: S.total, reports: S.reports.length + S.history.length, crew: S.hired.length > 0, rented: S.rigs.some((g) => !!g.rent) || S.guns.some((g) => !!g.rent) || S.towers.some((g) => !!g.rent), runs: Math.max(S.runs.filter((id) => !this.hill.trails.brush(id)).length, 1), clearing: Math.max(this.hill.trails.cleared('blue'), this.hill.trails.cleared('black')) * 100, evening: S.evening, loan: S.loan, stars: S.stars, ran: this.ran.size, onTop: this.lap.run !== '', trick: this.landed, away: Math.hypot(p.x - PARKING.cat[0], p.z - PARKING.cat[1]), tiller: !!m?.tiller?.on, blade: !!m?.blade.isDown,
       onLantern: !!m && this.runAt(m.body.p.x, m.body.p.z)?.id === 'green', streak: cat.tiller?.streak ?? 0, groomed: s.percent, grade: s.grade, lot: lotCleared(this.world.snow),
     };
   }

@@ -1,3 +1,4 @@
+import { FEATURE, PARK, isJump, shapeOf, type FeatureKind } from '../resort/park';
 import type { Game } from '../game/game';
 import type { Tab } from './screens';
 import { PEAK, PATHS, RUNS, ratingOf, type Rating } from '../world/layout';
@@ -49,6 +50,8 @@ export interface Alert { text: string; tab?: Tab; act?: [string, () => void] }
 export function alerts(g: Game): Alert[] {
   const R = g.hill.resort, s = R.s, out: Alert[] = [], e = s.event, cash = R.cash;
   if (e?.kind === 'race' && e.state === 'offered') out.push({ text: `The ski club wants to race on ${RUNS.find((r) => r.id === e.run)?.name} on ${dateText(Math.floor(e.until / 24))}. It must be 95% groomed at grade A by 9:00. Prize ${money(e.prize)}`, act: ['Accept the race', () => R.accept(true)] });
+  if (e?.kind === 'contest' && e.state === 'offered') out.push({ text: `Riders want a contest in your park on ${dateText(Math.floor(e.until / 24))}. It needs four things to ride, 80% in shape at 9:00. You earn ${money(e.prize)}`, act: ['Hold the contest', () => R.accept(true)] });
+  if (e?.kind === 'contest' && e.state === 'on') out.push({ text: `Park contest at 9:00 on ${dateText(Math.floor(e.until / 24))}. Have four things to ride, 80% in shape` });
   if (e?.kind === 'race' && e.state === 'on') out.push({ text: `Race on ${RUNS.find((r) => r.id === e.run)?.name} at 9:00 on ${dateText(Math.floor(e.until / 24))}. Groom it to 95% at grade A the night before` });
   if (e?.kind === 'rescue') out.push({ text: `Someone is hurt on ${RUNS.find((r) => r.id === e.run)?.name}. Reach them on skis or the snowmobile`, tab: 'Map' });
   if (e?.kind === 'tow') out.push({ text: 'A car is stuck on the access road. Tow it with the truck', tab: 'Map' });
@@ -150,7 +153,7 @@ const pick = { task: 'groom' as Task, target: '', hand: 'nell', rig: '' };
 export function crewPage(g: Game): HTMLElement {
   const R = g.hill.resort;
   const box: HTMLElement = live(g, 'div.two', () => {
-    const s = R.s, P = pick, targets: [string, string][] = P.task === 'groom' || P.task === 'spread' ? RUNS.filter((r) => !R.trails.brush(r.id)).map((r) => [r.id, r.name]) : P.task === 'clear' ? RUNS.filter((r) => R.trails.brush(r.id)).map((r) => [r.id, r.name]) : P.task === 'fix' ? s.rigs.map((r) => [r.uid, MODEL[r.model].name]) : [['', P.task === 'lift' ? 'Chairlift' : 'Parking lot']];
+    const s = R.s, P = pick, targets: [string, string][] = P.task === 'groom' || P.task === 'spread' ? RUNS.filter((r) => !R.trails.brush(r.id)).map((r) => [r.id, r.name]) : P.task === 'clear' ? RUNS.filter((r) => R.trails.brush(r.id)).map((r) => [r.id, r.name]) : P.task === 'fix' ? s.rigs.map((r) => [r.uid, MODEL[r.model].name]) : [['', P.task === 'lift' ? 'Chairlift' : P.task === 'park' ? 'Terrain park' : 'Parking lot']];
     if (!targets.some(([id]) => id === P.target)) P.target = targets[0]?.[0] ?? '';
     const need = R.needs(P.task), rigs = s.rigs.filter((r) => need.includes(MODEL[r.model].kind));
     if (!rigs.some((r) => r.uid === P.rig)) P.rig = rigs.find((r) => !r.busy)?.uid ?? rigs[0]?.uid ?? '';
@@ -253,6 +256,11 @@ export function buildPage(g: Game): HTMLElement {
     return [
       h('div', null, h('h2', null, 'New runs'), item('Plan a run', 'Draw it on the map from the top of the lift. You see the slope, the trees and the price before you pay', 'Draw a run', 0, () => { g.map.far = false; g.menus.push(planScreen(g)); }),
         s.peak ? item(`Plan a run on ${PEAK.name}`, 'From the top of the summit lift. It has to end at that lift, or on another run', 'Draw it', 0, () => { g.map.far = true; g.menus.push(planScreen(g)); }) : null,
+        h('h2', { style: 'margin-top:1.2rem' }, 'Terrain park'), ...(!s.park ? [quiet(`Jumps, boxes and rails on one of your runs. It brings younger guests, who want it kept in shape. ${money(PARK.buy)} to mark it out.`), ...RUNS.filter((r) => !R.trails.brush(r.id)).map((r) => item(`Park on ${r.name}`, `${Math.round(PATHS[r.id].len)} m long`, 'Mark it out', PARK.buy, () => say(R.buyPark(r.id), `Park on ${r.name}`)))] : [
+          quiet(`On ${RUNS.find((r) => r.id === s.park!.run)?.name}. ${s.park.items.length} of ${PARK.most} places used.`),
+          ...s.park.items.map((o) => { const v = shapeOf(g.world.snow, o), F = FEATURE[o.kind]; return h('div.kit', null, h('p', null, h('b', null, F.name), h('small', null, `${Math.round(v * 100)}% in shape${v < 0.7 ? isJump(o.kind) ? '. Shape it with the snowcat' : '. Walk to it and reset it' : ''}`)), h('div.acts', null, button('Take it down', () => { R.dropFeature(o.uid); g.hill.stale = true; redo(box, 'Terrain'); }, { key: o.uid, note: isJump(o.kind) ? undefined : `${money(F.buy / 2)} back` }))); }),
+          ...(Object.keys(FEATURE) as FeatureKind[]).map((k) => item(FEATURE[k].name, FEATURE[k].note, 'Place one', FEATURE[k].buy, () => { g.resume(); if (g.at !== -2) g.go(-2); g.hill.take(k); }, !!g.hill.load || s.park!.items.length >= PARK.most)),
+          s.park.items.length ? null : choice('Move it to', RUNS.filter((r) => !R.trails.brush(r.id)).map((r) => [r.id, r.name] as [string, string]), s.park.run, (v) => say(R.buyPark(v), 'Move it to'))]),
         h('h2', { style: 'margin-top:1.2rem' }, 'Snowmaking and light'), item('Water hydrant', `Snow guns within ${HYDRANT.reach} m can use it. Carry it to its place, then press Triangle`, 'Place one', HYDRANT.buy, () => { g.resume(); if (g.at !== -2) g.go(-2); g.hill.take('hydrant'); }, !!g.hill.load),
         quiet(`Portable snow guns and light towers are in the garage. The map shows what they reach.`),
         h('h2', { style: 'margin-top:1.2rem' }, 'The base'), ...(Object.keys(EXTRAS) as Extra[]).map((id) => { const E = EXTRAS[id], n = s.extras[id] ?? 0, max = id === 'lot' || id === 'bay' ? 3 : 1; return item(E.name, n >= max ? 'Built' : `${E.note}${n ? `. You have ${n}` : ''}`, n >= max ? 'Built' : 'Build', n >= max ? 0 : E.buy, () => say(R.buy('extra', id), E.name), n >= max); })),

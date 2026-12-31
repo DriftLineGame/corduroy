@@ -66,8 +66,8 @@ class Halo {
   hide(): void { this.mesh.visible = false; }
 }
 
-export type Prop = 'gun' | 'gun_head' | 'gun2' | 'gun2_head' | 'hydrant' | 'tower' | 'car_a' | 'car_b' | 'car_c' | 'toboggan';
-const MOST: Record<Prop, number> = { gun: 6, gun_head: 6, gun2: 20, gun2_head: 20, hydrant: 40, tower: 60, car_a: 40, car_b: 40, car_c: 40, toboggan: 2 };
+export type Prop = 'gun' | 'gun_head' | 'gun2' | 'gun2_head' | 'hydrant' | 'tower' | 'car_a' | 'car_b' | 'car_c' | 'toboggan' | 'box' | 'rail' | 'kink' | 'pole';
+const MOST: Record<Prop, number> = { gun: 6, gun_head: 6, gun2: 20, gun2_head: 20, hydrant: 40, tower: 60, car_a: 40, car_b: 40, car_c: 40, toboggan: 2, box: 12, rail: 12, kink: 12, pole: 48 };
 /** Where each gun's head turns, metres up. */
 export const PIVOT: Record<string, number> = { gun: 1.426, gun2: 1.736 };
 
@@ -84,7 +84,7 @@ export class Gear {
 
   async build(): Promise<void> {
     const look: MachineLook = { snow: TSL.uniform(0.12) }, mats = new Map<string, THREE.Material>();
-    const props = (await model('props')).scene, sled = (await model('sled')).scene;
+    const props = (await model('props')).scene, sled = (await model('sled')).scene, park = (await model('park')).scene;
     const material = (src: THREE.MeshStandardMaterial, k: Prop): THREE.Material => {
       const key = src.name.startsWith('lens_lamp') ? (k === 'tower' ? 'tower' : 'lamp') : src.name;
       let m = mats.get(key);
@@ -97,7 +97,7 @@ export class Gear {
       return m;
     };
     for (const k of Object.keys(MOST) as Prop[]) {
-      const node = (k === 'toboggan' ? sled : props).getObjectByName(k);
+      const node = (k === 'toboggan' ? sled : k === 'box' || k === 'rail' || k === 'kink' || k === 'pole' ? park : props).getObjectByName(k);
       if (!node) throw new Error(`props model has no part called ${k}`);
       node.updateWorldMatrix(true, true);
       const inv = node.matrixWorld.clone().invert(), parts: ConstructorParameters<typeof Stock>[1] = [], heads = new Set<THREE.Object3D>();

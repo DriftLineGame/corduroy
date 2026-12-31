@@ -1,4 +1,4 @@
-// Plays the running of the hill with a simulated controller. node tools/play/day.cjs open|crew|year|peak [OUTDIR]
+// Plays the running of the hill with a simulated controller. node tools/play/day.cjs open|crew|year|peak|park [OUTDIR]
 (async () => {
   const [part = 'open', out] = process.argv.slice(2), t0 = Date.now();
   const g = await require('./pad.cjs')({ preset: 'low', size: '640x360', query: 'webgl&test&lite' });
@@ -78,6 +78,21 @@
     await g.axes(0.75, 0.66, 0, 0); await g.frames(110); await g.axes(0, 0, 0, 0); await g.tap('cross'); await g.axes(0, 1, 0, 0); await g.frames(70); await g.axes(0, 0, 0, 0); await g.tap('cross'); const line = await g.ev(() => document.querySelector('.advice').textContent); ok('points go on the map', !/Add points/.test(line), line); await g.tap('square'); await g.tap('circle'); ok('and Circle leaves', await g.ev(() => /Build/.test(document.querySelector('.tabs .on')?.textContent || '')));
     // a save from before the business existed
     const okOld = await g.ev(async () => { game.menus.clear(); game.resume(); const s = game.snapshot('3'); s.head.version = 5; s.head.day = 22; s.head.hour = 13; delete s.head.resort; delete s.blocks.gone; const m = (await import('/src/game/save.ts')).migrate(s); await game.restore(m); return [game.clock.day, game.clock.time, game.hill.resort.s.phase, game.machines.length]; }); ok('a v3 save opens with a fresh business', okOld[0] === 22 && okOld[2] === 'before' && okOld[3] === 2, okOld.join());
+  }
+  if (part === 'park') {
+    await snow(); await g.ev(() => { game.hill.resort.book.put(0, 'Loan', 9e4); game.pause('Build'); }); ok('a park can be marked out', await press('Mark it out')); await g.frames(3); await g.ev(() => game.menus.clear());
+    const at = (m) => g.ev(async (m) => { const p = (await import('/src/world/layout.ts')).PATHS.green; let i = 0; while (p.s[i] < m) i++; return [p.x[i], p.z[i], Math.atan2(p.x[i + 4] - p.x[i], p.z[i + 4] - p.z[i])]; }, m);
+    const place = async (name, m, back) => {
+      await g.ev(() => game.pause('Build')); await g.ev((n) => { const b = [...document.querySelectorAll('.kit')].find((e) => e.querySelector('b')?.textContent === n && /Place one/.test(e.textContent)); b?.querySelector('[data-f]').click(); }, name); await wait(() => game.at === -2 && !game.swap);
+      const [x, z, a] = await at(m); await g.ev(([x, z, a, back]) => { const w = game.folk.all[0]; w.sim.place(x - Math.sin(a) * back, z - Math.cos(a) * back, a); w.settle(); }, [x, z, a, back]); await g.frames(30); const t = await prompt(); await g.tap('triangle'); await g.frames(8); return t;
+    };
+    const j = await place('Small jump', 120, 4.9); ok('carried a jump there', /Put the small jump/.test(j), j); const b = await place('Box', 160, 4.4); ok('and a box', /box/.test(b), b); const r = await place('Kinked rail', 205, 7.4); ok('and a rail', /rail/.test(r), r);
+    ok('all three stand', await g.ev(() => game.hill.resort.s.park.items.length === 3), await g.ev(() => JSON.stringify(game.hill.resort.s.park.items.map((o) => o.kind))));
+    const [x, z, a] = await at(116); await g.ev(() => game.go(0)); await wait(() => game.at === 0 && !game.swap); await g.ev(([x, z, a]) => { const m = game.machines[0]; m.place(x + Math.cos(a) * 7, z - Math.sin(a) * 7, a); m.settle(); }, [x, z, a]); await g.frames(25); const t = await prompt(); ok('the snowcat can shape it', /Shape the small jump/.test(t), t);
+    for (let i = 0; i < 4; i++) { await g.tap('triangle'); await g.frames(14); } ok('in shape', await g.ev(() => game.hill.resort.fun > 0.5), await prompt());
+    if (out) { await g.ev(([x, z, a]) => { game.at = -1; game.fly.set([x + Math.sin(a) * 22 + 9, game.world.snow.height(x, z) + 2.4, z + Math.cos(a) * 22, a + 0.45, -0.06]); }, [x, z, a]); await g.frames(12); await g.shot(`${out}/park-1.jpg`); }
+    await g.ev(() => game.go(-3)); await wait(() => game.at === -3 && !game.swap); const [bx, bz, ba] = await at(138); await g.ev(([x, z, a]) => { const s = game.folk.all[1].sim; s.place(x, z, a); s.v.set(Math.sin(a) * 8, -1.6, Math.cos(a) * 8); }, [bx, bz, ba]); ok('riding the box', await wait(() => !!game.folk.all[1].sim.on, 20000)); if (out) await g.shot(`${out}/park-2.jpg`);
+    await g.ev(async () => { await game.save('3'); }); await g.ev(() => game.loadSlot('3')); await wait(() => game.playing && !game.swap); ok('kept in the save', await g.ev(() => game.hill.resort.s.park.items.length === 3 && game.hill.resort.fun > 0.4));
   }
   if (part === 'peak') {
     await g.ev(() => { const R = game.hill.resort; R.book.put(0, 'Loan', 9e5); game.pause('Build'); }); ok('the second mountain is for sale', await press('Lease it')); await g.frames(4);

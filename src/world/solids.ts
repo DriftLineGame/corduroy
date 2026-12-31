@@ -2,7 +2,7 @@ import { BUILDINGS, GARAGE, WORKSHOP } from './layout';
 import type { LiftLine } from './liftline';
 
 /** Something solid to bump into: a circle at x, z. */
-export interface Post { x: number; z: number; r: number }
+export interface Post { x: number; z: number; r: number; /** Part of a box or rail, which riders may be on top of. */ low?: boolean }
 /** A solid box standing on the ground, turned by rot about its middle. */
 export interface Wall { x: number; z: number; w: number; d: number; rot: number }
 
