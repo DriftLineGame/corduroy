@@ -254,7 +254,8 @@ export class Skier {
     this.skate = damp(this.skate, skating ? 1 : 0, 6, dt);
     if (skating) {
       this.stride += dt * 1.15;
-      v.addScaledVector(f, want * 2.7 * (1 - speed / 6.2) * (0.6 + 0.4 * Math.abs(Math.sin(this.stride * PI))) * (F.soft > 0.5 ? 0.75 : 1) * dt);
+      // slow snow takes a harder push, or a start in slush would hardly move
+      v.addScaledVector(f, want * (2.7 + Math.min(1.6, F.drag * G) * 0.9) * (1 - speed / 6.2) * (0.6 + 0.4 * Math.abs(Math.sin(this.stride * PI))) * (F.soft > 0.5 ? 0.75 : 1) * dt);
     }
     // standing still stays still: edges hold you on the hill
     if (v.length() < 0.25 && !skating && (c.brake > 0.1 || Math.abs(f.y) < F.drag + 0.05)) v.multiplyScalar(Math.exp(-14 * dt));

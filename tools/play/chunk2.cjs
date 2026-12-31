@@ -38,7 +38,7 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
     console.log('groomed the whole green run in', (t / 1000).toFixed(1), 's of computer time');
     const hud = await g.ev(() => document.querySelector('.score').textContent); await wait(700);
     const a = await s(); console.log(JSON.stringify(a), '| HUD:', hud); ok(a.percent > 90 && 'SA'.includes(a.grade), 'grade', a.grade, a.percent);
-    await g.tap('options'); await g.frames(3); await g.ev(() => [...document.querySelectorAll('.menus [data-f]')].find((b) => /title/i.test(b.textContent)).click()); await g.p.waitForSelector('.title-screen .item', { timeout: 20000 });
+    await g.tap('options'); await g.frames(3); a.marks = (await s()).marks; await g.ev(() => [...document.querySelectorAll('.menus [data-f]')].find((b) => /title/i.test(b.textContent)).click()); await g.p.waitForSelector('.title-screen .item', { timeout: 20000 });
     ok((await g.ev(() => document.querySelector('.menus .focus').textContent)).startsWith('Continue'), 'title offers Continue');
     ok((await g.ev(() => game.scores.score('green').percent)) < 40, 'title scene is its own');
     await g.tap('cross'); await g.p.waitForFunction('game.playing', null, { timeout: 20000 }); const b = await s(); console.log(JSON.stringify(b));

@@ -7,6 +7,8 @@
 - Guests walk from the lot to a ticket booth with two windows, wait their turn and buy a ticket. People with season passes go straight to the lift.
 - A roped line leads to the lift. Guests walk it two by two, wait at the red board, step up once the chair ahead has passed, and sit down when theirs arrives.
 - Skiers no longer slide sideways when they start a run.
+- You get moving much faster on skis in wet snow.
+- New optional job: haul something on the trailer.
 
 ## 12.6 – The trailer
 - A flat trailer waits beside the garage. Back a truck up to it and press Triangle to hitch it.

@@ -17,7 +17,7 @@ export interface Facts {
   /** The business. A gun is running, the season has started, guests ever, days reported, crew ever used, something rented. */
   gun: boolean; season: boolean; guests: number; reports: number; crew: boolean; rented: boolean;
   /** Runs without trees on them, how far the best overgrown run is cleared, evening skiing, what is owed, and the rating. */
-  runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean;
+  runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean; /** Something is on the trailer behind a truck. */ hauled: boolean;
 }
 export interface Job {
   id: string; title: string;
@@ -104,6 +104,11 @@ export const JOBS: Job[] = [
     id: 'loan', title: 'Pay off the loan', machine: 'any', extra: true,
     how: [[['options'], 'It goes down every Saturday. Pay extra on the Money page']],
     done: (f) => f.loan <= 0, line: (f) => `$${Math.round(f.loan).toLocaleString('en-CA')} left on the loan`,
+  },
+  {
+    id: 'trailer', title: 'Haul something on the trailer', machine: 'any', extra: true,
+    how: [[['l2'], 'Back a truck up to the trailer beside the garage'], [['triangle'], 'Hitch it, then put a snow gun on it by hand, or ride a snowmobile up the ramp']],
+    done: (f) => f.hauled, line: () => 'Hitch the trailer beside the garage and load something',
   },
   {
     id: 'evening', title: 'Open for night skiing', machine: 'any', extra: true,

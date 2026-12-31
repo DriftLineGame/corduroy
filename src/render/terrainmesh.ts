@@ -162,9 +162,10 @@ export class Ground {
       const add = vec2(0).toVar();
       If(heaped.greaterThan(0.01), () => {
         const gp = clamp(xz.add(HALF).div(2), 0, N - 1.001), c = floor(gp), t = gp.sub(c), ix = int(c.x), iz = int(c.y);
-        const L = (a: number, b: number) => textureLoad(tex.height, ivec2(ix.add(a), iz.add(b)), int(0)).r;
-        const a = L(0, 0).toVar(), b = L(1, 0).toVar(), e = L(0, 1).toVar(), g = L(1, 1).toVar();
-        add.assign(vec2(mix(b.sub(a), g.sub(e), t.y), mix(e.sub(a), g.sub(b), t.x)).mul(0.5).sub(slope).mul(heaped));
+        // read from the slope map, not the height map: this shader is already at the limit of 16 textures
+        const L = (a: number, b: number) => textureLoad(tex.slope, ivec2(ix.add(a), iz.add(b)), int(0)).ba;
+        const o = L(0, 0).toVar();
+        add.assign(vec2(mix(o.x, L(0, 1).x, t.y), mix(o.y, L(1, 0).y, t.x)).mul(0.5).sub(slope).mul(heaped));
       });
       return add;
     })());

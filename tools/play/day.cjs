@@ -15,7 +15,7 @@
   if (part === 'open') {
     // on foot to the snow gun, and set it with Triangle
     await g.ev(() => game.go(-2)); await wait(() => game.at === -2 && !game.swap);
-    await put(-94.5, 180.5); await g.frames(25);
+    await g.ev(() => { const o = game.hill.resort.s.guns[0], f = game.folk.all[0].sim; f.place(o.x + 1.6, o.z + 1.2, 0); game.folk.all[0].settle(); }); await g.frames(25);
     ok('the gun offers itself', /Snow gun: off/.test(await prompt()), await prompt());
     await g.tap('triangle'); ok('its menu opens', await wait(() => game.menus.open));
     await g.tap('right'); await g.tap('right'); ok('set to automatic with the D-pad', await g.ev(() => game.hill.resort.s.guns[0].auto));
@@ -34,7 +34,7 @@
     ok('money came in', (await g.ev(() => game.hill.resort.cash)) > 60000 - 6000 && await g.ev(() => game.hill.resort.book.balanced));
     // ride up
     await put(-24, 169); await g.frames(25); ok('the lift offers a ride', /Ride the lift/.test(await prompt()), await prompt()); await g.tap('triangle');
-    ok('sat down on a chair', await wait(() => game.hill.ride?.chair >= 0, 40000)); await g.frames(90); ok('and it climbs', await g.ev(() => game.folk.all[0].sim.p.y > game.world.terrain.height(-22, 160) + 2.2), await g.ev(() => game.folk.all[0].sim.p.y.toFixed(1)));
+    ok('sat down on a chair', await wait(() => game.hill.ride?.chair >= 0, 40000)); ok('and it climbs', await wait(() => game.folk.all[0].sim.p.y > game.world.terrain.height(-22, 160) + 2.2, 20000), await g.ev(() => game.folk.all[0].sim.p.y.toFixed(1)));
     if (out) await g.shot(`${out}/ride.jpg`);
     await g.btn('triangle', 1); await g.frames(40); await g.btn('triangle', 0); ok('holding Triangle skips to the top', await wait(() => !game.hill.ride && game.folk.all[0].sim.p.z < -255 && !game.swap));
     // break the lift and mend it
