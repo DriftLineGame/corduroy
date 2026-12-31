@@ -85,6 +85,12 @@ export class Ground {
     // piles, windrows and ruts: real snow from the simulation, 25 cm cells
     const pUV = (xz: Node) => xz.add(HALF).div(0.25).add(0.5).div(fine.res);
     const close = (xz: Node) => { const p = xz.sub(fine.centre).abs(); return smoothstep(fine.reach, fine.reach - 6, max(p.x, p.y)); };
+    // a blade is a clean edge that 25 cm cells cannot follow: beside it, read the snow a little further from the face
+    const beside = (xz: Node) => {
+      const p = xz.sub(fine.blade.xy), n = fine.blade.zw, a = dot(p, n), u = p.x.mul(n.y).sub(p.y.mul(n.x)).abs();
+      const move = a.greaterThan(0.11).select(max(float(0.34).sub(a), 0), a.greaterThan(-0.44).select(float(-0.44).sub(a), 0));
+      return xz.add(n.mul(move).mul(step(u, fine.bladeHalf)));
+    };
     const LUMP = 1 / 1.3;
     const m = (this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0 }));
     const P = attribute('aPatch', 'vec4');
@@ -102,7 +108,7 @@ export class Ground {
       const h = heightAt(w);
       const uv = nUV(w);
       const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, cell));
-      const f = texture(fine.tex, pUV(w)).level(0).rg.mul(close(w)).mul(smoothstep(2.2, 0.9, cell)).toVar();
+      const f = texture(fine.tex, pUV(beside(w))).level(0).rg.mul(close(w)).mul(smoothstep(2.2, 0.9, cell)).toVar();
       // loose snow is lumpy
       const lump = texture(detail, w.mul(LUMP)).level(1).b.sub(0.45).mul(smoothstep(0.03, 0.25, f.g)).mul(0.30);
       return vec3(w.x, h.add(d.mul(smoothstep(0.12, 0.02, f.g))).add(f.r).add(lump), w.y);
@@ -119,7 +125,8 @@ export class Ground {
     // plain expressions: three keeps any node that is used twice in one temporary
     const q = surf.r, ice = surf.g, bump = surf.b;
     const shut = close(xz);
-    const f1 = texture(fine.tex, pUV(xz)).rg.mul(shut);
+    const near = beside(xz);
+    const f1 = texture(fine.tex, pUV(near)).rg.mul(shut);
     const loose = smoothstep(0.015, 0.12, f1.g), scraped = smoothstep(-0.55, -0.9, f1.g);
     const depth = max(surf.a.mul(surf.a).mul(2).add(f1.r), 0);
     const uv = nUV(xz);
@@ -141,7 +148,7 @@ export class Ground {
     sl = sl.add(vec2(cos(xz.x.mul(1.9).add(d1.a.mul(9))), sin(xz.y.mul(1.7).add(d1.b.mul(7)))).mul(bump.mul(0.10)).mul(smoothstep(160, 30, dist)));
 
     // shape of piles and ruts, and the chunks they are made of
-    const fx = vec2(1 / fine.res, 0), fz = vec2(0, 1 / fine.res), fu = pUV(xz);
+    const fx = vec2(1 / fine.res, 0), fz = vec2(0, 1 / fine.res), fu = pUV(near);
     const fd = vec2(texture(fine.tex, fu.add(fx)).r.sub(texture(fine.tex, fu.sub(fx)).r), texture(fine.tex, fu.add(fz)).r.sub(texture(fine.tex, fu.sub(fz)).r)).div(0.5).mul(shut);
     sl = sl.add(fd.clamp(-1.6, 1.6).mul(smoothstep(62, 30, dist)));
     const c1 = texture(detail, xz.mul(LUMP)), c2 = texture(detail, xz.mul(1 / 0.47).add(0.37));

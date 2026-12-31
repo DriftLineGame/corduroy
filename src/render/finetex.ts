@@ -17,6 +17,10 @@ export class FineTexture {
   /** Metres from the centre at which the close-up snow has faded out. */
   readonly reach = (RES * FINE) / 2 - GO * FINE - 1;
   readonly res = RES;
+  /** The working blade: middle of its edge, and the way its face looks, on the map. */
+  readonly blade = uniform(new THREE.Vector4(1e6, 1e6, 0, 1));
+  /** Half its length, metres. */
+  readonly bladeHalf = uniform(1);
   private readonly stage: THREE.DataTexture;
   private ci = -1e6; private cj = -1e6;
   private readonly region = new THREE.Box2();

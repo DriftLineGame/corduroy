@@ -50,22 +50,25 @@ Models face +Z, and their +X is the machine's **left**.
 
 ## Decisions
 
-- **Snow:** one grid of 2 m cells holds the truth (depth, density, quality, direction, ice, bumps) and is what gets saved. Near the camera, tool marks are drawn at high resolution on top.
+- **Snow** has two layers. A grid of 2 m cells holds depth, density, quality, direction, ice and bumps for the whole hill. Where a machine has worked, 25 cm cells (`finesnow.ts`) add the exact shape: heaps, rows, ruts and scraped ground. Physics, drawing and saves all use the sum of both, so wheels rest on what you see.
+- **Snow mass is conserved.** Moving snow moves kilograms. Old fine tiles fold back into the grid without the surface jumping.
+- **Pushing** (`Blade` in `tools.ts`) works in a small moving window: cut what is above the edge, put it in front of the face, then let it slump with the blade as a wall. Snow gets past only round the ends, or over the top once the heap is that high. `snowKind(temp)` decides wet or dry.
+- **The truck's push is eased.** With real numbers it stalled in half a metre of heavy snow, so its load drag is under half of what it should be.
 - **Physics** runs in steps of 1/120 s at most, whatever the frame rate. Snow work happens per distance travelled, so grooming does not depend on frame rate either. Parked machines sleep.
-- **The blade floats.** "Down" holds the edge 13 cm above the tracks' own level, which skims off humps. In the simulated full groom, digging down to 4 cm dropped the grade from S to B.
+- **The snowcat's blade levels itself.** At its normal setting it skims humps and never takes the bed too thin for a good groom. Lowering it with the D-pad digs.
 - **A clean pass** is 90 m in a row that is straight, slow enough and overlaps the last pass.
 - **Lights** come on at dusk and go off at sunrise by themselves. The quick wheel overrides that until the next change.
 - **Anti-aliasing on High is MSAA**, not the TAA in the brief. TAA was not tried, so compare the two on the iPad if fine lines shimmer.
 - **See-through materials** must blend into the normals target (`setBlendMode` in `pipeline.ts`), or they leave dark squares.
 - **Sound** is synthesized, so there are no audio files or licences. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
-- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 2, and old versions step up through `MIGRATE` in `save.ts`.
+- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 3, and old versions step up through `MIGRATE` in `save.ts`.
 - **Triangle does nothing yet**, so it is not shown anywhere.
 
 ## Testing
 
 | Command | What it checks |
 |---|---|
-| `npm test` | Snow, blade, plow, grading, physics, collisions, reset, cameras, saves, migration, clock |
+| `npm test` | Snow, blade, plow, grading, physics, collisions, ground contact, pushing, reset, cameras, saves, migration, clock |
 | `node tools/play/chunk2.cjs drive`, `groom` or `sound` | Driving and tools by controller; groom the green run, save, load, reload, export, import; sound levels |
 | `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
 | `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |

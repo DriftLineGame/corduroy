@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3 – Snow you can push
+- Snow now moves at the blade the moment it touches. It heaps up against the face, rolls forward, spills off the ends and leaves rows behind.
+- Turn the blade and the snow slides off to that side.
+- A full blade slows the machine: the snowcat drops from about 20 to 12 km/h.
+- Wet snow stands tall and is heavy. Dry snow runs out flat and smokes. Packed snow only shaves off.
+- The plow scrapes down to bare asphalt, and what it moves stays where you leave it.
+- Grooming keeps its old setting, feel and grade.
+
 ## 2.2 – Wheels on the snow
 - Tyres and tracks now rest on the snow you can see. Tyres used to sit about 20 cm deep; now it is around 1 cm on firm snow, and at most a few centimetres on bumps.
 - Each truck wheel moves on its own spring, and tyres feel bumps along their whole contact patch.

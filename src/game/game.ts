@@ -10,6 +10,7 @@ import { FlyCam } from './flycam';
 import { MachineCam } from './machinecam';
 import { Obstacles } from './obstacles';
 import { Perf } from './perf';
+import { snowKind } from '../sim/tools';
 import { SLOTS, VERSION, decode, store, type SaveData, type SlotId, type SlotInfo } from './save';
 import { saveSettings, type Settings } from './settings';
 import { World } from './world';
@@ -561,13 +562,16 @@ export class Game {
       if (m.tiller.drop > 0.9 && v > 0.5) make(26, () => { b.at((Math.random() * 2 - 1) * m.tiller!.half * 0.95, 0.25, -4.3, P); this.spray.emit(P, -f.x * 1.2, 0.8, -f.z * 1.2, 0.30, 0.17, 0.9); });
       make(v * 4 * deep, () => { b.at(Math.random() < 0.5 ? 1.4 : -1.4, 0.35, -2.4, P); this.spray.emit(P, -f.x * v * 0.5, 1.3, -f.z * v * 0.5, 0.22, 0.24, 0.8); });
     } else make(v * 3 * deep, () => { b.at(Math.random() < 0.5 ? 0.85 : -0.85, 0.15, -2.0, P); this.spray.emit(P, -f.x * v * 0.3, 0.9 + v * 0.08, -f.z * v * 0.3, 0.22, 0.22, 0.8); });
-    if (m.blade.working && v > 0.6) {
-      const s = m.blade.spec, side = m.blade.yaw > 0.06 ? 1 : m.blade.yaw < -0.06 ? -1 : 0;
-      make(8 + v * 5, () => {
-        const u = side || (Math.random() < 0.5 ? 1 : -1);
-        m.blade.edge(b, u * (0.7 + Math.random() * 0.4), 0.2, P);
-        P.y += 0.25;
-        this.spray.emit(P, f.x * v * 0.8 + f.z * u * v * 0.5, 0.7 + v * 0.16, f.z * v * 0.8 - f.x * u * v * 0.5, 0.25 + s.height * 0.12, 0.26, 0.8);
+    if (m.blade.heap > 0.04 && v > 0.4) {
+      // powder and crumbs tumble down the front of the heap; dry snow smokes, wet snow hardly does
+      const B = m.blade, s = B.spec, { wet, dry } = snowKind(this.temp), big = Math.min(1, B.heap / s.height), loose = (1 - 0.75 * wet) * (1 + 0.8 * dry);
+      make((10 + v * 11) * (0.35 + big) * loose, () => {
+        const u = Math.random() * 2 - 1, out = B.yaw > 0.06 ? 1 : B.yaw < -0.06 ? -1 : Math.sign(u);
+        const edge = Math.random() < 0.35;
+        B.edge(b, edge ? out * (0.85 + Math.random() * 0.3) : u, 0.25 + Math.random() * 0.8, P);
+        P.y = this.world.snow.height(P.x, P.z) + 0.06;
+        const side = edge ? out * v * 0.45 : u * 0.4;
+        this.spray.emit(P, f.x * v * 0.9 + f.z * side, 0.35 + v * 0.14 + dry * 0.3, f.z * v * 0.9 - f.x * side, 0.12 + s.height * 0.12 + big * 0.10, 0.22, 0.6 + dry * 0.4);
       });
     }
   }
@@ -612,6 +616,11 @@ export class Game {
       v.sync(m, dt, b.set + (bare + 0.02 - e.y));
       glow(v, k === this.at && m.lights);
       this.world.trees.part(k, m);
+      if (k === this.at || (this.at < 0 && !k)) {
+        const F = this.world.fine, l = b.edge(m.body, 1, 0, this.tmp), lx = l.x, lz = l.z, r = b.edge(m.body, -1, 0, this.tmp), d = Math.hypot(lx - r.x, lz - r.z) || 1;
+        F.bladeHalf.value = b.heap > 0.02 ? d / 2 : -1;
+        F.blade.value.set((lx + r.x) / 2, (lz + r.z) / 2, -(lz - r.z) / d, (lx - r.x) / d);
+      }
     });
     const on = this.at >= 0 && this.machines[this.at].lights;
     this.rig.set(on);
