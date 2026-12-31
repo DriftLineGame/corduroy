@@ -73,7 +73,9 @@ export class SnowSurface implements Surface {
 /** A rounded bar: two ends in model space and a thickness. */
 export interface Bar { x0: number; z0: number; x1: number; z1: number; r: number }
 
-export type MachineId = 'cat' | 'truck';
+/** Each machine's own id. The two old ones are 'cat' and 'truck'; bought and rented ones get a number as well. */
+export type MachineId = string;
+export type Kind = 'cat' | 'truck' | 'sled' | 'mulcher';
 export interface MachineState {
   id: MachineId; p: number[]; q: number[]; travel: number[];
   blade: { set: number; goal: number; yaw: number; load: number };
@@ -83,6 +85,13 @@ export interface MachineState {
 export abstract class Machine {
   abstract readonly id: MachineId;
   abstract readonly name: string;
+  abstract readonly kind: Kind;
+  /** Which entry of the catalogue this is. */
+  model = '';
+  /** Size against the old machine it is based on. */
+  size = 1;
+  /** Broken down or out of fuel: it can only crawl. */
+  limp = false;
   readonly body: Body;
   readonly surface: SnowSurface;
   readonly blade: Blade;
@@ -113,6 +122,8 @@ export abstract class Machine {
     this.travel = new Float64Array(spec.units);
   }
 
+  /** Throttle after breakdowns and an empty tank. */
+  protected get gas(): number { return this.controls.throttle * (this.limp ? 0.3 : 1); }
   protected abstract drive(unit: number, v: number): number;
   protected abstract control(dt: number): void;
   protected abstract tracks(marks: Marks, ds: number): void;
@@ -143,13 +154,13 @@ export abstract class Machine {
 
   /** Snow work, done in short steps of distance so it does not depend on the frame rate. */
   work(marks: Marks, temp: number): void {
-    const p = this.body.p;
+    const p = this.body.p, bare = this.kind === 'sled' || this.kind === 'mulcher';
     this.body.axes();
     const ds = this.fv.copy(p).sub(this.lastP).dot(this.body.forward);
     if (Math.abs(ds) < 0.12) { if (this.tiller) this.tiller.chime = false; return; }
     this.lastP.copy(p);
     if (Math.abs(ds) > 3) return; // teleported
-    this.blade.work(this.snow, this.body, marks, ds, temp);
+    if (!bare) this.blade.work(this.snow, this.body, marks, ds, temp);
     this.tracks(marks, ds);
     this.tiller?.work(this.snow, this.body, marks, ds, this.body.speed, temp);
   }
@@ -275,32 +286,49 @@ const box = (m: number, w: number, h: number, l: number): [number, number, numbe
 const SQUASH_CAT = 0.045;
 export const SQUASH_TRUCK = 0.10;
 
-/** The old snowcat: heavy, loud, 20 km/h, steers with its tracks. Unit 0 is the left track (+x). */
+interface CatMake { name: string; kind: Kind; size: number; mass: number; top: number; power: number; force: number; long: number; side: number; blade: number; tiller: number; best: number }
+/** Tracked machines. Widths are half widths in metres; long and side are how hard the tracks hold. */
+export const CATS: Record<string, CatMake> = {
+  cat: { name: 'Old snowcat', kind: 'cat', size: 1, mass: 6800, top: 5.56, power: 68000, force: 27000, long: 0.68, side: 0.36, blade: 2.78, tiller: 4.08, best: 4.7 },
+  cat2: { name: 'Mid-size snowcat', kind: 'cat', size: 1.08, mass: 8600, top: 6.4, power: 115000, force: 40000, long: 0.80, side: 0.42, blade: 3.15, tiller: 5.0, best: 5.6 },
+  cat3: { name: 'Winch snowcat', kind: 'cat', size: 1.16, mass: 11500, top: 7.3, power: 210000, force: 70000, long: 1.05, side: 0.52, blade: 3.6, tiller: 6.0, best: 6.6 },
+  mulcher: { name: 'Forestry mulcher', kind: 'mulcher', size: 1.04, mass: 9800, top: 3.4, power: 120000, force: 56000, long: 0.95, side: 0.48, blade: 1.75, tiller: 0, best: 0 },
+};
+
+/** Snowcats and the mulcher: heavy, and steered with their tracks. Unit 0 is the left track (+x). */
 export class Snowcat extends Machine {
-  readonly id = 'cat' as const;
-  readonly name = 'Old snowcat';
+  readonly id: MachineId;
+  readonly name: string;
+  readonly kind: Kind;
+  private readonly make: CatMake;
+  /** The mulcher's drum: turning or not, and how fast it is going, 0 to 1. */
+  drum = false; spin = 0;
   override readonly bars: Bar[] = [
     { x0: -1.05, z0: 1.55, x1: 1.05, z1: 1.55, r: 0.95 }, { x0: -1.05, z0: 0, x1: 1.05, z1: 0, r: 0.95 }, { x0: -1.05, z0: -1.55, x1: 1.05, z1: -1.55, r: 0.95 },
     { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.3 }, { x0: -3.95, z0: -3.75, x1: 3.95, z1: -3.75, r: 0.4 }];
   protected shape(): void { this.bladeBar(this.bars[3]); }
   static readonly TOP = 5.56;
+  private get heft(): number { return this.body.spec.mass / 6800; }
   private cmd = 0;
   private turn = 0;
   private readonly tl = new Trail(0.7); private readonly tr = new Trail(0.7);
 
-  constructor(snow: SnowGrid) {
-    const c: BodySpec['contacts'] = [];
+  constructor(snow: SnowGrid, id: MachineId = 'cat', model = 'cat') {
+    const M = CATS[model], g = M.size, c: BodySpec['contacts'] = [];
     for (const u of [0, 1]) {
-      const x = u ? -1.36 : 1.36;
-      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z, unit: u, belt: 0.35 });
-      c.push({ x, y: 0.31, z: 2.1, unit: u }, { x, y: 0.33, z: -2.15, unit: u });
+      const x = (u ? -1.36 : 1.36) * g;
+      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z: z * g, unit: u, belt: 0.35 * g });
+      c.push({ x, y: 0.31 * g, z: 2.1 * g, unit: u }, { x, y: 0.33 * g, z: -2.15 * g, unit: u });
     }
     super(snow, {
-      mass: 6800, com: [0, 0.82, -0.05], inertia: box(6800, 2.6, 1.9, 4.8), contacts: c, squash: SQUASH_CAT, damping: 0.5,
-      units: 2, unitMass: 1300, gripLong: 0.68, gripSide: 0.36, sinkDrag: 0.45, roll: 0.045,
+      mass: M.mass, com: [0, 0.82 * g, -0.05], inertia: box(M.mass, 2.6 * g, 1.9 * g, 4.8 * g), contacts: c, squash: SQUASH_CAT, damping: 0.5,
+      units: 2, unitMass: (1300 * M.mass) / 6800, gripLong: M.long, gripSide: M.side, sinkDrag: 0.45, roll: 0.045,
     }, 0.34, 470,
-    new Blade({ half: 2.78, z: 3.16, height: 1.12, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: 0.42, scrape: false }),
-    new Tiller(4.08, -3.6, 4.7));
+    new Blade({ half: M.blade, z: 3.16 * g, height: 1.12 * g, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: M.kind === 'mulcher' ? 0 : 0.42, scrape: false }),
+    M.tiller ? new Tiller(M.tiller, -3.6 * g, M.best) : undefined);
+    this.id = id; this.model = model; this.make = M; this.name = M.name; this.kind = M.kind; this.size = g;
+    for (const b of this.bars) { b.x0 *= g; b.x1 *= g; b.z0 *= g; b.z1 *= g; b.r *= g; }
+    const back = this.bars[4], w = M.tiller ? M.tiller - 0.13 : 1; back.x0 = -w; back.x1 = w; if (!M.tiller) back.z0 = back.z1 = -2;
   }
 
   protected control(dt: number): void {
@@ -308,45 +336,46 @@ export class Snowcat extends Machine {
     const v = this.body.speed, speed = Math.abs(v);
     // the brake stops it first, and only then backs up; the throttle does the same the other way
     const rolling = c.brake > 0.05 && v > 0.35 ? 1 : c.throttle > 0.05 && v < -0.35 ? -1 : 0;
-    const want = this.hand || rolling ? 0 : c.throttle * Snowcat.TOP - c.brake * 3.4;
+    const want = this.hand || rolling ? 0 : this.gas * this.make.top - c.brake * (this.limp ? 1.2 : 3.4);
     const rate = (Math.abs(want) > Math.abs(this.cmd) ? 3.2 : rolling ? 7 * Math.max(0.35, c.brake, c.throttle) : 3.6) * dt;
     this.cmd += Math.max(-rate, Math.min(rate, want - this.cmd));
     // backing up, the stick swings the tail the way you push it, the same as the truck
     const back = v < -0.3 || (this.cmd < -0.3 && v < 0.3) ? -1 : 1;
-    const turn = this.hand ? 0 : c.steer * back * (0.84 - 0.24 * Math.min(1, speed / Snowcat.TOP));
+    const turn = this.hand ? 0 : c.steer * back * (0.84 - 0.24 * Math.min(1, speed / this.make.top));
     this.turn += (turn - this.turn) * Math.min(1, dt * 9);
     // tracks scrub sideways and eat most of a turn, so the machine is swung to the rate that was asked for.
     // With the stick let go it holds its line
-    const b = this.body, spin = b.w.dot(b.up), T = Math.max(-90000, Math.min(90000, (-this.turn - spin) * 170000)) * b.grounded * Math.min(1, speed + Math.abs(this.turn) * 4);
+    const b = this.body, spin = b.w.dot(b.up), T = Math.max(-90000 * this.heft, Math.min(90000 * this.heft, (-this.turn - spin) * 170000 * this.heft)) * b.grounded * Math.min(1, speed + Math.abs(this.turn) * 4);
     if (!this.hand) b.torque.addScaledVector(b.up, T);
     const still = this.cmd === 0 && Math.abs(this.turn) < 0.02;
     for (let u = 0; u < 2; u++) this.body.locked[u] = still && Math.abs(this.body.unitV[u]) < 0.35 ? 1 : 0;
     const push = Math.abs(this.body.unitF[0]) + Math.abs(this.body.unitF[1]);
-    const strain = Math.min(1, push / 30000 + (this.tiller!.on ? this.tiller!.effort * 0.35 : 0));
+    const strain = Math.min(1, push / (30000 * this.heft) + (this.tiller?.on ? this.tiller.effort * 0.35 : 0) + this.spin * 0.25);
     this.strain += (strain - this.strain) * Math.min(1, dt * 5);
-    const work = Math.max(Math.abs(c.throttle), Math.abs(c.brake), Math.abs(this.turn) * 0.7, this.tiller!.on ? 0.75 : 0);
-    const rpm = 0.2 + 0.68 * work - 0.16 * this.strain * work + 0.04 * (speed / Snowcat.TOP);
+    const work = Math.max(Math.abs(c.throttle), Math.abs(c.brake), Math.abs(this.turn) * 0.7, this.tiller?.on || this.drum ? 0.75 : 0);
+    const rpm = 0.2 + 0.68 * work - 0.16 * this.strain * work + 0.04 * (speed / this.make.top);
     this.rpm += (rpm - this.rpm) * Math.min(1, dt * 3);
-    this.fuel = Math.max(0.05, this.fuel - dt * (0.4 + this.strain) * 3e-5);
+    this.spin += ((this.drum && !this.limp ? 1 : 0) - this.spin) * Math.min(1, dt * 1.6);
+    if (this.kind === 'mulcher') this.blade.goal = this.drum ? this.blade.spec.down : this.blade.spec.up;
   }
 
   protected drive(unit: number, v: number): number {
-    const want = this.cmd + (unit ? -this.turn : this.turn) * 1.36;
+    const want = this.cmd + (unit ? -this.turn : this.turn) * 1.36 * this.size;
     // the tiller takes its share of the engine
-    const power = 68000 * (1 - (this.tiller!.on ? 0.2 * this.tiller!.effort : 0));
+    const power = this.make.power * (1 - (this.tiller?.on ? 0.2 * this.tiller.effort : 0));
     // the inner track feeds power to the outer one, so turning does not stall the machine
-    const cap = Math.min(27000, (power * (1 + Math.abs(this.turn) * 2)) / Math.max(0.8, Math.abs(v)));
-    return Math.max(-cap, Math.min(cap, (want - v) * 60000));
+    const cap = Math.min(this.make.force, (power * (1 + Math.abs(this.turn) * 2)) / Math.max(0.8, Math.abs(v)));
+    return Math.max(-cap, Math.min(cap, (want - v) * 60000 * this.heft));
   }
 
   protected tracks(marks: Marks, ds: number): void {
-    const b = this.body, hidden = this.tiller!.drop > 0.95 && ds > 0;
+    const b = this.body, hidden = !!this.tiller && this.tiller.drop > 0.95 && ds > 0, g = this.size;
     for (const u of [0, 1]) {
-      const x = u ? -1.36 : 1.36, t = u ? this.tr : this.tl;
+      const x = (u ? -1.36 : 1.36) * g, t = u ? this.tr : this.tl;
       if (b.load[u * 7] <= 0) { t.lift(); continue; }
       const slip = Math.min(1, Math.abs(b.slip[u * 7 + 2]) / 1.5);
-      for (let z = -1.95; z <= 1.95; z += 0.2) for (let dx = -0.58; dx <= 0.6; dx += 0.193) {
-        const p = b.at(x + dx, Math.abs(z) > 1.6 ? 0.12 : 0, z, this.a);
+      for (let z = -1.95 * g; z <= 1.95 * g; z += 0.2) for (let dx = -0.58 * g; dx <= 0.6 * g; dx += 0.193) {
+        const p = b.at(x + dx, Math.abs(z) > 1.6 * g ? 0.12 : 0, z, this.a);
         this.surface.press(p.x, p.z, p.y);
       }
       for (const z of [-1.4, 0, 1.4]) for (const dx of [-0.4, 0.4]) {
@@ -354,7 +383,7 @@ export class Snowcat extends Machine {
         this.snow.wear(k, (0.012 + 0.10 * slip) * Math.min(1, Math.abs(ds) * 2) * (hidden ? 0.3 : 1));
       }
       if (hidden) { t.lift(); continue; }
-      const l = b.at(x + 0.62, 0, -1.7, this.a), r = b.at(x - 0.62, 0, -1.7, this.b);
+      const l = b.at(x + 0.62 * g, 0, -1.7 * g, this.a), r = b.at(x - 0.62 * g, 0, -1.7 * g, this.b);
       const soft = Math.min(1, 0.45 + this.surface.sink(l.x, l.z) * 6);
       t.mark(marks, l.x, l.z, r.x, r.z, Stroke.CatTrack, soft, ds);
     }
@@ -362,9 +391,16 @@ export class Snowcat extends Machine {
 }
 
 /** The old 4x4 with a plow: quicker, lighter, happy on the lot and road, nervous on hills. Units: FL, FR, RL, RR. */
+interface TruckMake { name: string; size: number; mass: number; force: number; power: number; top: number; blade: number; height: number }
+export const TRUCKS: Record<string, TruckMake> = {
+  truck: { name: 'Old plow truck', size: 1, mass: 2700, force: 4300, power: 42000, top: 23, blade: 1.18, height: 0.78 },
+  truck2: { name: 'Heavy plow truck', size: 1.2, mass: 5200, force: 10500, power: 118000, top: 24, blade: 1.8, height: 0.98 },
+};
 export class Truck extends Machine {
-  readonly id = 'truck' as const;
-  readonly name = 'Old plow truck';
+  readonly id: MachineId;
+  readonly name: string;
+  readonly kind = 'truck' as const;
+  private readonly make: TruckMake;
   override readonly bars: Bar[] = [
     { x0: 0, z0: 1.7, x1: 0, z1: -1.7, r: 1.0 }, { x0: -0.72, z0: 2.1, x1: 0.72, z1: 2.1, r: 0.3 }, { x0: -0.72, z0: -2.55, x1: 0.72, z1: -2.55, r: 0.3 },
     { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.25 }];
@@ -374,23 +410,26 @@ export class Truck extends Machine {
   gear = 1;
   private readonly tl = new Trail(0.6); private readonly tr = new Trail(0.6);
 
-  constructor(snow: SnowGrid) {
+  constructor(snow: SnowGrid, id: MachineId = 'truck', model = 'truck') {
+    const M = TRUCKS[model], g = M.size, w = 0.405 * g;
     super(snow, {
-      mass: 2700, com: [0, 0.72, 0.15], inertia: box(2700, 1.9, 1.5, 4.9),
+      mass: M.mass, com: [0, 0.72 * g, 0.15], inertia: box(M.mass, 1.9 * g, 1.5 * g, 4.9 * g),
       contacts: [
-        { x: 0.8, y: -SQUASH_TRUCK, z: 1.62, unit: 0, steer: true, mu: 0.96, wheel: 0.405 }, { x: -0.8, y: -SQUASH_TRUCK, z: 1.62, unit: 1, steer: true, mu: 0.96, wheel: 0.405 },
-        { x: 0.8, y: -SQUASH_TRUCK, z: -1.72, unit: 2, wheel: 0.405 }, { x: -0.8, y: -SQUASH_TRUCK, z: -1.72, unit: 3, wheel: 0.405 },
-        { x: 0.7, y: 0.5, z: 2.4, unit: -1, mu: 0.4 }, { x: -0.7, y: 0.5, z: 2.4, unit: -1, mu: 0.4 }, { x: 0.7, y: 0.5, z: -2.6, unit: -1, mu: 0.4 }, { x: -0.7, y: 0.5, z: -2.6, unit: -1, mu: 0.4 },
+        { x: 0.8 * g, y: -SQUASH_TRUCK, z: 1.62 * g, unit: 0, steer: true, mu: 0.96, wheel: w }, { x: -0.8 * g, y: -SQUASH_TRUCK, z: 1.62 * g, unit: 1, steer: true, mu: 0.96, wheel: w },
+        { x: 0.8 * g, y: -SQUASH_TRUCK, z: -1.72 * g, unit: 2, wheel: w }, { x: -0.8 * g, y: -SQUASH_TRUCK, z: -1.72 * g, unit: 3, wheel: w },
+        ...[[0.7, 2.4], [-0.7, 2.4], [0.7, -2.6], [-0.7, -2.6]].map(([x, z]) => ({ x: x * g, y: 0.5 * g, z: z * g, unit: -1, mu: 0.4 })),
       ],
-      squash: SQUASH_TRUCK, damping: 0.42, units: 4, unitMass: 170, gripLong: 0.46, gripSide: 0.52, sinkDrag: 0.75, roll: 0.022,
+      squash: SQUASH_TRUCK, damping: 0.42, units: 4, unitMass: (170 * M.mass) / 2700, gripLong: 0.46, gripSide: 0.52, sinkDrag: 0.75, roll: 0.022,
     }, 0.62, 480,
-    new Blade({ half: 1.18, z: 3.0, height: 0.78, lo: -0.5, hi: 0.4, down: -0.5, up: 0.3, yaw: 0.5, scrape: true }));
+    new Blade({ half: M.blade, z: 3.0 * g, height: M.height, lo: -0.5, hi: 0.4, down: -0.5, up: 0.3, yaw: 0.5, scrape: true }));
+    this.id = id; this.model = model; this.make = M; this.name = M.name; this.size = g;
+    for (const b of this.bars) { b.x0 *= g; b.x1 *= g; b.z0 *= g; b.z1 *= g; b.r *= g; }
   }
 
   protected control(dt: number): void {
     const c = this.controls, v = this.body.speed;
     // full stick asks for about as much turn as the tyres can hold at this speed
-    const max = Math.min(0.62, 1.2 * Math.atan((0.5 * 9.81 * 3.34) / Math.max(1, v * v)));
+    const max = Math.min(0.62, 1.2 * Math.atan((0.5 * 9.81 * 3.34 * this.size) / Math.max(1, v * v)));
     const want = -c.steer * max, r = dt * 2.2;
     this.wheelAngle += Math.max(-r, Math.min(r, want - this.wheelAngle));
     this.body.steer = this.wheelAngle;
@@ -400,46 +439,113 @@ export class Truck extends Machine {
     if (this.gear < 4 && av > tops[this.gear] * 0.93) this.gear++;
     else if (this.gear > 1 && av < tops[this.gear - 1] * 0.72) this.gear--;
     const wheel = (Math.abs(this.body.unitV[2]) + Math.abs(this.body.unitV[3])) / 2;
-    const gas = Math.max(c.throttle, v < 0.6 ? c.brake : 0);
+    const gas = Math.max(this.gas, v < 0.6 ? c.brake : 0);
     const rpm = Math.min(1, Math.max(0.18 + gas * 0.14, wheel / tops[this.gear]));
     this.rpm += (rpm - this.rpm) * Math.min(1, dt * 6);
-    this.strain += (Math.min(1, gas * 0.7 + this.blade.drag / 9000) - this.strain) * Math.min(1, dt * 6);
-    this.fuel = Math.max(0.05, this.fuel - dt * (0.2 + this.strain) * 2e-5);
+    this.strain += (Math.min(1, gas * 0.7 + this.blade.drag / (2.1 * this.make.force)) - this.strain) * Math.min(1, dt * 6);
   }
 
   protected drive(unit: number, v: number): number {
-    const c = this.controls, sp = this.body.speed;
-    if (this.hand) return clampF(-v * 9000, unit >= 2 ? 7000 : 2500);
-    const fwd = c.throttle, back = c.brake;
-    const F = Math.min(4300, 42000 / Math.max(1, Math.abs(v)));
+    const c = this.controls, sp = this.body.speed, h = this.body.spec.mass / 2700;
+    if (this.hand) return clampF(-v * 9000 * h, (unit >= 2 ? 7000 : 2500) * h);
+    const fwd = this.gas, back = c.brake;
+    const F = Math.min(this.make.force, this.make.power / Math.max(1, Math.abs(v)));
     let f = 0;
-    if (fwd > 0) f += sp < -0.6 ? clampF(-v * 6000, 4200 * fwd) : F * fwd * Math.max(0, 1 - (v / Truck.TOP) ** 2);
-    if (back > 0) f += sp > 0.6 ? clampF(-v * 6000, 4800 * back) : -F * 0.8 * back * Math.max(0, 1 - Math.abs(v) / 7.5);
-    if (fwd === 0 && back === 0) f -= clampF(v * 90, 350) + (Math.abs(sp) < 0.4 ? clampF(v * 3000, 1500) : 0);
+    if (fwd > 0) f += sp < -0.6 ? clampF(-v * 6000 * h, 4200 * h * fwd) : F * fwd * Math.max(0, 1 - (v / this.make.top) ** 2);
+    if (back > 0) f += sp > 0.6 ? clampF(-v * 6000 * h, 4800 * h * back) : -F * 0.8 * back * Math.max(0, 1 - Math.abs(v) / 7.5);
+    if (fwd === 0 && back === 0) f -= h * (clampF(v * 90, 350) + (Math.abs(sp) < 0.4 ? clampF(v * 3000, 1500) : 0));
     return f;
   }
 
   protected tracks(marks: Marks, ds: number): void {
     const b = this.body;
     for (let w = 0; w < 4; w++) if (b.load[w] > 0) {
-      const c = b.spec.contacts[w], up = b.pen[w] - SQUASH_TRUCK;
+      const c = b.spec.contacts[w], up = b.pen[w] - SQUASH_TRUCK, R = 0.405 * this.size;
       for (let z = -0.24; z <= 0.25; z += 0.12) for (const dx of [-0.1, 0.1]) {
-        const p = b.at(c.x + dx, up + 0.405 - Math.sqrt(0.405 ** 2 - z * z), c.z + z, this.a);
+        const p = b.at(c.x + dx, up + R - Math.sqrt(R * R - z * z), c.z + z, this.a);
         this.surface.press(p.x, p.z, p.y);
       }
     }
     for (const u of [0, 1]) {
-      const x = u ? -0.8 : 0.8, t = u ? this.tr : this.tl;
+      const x = (u ? -0.8 : 0.8) * this.size, a0 = -1.72 * this.size, t = u ? this.tr : this.tl;
       if (b.load[2 + u] <= 0) { t.lift(); continue; }
-      const p = b.at(x, 0, -1.72, this.a), k = this.snow.index(p.x, p.z);
+      const p = b.at(x, 0, a0, this.a), k = this.snow.index(p.x, p.z);
       const spin = Math.min(1, Math.abs(b.slip[2 + u]) / 3);
       this.snow.wear(k, (0.02 + 0.12 * spin) * Math.min(1, Math.abs(ds) * 2));
       if (this.snow.depthAt(p.x, p.z) < 0.03) { t.lift(); continue; }
       const soft = Math.min(1, 0.35 + this.surface.sink(p.x, p.z) * 6);
-      const l = b.at(x + 0.13, 0, -1.72, this.a), r = b.at(x - 0.13, 0, -1.72, this.b);
+      const l = b.at(x + 0.13 * this.size, 0, a0, this.a), r = b.at(x - 0.13 * this.size, 0, a0, this.b);
       t.mark(marks, l.x, l.z, r.x, r.z, Stroke.Wheel, soft, ds);
     }
   }
+}
+/** The snowmobile: light and quick. Unit 0 is the track; unit 1 is the skis, which slide forward freely and hold sideways. */
+export class Sled extends Machine {
+  readonly id: MachineId;
+  readonly name = 'Snowmobile';
+  readonly kind = 'sled' as const;
+  override readonly bars: Bar[] = [{ x0: 0, z0: 1.2, x1: 0, z1: -1.1, r: 0.5 }];
+  protected shape(): void {}
+  static readonly TOP = 24;
+  /** Which way the skis point, + left, and how far the rider hangs into the turn. */
+  skis = 0;
+  /** The rescue sled is on the hitch. */
+  private readonly t = new Trail(0.5); private readonly tl = new Trail(0.5); private readonly tr = new Trail(0.5);
+
+  constructor(snow: SnowGrid, id: MachineId = 'sled') {
+    super(snow, {
+      mass: 390, com: [0, 0.42, -0.1], inertia: [230, 260, 95],
+      contacts: [
+        ...[-1.0, -0.55, -0.1].flatMap((z) => [0.19, -0.19].map((x) => ({ x, y: -SQUASH_SLED, z, unit: 0, belt: 0.3 }))),
+        { x: 0.49, y: -SQUASH_SLED, z: 1.0, unit: 1, steer: true, belt: 0.34 }, { x: -0.49, y: -SQUASH_SLED, z: 1.0, unit: 1, steer: true, belt: 0.34 },
+        { x: 0.4, y: 0.35, z: 1.5, unit: -1, mu: 0.3 }, { x: -0.4, y: 0.35, z: 1.5, unit: -1, mu: 0.3 }, { x: 0, y: 0.45, z: -1.5, unit: -1, mu: 0.3 },
+      ],
+      squash: SQUASH_SLED, damping: 0.55, units: 2, unitMass: 26, gripLong: 1.15, gripSide: 0.95, sinkDrag: 0.30, roll: 0.03,
+    }, 0.45, 460, new Blade({ half: 0.2, z: 1.2, height: 0.1, lo: 0.5, hi: 0.5, down: 0.5, up: 0.5, yaw: 0, scrape: false }));
+    this.id = id; this.model = 'sled';
+  }
+  protected control(dt: number): void {
+    const c = this.controls, b = this.body, v = b.speed, av = Math.abs(v);
+    const max = Math.min(0.55, Math.atan((0.92 * 9.81 * 2.0) / Math.max(1, v * v))), want = -c.steer * max, r = dt * 3.2;
+    this.skis += Math.max(-r, Math.min(r, want - this.skis));
+    b.steer = this.skis;
+    const stop = this.hand || (c.throttle === 0 && c.brake === 0);
+    b.locked[0] = this.hand || (stop && av < 0.25 && Math.abs(b.unitV[0]) < 0.3) ? 1 : 0;
+    b.locked[1] = b.locked[0];
+    // light machines are ridden with the body: the rider keeps it upright and helps it round
+    b.axes();
+    const n = this.fv; this.surface.normal(b.p.x, b.p.z, n);
+    this.a.crossVectors(b.up, n).multiplyScalar(5200 * Math.max(0.35, b.grounded)); b.torque.add(this.a);
+    this.a.copy(b.w).addScaledVector(b.up, -b.w.dot(b.up)); b.torque.addScaledVector(this.a, -420 * Math.max(0.35, b.grounded));
+    if (av > 0.6) b.torque.addScaledVector(b.up, ((v * Math.tan(this.skis)) / 2.0 - b.w.dot(b.up)) * 2200 * b.grounded);
+    const wheel = Math.abs(b.unitV[0]) / Sled.TOP, gas = Math.max(this.gas, v < 0.6 ? c.brake : 0), rpm = Math.min(1, 0.2 + gas * 0.35 + wheel * 0.6);
+    this.rpm += (rpm - this.rpm) * Math.min(1, dt * 7);
+    this.strain += (Math.min(1, gas * 0.9) - this.strain) * Math.min(1, dt * 8);
+  }
+  protected drive(unit: number, v: number): number {
+    const c = this.controls, sp = this.body.speed;
+    if (unit === 1) return -clampF(v * 12, 30);
+    if (this.hand) return clampF(-v * 3000, 1800);
+    const fwd = this.gas, F = Math.min(2300, 34000 / Math.max(1, Math.abs(v)));
+    let f = fwd > 0 ? (sp < -0.6 ? clampF(-v * 2000, 1500 * fwd) : F * fwd * Math.max(0, 1 - (v / Sled.TOP) ** 2)) : 0;
+    if (c.brake > 0) f += sp > 0.6 ? clampF(-v * 2500, 1700 * c.brake) : -700 * c.brake * Math.max(0, 1 - Math.abs(v) / 3);
+    if (fwd === 0 && c.brake === 0) f -= clampF(v * 60, 260);
+    return f;
+  }
+  protected tracks(marks: Marks, ds: number): void {
+    const b = this.body, soft = Math.min(1, 0.3 + this.surface.sink(b.p.x, b.p.z) * 5);
+    if (b.load[0] <= 0) { this.t.lift(); this.tl.lift(); this.tr.lift(); return; }
+    for (let z = -1.15; z <= 0; z += 0.24) for (const x of [-0.16, 0, 0.16]) { const p = b.at(x, 0, z, this.a); this.surface.press(p.x, p.z, p.y); }
+    const l = b.at(0.2, 0, -1.0, this.a), r = b.at(-0.2, 0, -1.0, this.b);
+    this.t.mark(marks, l.x, l.z, r.x, r.z, Stroke.CatTrack, soft, ds);
+    this.snow.wear(this.snow.index(l.x, l.z), 0.01 * Math.min(1, Math.abs(ds) * 2));
+    for (const [x, t] of [[0.49, this.tl], [-0.49, this.tr]] as const) { const p = b.at(x + 0.07, 0, 1.0, this.a), q = b.at(x - 0.07, 0, 1.0, this.b); t.mark(marks, p.x, p.z, q.x, q.z, Stroke.Ski, soft * 0.8, ds); }
+  }
+}
+const SQUASH_SLED = 0.05;
+/** Build any machine in the catalogue. */
+export function makeMachine(snow: SnowGrid, id: MachineId, model: string): Machine {
+  return model === 'sled' ? new Sled(snow, id) : TRUCKS[model] ? new Truck(snow, id, model) : new Snowcat(snow, id, CATS[model] ? model : 'cat');
 }
 const clampF = (f: number, m: number) => Math.max(-m, Math.min(m, f));
 

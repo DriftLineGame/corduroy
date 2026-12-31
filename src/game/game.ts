@@ -870,7 +870,7 @@ export class Game {
   private hear(dt: number): void {
     const m = this.playing ? this.me : null, n = this.noise;
     if (m) {
-      n.kind = m.id; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;
+      n.kind = m.kind === 'truck' ? 'truck' : 'cat'; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;
       n.tiller = m.tiller ? m.tiller.drop * (m.tiller.on ? 1 : 0) : 0;
       n.blade = m.blade.working ? Math.min(1, Math.abs(m.speed) / 3) * (0.45 + 0.55 * Math.min(1, m.blade.heap / m.blade.spec.height)) : 0;
       // cylinders are moving when the blade or tiller is on its way somewhere

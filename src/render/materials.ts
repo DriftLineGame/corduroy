@@ -6,7 +6,10 @@ const { float, max, mix, normalMap, normalWorldGeometry, positionWorld, position
 let grit: THREE.Texture;
 export const setGrit = (t: THREE.Texture) => { grit = t; };
 
+/** Repaint: swap one body colour for another, keeping its wear, dirt and shading. */
+export interface Paint { from: 'red' | 'teal'; to: number }
 export interface MachineLook {
+  paint?: Paint;
   /** 0 clean, 1 buried. Machines left out in storms gather snow on everything that faces up. */
   snow: { value: number };
 }
@@ -16,7 +19,12 @@ export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLo
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = src.name;
   const st = uv();
-  const base = src.map ? texture(src.map, st).rgb : vec3(src.color.r, src.color.g, src.color.b);
+  let base: any = src.map ? texture(src.map, st).rgb : vec3(src.color.r, src.color.g, src.color.b);
+  if (look.paint && src.map) {
+    const red = look.paint.from === 'red', c = new THREE.Color(look.paint.to), k = base, main = red ? k.r : k.b, other = red ? k.g : k.r;
+    const on = smoothstep(red ? 0.36 : 0.62, red ? 0.20 : 0.40, other.div(main.max(0.001))).mul(smoothstep(0.02, 0.07, main));
+    base = mix(k, vec3(c.r, c.g, c.b).mul(main.div(red ? 0.42 : 0.125)), on);
+  }
   const orm = src.roughnessMap ? texture(src.roughnessMap, st) : null;
   const k = opts.snowScale ?? 1;
   const n1 = texture(grit, positionLocal.xz.mul(0.35 * k).add(positionLocal.y.mul(0.21))).b;

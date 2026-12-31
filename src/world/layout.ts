@@ -72,7 +72,7 @@ export const WORKSHOP = { x: 42.2, z: 237.2, w: 6.8, d: 10 };
 /** Kept clear of deep snow at the start so doors open and machines can roll out: x, z, half width, half depth. */
 export const APRONS: [number, number, number, number][] = [[31, 215, 16, 15], [-13, 207, 5, 5], [56, 238, 14, 9], [-38, 205, 9, 6]];
 /** Where machines start: x, z, heading. */
-export const PARKING = { cat: [33.7, 214, Math.PI] as [number, number, number], truck: [24, 214.5, Math.PI] as [number, number, number] };
+export const PARKING: Record<string, [number, number, number]> = { cat: [33.7, 214, Math.PI], truck: [24, 214.5, Math.PI] };
 
 /** How far a point is outside a building's footprint; 0 or less is inside. */
 export function footprint(b: { x: number; z: number; w: number; d: number; rot?: number }, x: number, z: number): number {
