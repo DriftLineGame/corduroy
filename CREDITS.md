@@ -30,3 +30,6 @@ All from Freesound, all Creative Commons 0 (checked on each sound's own page on 
 | [Car Interior Driving Down Road.aiff](https://freesound.org/people/jc144940/sounds/179121/) | jc144940 | CC0 | Truck tires |
 | [Hydraulics](https://freesound.org/people/nick121087/sounds/342463/) | nick121087 | CC0 | Plow pump |
 | [Shoveling snow.wav](https://freesound.org/people/XiiiSamples/sounds/382270/) | XiiiSamples | CC0 | Blade and plow scraping |
+| [Ski passby](https://freesound.org/people/cribbler/sounds/592379/) | cribbler | CC0 | Skis and board gliding and carving |
+| [Footsteps or Walking in Hard Crunchy Snow](https://freesound.org/people/mshahen/sounds/559459/) | mshahen | CC0 | Boots on firm snow |
+| [footsteps in fresh snow](https://freesound.org/people/florianreichelt/sounds/453168/) | florianreichelt | CC0 | Boots in soft snow |

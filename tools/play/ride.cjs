@@ -1,4 +1,4 @@
-// Plays skiing, snowboarding and walking with a simulated controller. node tools/play/ride.cjs OUTDIR foot|ski|air|save
+// Plays skiing, snowboarding and walking with a simulated controller. node tools/play/ride.cjs OUTDIR foot|ski|air|save|sound
 (async () => {
   const [out, part] = process.argv.slice(2), g = await require('./pad.cjs')({}), bad = [];
   const ok = (v, ...m) => { console.log(v ? 'ok  ' : 'FAIL', ...m); if (!v) bad.push(m.join(' ')); };
@@ -40,6 +40,20 @@
     }
     // a fall in first person pulls the camera out, then goes back in
     await at(-3); await g.ev(() => { game.who.sim.view = 0; dev.stand(game, 'green', 60, 12); game.rcam.reset(); game.place(0.01); game.who.sim.crash(0.8); }); await wait(900); let b = await who(); ok(b.down > 0 && b.inside < 0.1, 'a fall shows from outside'); await g.shot(`${out}/fall.jpg`); await wait(4200); b = await who(); ok(b.down < 0 && b.inside > 0.9, 'up again, and back behind the eyes');
+  }
+  if (part === 'sound') {
+    const r = await g.ev(async () => {
+      const go = { speed: 12, soft: 0, ice: 0, groomed: 0, rough: 0, cut: 0, skid: 0, air: 0, brake: 0, board: false, foot: false };
+      const cases = { still: { ...go, speed: 0 }, corduroy: { ...go, groomed: 1 }, corduroyTurn: { ...go, groomed: 1, cut: 0.9 }, powder: { ...go, soft: 1 }, powderTurn: { ...go, soft: 1, cut: 0.9 }, ice: { ...go, ice: 1, rough: 0.25 }, iceTurn: { ...go, ice: 1, rough: 0.25, cut: 0.6, skid: 0.8 }, boardTurn: { ...go, groomed: 1, cut: 0.9, board: true }, fast: { ...go, speed: 22, groomed: 1 }, air: { ...go, speed: 22, air: 1 }, stop: { ...go, brake: 1, cut: 1, skid: 1 }, firmSteps: 0, softSteps: 1 }, out = {};
+      for (const k in cases) {
+        const c = new OfflineAudioContext(1, 44100 * 3, 44100), s = new dev.Sound(c), d = cases[k]; await s.ready; for (let i = 0; i < 60 && s.steps.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+        s.volumes(game.settings); s.update(0.016, null, 20, false, typeof d === 'number' ? { ...go, speed: 1.6, foot: true } : d); if (typeof d === 'number') s.step(d, 0);
+        const x = (await c.startRendering()).getChannelData(0), from = typeof d === 'number' ? 0 : 44100, to = typeof d === 'number' ? 17640 : x.length; let e = 0, pk = 0, z = 0; for (let i = from + 1; i < to; i++) { e += x[i] ** 2; pk = Math.max(pk, Math.abs(x[i])); z += (x[i] - x[i - 1]) ** 2; }
+        out[k] = { db: +(10 * Math.log10(e / (to - from) + 1e-12)).toFixed(1), peak: +pk.toFixed(2), bright: Math.round((Math.sqrt(z / e) * 44100) / (2 * Math.PI)) };
+      } return out; });
+    for (const k in r) console.log(k.padEnd(14), r[k].db, 'dB, peak', r[k].peak, ', brightness', r[k].bright, 'Hz');
+    ok(r.corduroyTurn.db > r.corduroy.db + 2 && r.powderTurn.db > r.powder.db, 'turns are louder than gliding'); ok(r.powder.bright < r.corduroy.bright && r.ice.bright > r.corduroy.bright, 'powder is duller than corduroy, and ice brighter');
+    ok(r.corduroy.db > r.still.db + 6 && r.fast.db > r.corduroy.db, 'faster is louder'); ok(r.firmSteps.db > r.still.db + 6 && r.softSteps.db > r.still.db + 6, 'footsteps are heard'); ok(Object.values(r).every((v) => v.peak < 0.95), 'nothing clips');
   }
   if (part === 'save') {
     await at(-4); await g.ev(() => { dev.stand(game, 'green', 300, 0); game.who.sim.view = 2; game.folk.all[0].sim.place(40, 200, 1); game.folk.best.points = 420; game.folk.best.trick = 'Spin'; game.folk.best.runs = { green: 71.2 }; });

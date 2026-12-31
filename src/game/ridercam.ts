@@ -107,7 +107,7 @@ export class RiderCam {
       const eye = p.rider.eye(this.a).applyMatrix4(p.rider.root.matrixWorld);
       this.head.lerp(eye, this.fresh ? 1 : 1 - Math.exp(-28 * dt)).addScaledVector(p.sim.v, this.fresh ? 0 : dt * Math.exp(-28 * dt));
       this.roll = damp(this.roll, s.reduceMotion ? 0 : lean * 0.34, 6, dt);
-      const yaw = foot ? this.yaw : (ski!.air ? p.yaw : this.way + angDiff(p.yaw, this.way) * 0.35) + this.turn, tilt = (foot ? -0.04 : (p.id === 'board' ? -0.50 : -0.40) - this.slope * 0.72 + ski!.tuck * 0.06) + this.pitch;
+      const yaw = foot ? this.yaw : (ski!.air ? p.yaw : this.way + angDiff(p.yaw, this.way) * 0.35) + this.turn, tilt = (foot ? -0.04 : (p.id === 'board' ? -0.46 : -0.38) - this.slope * 0.5 + ski!.tuck * 0.06) + this.pitch;
       this.up.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt));
       this.q.setFromRotationMatrix(this.m.lookAt(this.base.set(0, 0, 0), this.up, UP));
       this.q.multiply(this.q2.setFromAxisAngle(this.base.set(0, 0, 1), -this.roll));
