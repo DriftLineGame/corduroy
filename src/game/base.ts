@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
-import { machineMaterial, type MachineLook } from '../render/materials';
+import { keepNormals, machineMaterial, type MachineLook } from '../render/materials';
 import { unpack } from '../vehicles/snowcatmodel';
-import { rough, shadowStandIns } from '../render/casters';
+import { mergeStandIns, rough, shadowStandIns } from '../render/casters';
 import { BUILDINGS, GARAGE, WORKSHOP } from '../world/layout';
 import { GAUGE, liftLine, ropeAt, type LiftLine } from '../world/liftline';
 import type { Terrain } from '../world/terrain';
@@ -46,6 +46,7 @@ export class BaseArea {
     }
     this.lift(src.lift);
     await shadowStandIns(this.group);
+    mergeStandIns(this.group);
     await this.chairLods();
     this.solids();
     this.lights();
@@ -59,7 +60,11 @@ export class BaseArea {
     if (m.name === 'snowcap') {
       const n = new THREE.MeshStandardNodeMaterial({ color: 0xe6ecf5, roughness: 0.88 });
       out = n;
-    } else if (m.name === 'icicle') out = new THREE.MeshStandardNodeMaterial({ color: 0xcfe2ee, roughness: 0.08, transparent: true, opacity: 0.6, depthWrite: false });
+    } else if (m.name === 'icicle') {
+      const n = new THREE.MeshStandardNodeMaterial({ color: 0xcfe2ee, roughness: 0.08, transparent: true, opacity: 0.6, depthWrite: false });
+      n.mrtNode = keepNormals();
+      out = n;
+    }
     else if (m.name === 'lens_window') {
       const n = new THREE.MeshStandardNodeMaterial({ color: 0x2c3a44, roughness: 0.07, metalness: 0 });
       n.emissiveNode = TSL.vec3(1.0, 0.50, 0.17).mul(this.glow.mul(0.62));

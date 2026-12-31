@@ -34,13 +34,53 @@ export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLo
   return m;
 }
 
-/** Window glass: mostly reflection, a little tint. */
-export function glassMaterial(tint = 0x9fb4b8, opacity = 0.16): THREE.MeshStandardNodeMaterial {
+/** See-through things must not write their own normals, or ambient occlusion shades what is behind them wrongly. */
+export const keepNormals = (): any => TSL.mrt({ normal: TSL.vec4(0, 0, 0, 0) });
+
+/** Snow and frost on a machine's windows, and what the wipers have cleared. */
+export interface GlassLook {
+  /** 0 clear, 1 caked. */
+  snow: { value: number };
+  /** 0 nothing wiped, 1 wiper arcs clean. */
+  wiped: { value: number };
+  /** World to machine space. */
+  inv: { value: THREE.Matrix4 };
+  /** Windscreen: how far forward it starts, and its lean as (up, forward) of the way up the pane. */
+  front: number;
+  lean: [number, number];
+  /** Wiper pivots in machine space (x, up) and blade reach (from, to). */
+  pivots: [number, number][];
+  reach: [number, number];
+}
+export const glassLook = (front: number, lean: [number, number], pivots: [number, number][], reach: [number, number]): GlassLook =>
+  ({ snow: uniform(0), wiped: uniform(0), inv: uniform(new THREE.Matrix4()), front, lean, pivots, reach });
+
+/** Window glass: mostly reflection, a little tint, and snow that builds up around the wipers' sweep. */
+export function glassMaterial(look?: GlassLook, tint = 0x9fb4b8, opacity = 0.13): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ color: tint, roughness: 0.04, metalness: 0.0, transparent: true, depthWrite: false });
-  const { dot, normalView, positionViewDirection, pow, clamp, abs } = TSL;
+  const { dot, normalView, positionViewDirection, pow, clamp, abs, vec2, vec4, length } = TSL;
   const f = pow(float(1).sub(clamp(abs(dot(normalView, positionViewDirection)), 0, 1)), 3);
-  m.opacityNode = f.mul(0.62).add(opacity);
+  const clear = f.mul(0.62).add(opacity);
+  if (look) {
+    const p = (look.inv as any).mul(vec4(positionWorld, 1)).xyz;
+    const q = vec2(p.x.add(p.z.mul(0.7)), p.y.add(p.z.mul(0.3)));
+    const n = texture(grit, q.mul(0.9)).b.mul(0.6).add(texture(grit, q.mul(3.7)).b.mul(0.28)).add(texture(grit, q.mul(11)).b.mul(0.12));
+    // more snow low on the pane and in patches
+    let cake: any = smoothstep(float(0.86).sub((look.snow as any).mul(0.75)), float(1.0).sub((look.snow as any).mul(0.55)), n.add(0.18));
+    let swept: any = float(0);
+    const up = look.lean[0];
+    for (const [px, py] of look.pivots) {
+      const d = length(vec2(p.x.sub(px), p.y.sub(py).div(up)));
+      swept = max(swept, smoothstep(look.reach[0] - 0.02, look.reach[0] + 0.01, d).mul(smoothstep(look.reach[1] + 0.012, look.reach[1] - 0.012, d)).mul(smoothstep(py + 0.0, py + 0.05, p.y)));
+    }
+    swept = swept.mul(smoothstep(look.front - 0.03, look.front + 0.03, p.z.add(p.y.sub(look.pivots[0][1]).mul(-look.lean[1] / up)))).mul(look.wiped as any);
+    cake = cake.mul(float(1).sub(swept.mul(0.97)));
+    m.colorNode = mix(vec3(...new THREE.Color(tint).toArray() as [number, number, number]), vec3(0.88, 0.92, 0.98), cake);
+    m.roughnessNode = mix(float(0.04), float(0.85), cake);
+    m.opacityNode = mix(clear, float(0.93), cake.mul(0.95));
+  } else m.opacityNode = clear;
   m.side = THREE.DoubleSide;
+  m.mrtNode = keepNormals();
   return m;
 }
 

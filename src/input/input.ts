@@ -143,6 +143,8 @@ export class Input {
     if (this.now[b] && this.t[b] >= HOLD && !this.spent[b]) { this.spent[b] = 1; return true; }
     return false;
   }
+  /** 1 to 9 on the keyboard, or 0. */
+  number(): number { for (const k of this.keys) if (/^Digit[1-9]$/.test(k)) return Number(k[5]); return 0; }
   enter(): boolean { const k = this.keys.has('Enter'); if (k) this.keys.delete('Enter'); return k; }
   takeAny(): boolean { const a = this.any; this.any = false; return a; }
   /** Forget current presses, so closing a menu does not also press something in the game. */

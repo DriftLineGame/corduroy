@@ -1,4 +1,5 @@
 import type { World } from './world';
+import { GARAGE } from '../world/layout';
 import type { Post, Wall } from '../sim/machines';
 
 /** How high buildings count as solid for the camera. */
@@ -38,6 +39,8 @@ export class Obstacles {
       const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z;
       if (Math.abs(dx * c - dz * s) < b.w / 2 + pad && Math.abs(dx * s + dz * c) < b.d / 2 + pad && y < base + ROOF) return true;
     }
+    // under the garage roof there is a header and rafters
+    if (Math.abs(x - GARAGE.x) < GARAGE.w / 2 + 1 && Math.abs(z - GARAGE.z) < GARAGE.d / 2 + 1 && y > base + 3.7 && y < base + ROOF) return true;
     let hit = false;
     const f = this.w.forest;
     f.around(x, z, 3.2, 0, (i, dx, dz) => {

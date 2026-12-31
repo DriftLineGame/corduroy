@@ -29,7 +29,11 @@ async function main(): Promise<void> {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
   const game = new Game(renderer, input, settings, ui);
-  if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) (window as any).game = game;
+  if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) {
+    (window as any).game = game;
+    (window as any).dev = await import('./game/dev');
+  }
+  if (new URLSearchParams(location.search).has('lite')) game.perf.pin = -1; // test scripts choose when to draw
   await game.build((s) => splash.say(s));
   if (first) {
     splash.say('Choosing graphics settings');

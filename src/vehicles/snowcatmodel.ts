@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
-import { glassMaterial, lampMaterial, machineMaterial, type MachineLook } from '../render/materials';
+import { glassLook, glassMaterial, lampMaterial, machineMaterial, type GlassLook, type MachineLook } from '../render/materials';
 import { shadowStandIns } from '../render/casters';
 import { TrackBelts } from './tracks';
+import type { CamView, MachineView } from './view';
+import type { Machine } from '../sim/machines';
 
 /** Numbers shared with tools/blender/snowcat.py. */
 export const CAT = {
@@ -23,8 +25,11 @@ export function lamps(): Lamps {
   };
 }
 
+/** Too small, or too well hidden, to be worth a shadow. */
+const NO_SHADOW = /needle|wiper|stick|steer|idler|sprocket|wheel_[LR]\d/;
+
 /** Clone a glTF scene, swapping in live materials. Returns nodes by name. */
-export function dress(scene: THREE.Object3D, look: MachineLook, L: Lamps): { root: THREE.Group; node: Map<string, THREE.Object3D> } {
+export function dress(scene: THREE.Object3D, look: MachineLook, L: Lamps, glass?: GlassLook): { root: THREE.Group; node: Map<string, THREE.Object3D> } {
   const root = new THREE.Group();
   root.add(scene.clone(true));
   const node = new Map<string, THREE.Object3D>();
@@ -36,31 +41,61 @@ export function dress(scene: THREE.Object3D, look: MachineLook, L: Lamps): { roo
     const src = m.material as THREE.MeshStandardMaterial;
     let mat = made.get(src.name);
     if (!mat) {
-      if (src.name.startsWith('glass')) mat = glassMaterial();
+      if (src.name.startsWith('glass')) mat = glassMaterial(glass);
       else if (src.name.startsWith('lens_')) mat = L[src.name.slice(5) as keyof Lamps]?.material ?? L.head.material;
       else mat = machineMaterial(src, look);
       made.set(src.name, mat);
     }
     m.material = mat;
-    m.castShadow = !src.name.startsWith('glass');
+    m.castShadow = !/^(glass|lens)/.test(src.name) && !NO_SHADOW.test(m.name + (m.parent?.name ?? ''));
     m.receiveShadow = true;
     if (src.name.startsWith('glass')) m.renderOrder = 5;
   });
   return { root, node };
 }
 
-export class SnowcatModel {
+/** Shared by both machines: snow settling on glass and body, and wipers clearing it. */
+export class Weathering {
+  wipe = 0;
+  /** Angle of the wipers, 0 parked to 1 across. */
+  sweep = 0;
+  constructor(readonly look: MachineLook, readonly glass: GlassLook) {}
+  update(root: THREE.Object3D, m: Machine, wipers: boolean, dt: number): void {
+    // powder thrown up by the blade and tracks lands on the windows
+    const throwUp = Math.min(1, Math.abs(m.speed) / 6) * (0.2 + (m.blade.working ? 0.8 : 0) + Math.min(0.6, m.surface.sink(m.body.p.x, m.body.p.z) * 5));
+    const s = this.glass.snow as { value: number }, w = this.glass.wiped as { value: number };
+    s.value = Math.min(0.62, Math.max(0.16, s.value + dt * (throwUp * 0.012 - 0.0016)));
+    if (wipers) { this.wipe += dt * 3.4; w.value = Math.min(1, w.value + dt * 0.9); } else {
+      this.wipe += (Math.ceil(this.wipe / Math.PI) * Math.PI - this.wipe) * Math.min(1, dt * 6);
+      w.value = Math.max(0, w.value - dt * (0.004 + throwUp * 0.03));
+    }
+    this.sweep = (1 - Math.cos(this.wipe * 2)) / 2;
+    root.updateMatrixWorld();
+    this.glass.inv.value.copy(root.matrixWorld).invert();
+  }
+}
+const AXIS = new THREE.Vector3();
+/** Turn a wiper about the line that sticks straight out of its windscreen. */
+export const turnWiper = (o: THREE.Object3D, up: number, fwd: number, a: number) => o.quaternion.setFromAxisAngle(AXIS.set(0, up, fwd).normalize(), a);
+
+export class SnowcatModel implements MachineView {
+  readonly views: CamView[];
+  readonly chase = { dist: 11.6, up: 2.9 };
+  readonly rough = 1;
+  wipers = false;
+  private rotor = 0;
+  readonly glass = glassLook(1.93, [0.915, -0.404], [[-0.42, 1.7], [0.42, 1.7]], [0.14, 0.68]);
+  readonly weather: Weathering;
   readonly root: THREE.Group;
   readonly look: MachineLook = { snow: TSL.uniform(0.0) };
   readonly lamps = lamps();
   private readonly node: Map<string, THREE.Object3D>;
   private readonly belts: TrackBelts;
   private readonly spin: [THREE.Object3D, number, number][] = [];
-  private readonly rest = new Map<string, THREE.Euler>();
-  private wipe = 0;
 
   private constructor(scene: THREE.Object3D) {
-    const d = dress(scene, this.look, this.lamps);
+    this.weather = new Weathering(this.look, this.glass);
+    const d = dress(scene, this.look, this.lamps, this.glass);
     this.root = d.root;
     this.node = d.node;
     const link = this.find('link') as THREE.Mesh;
@@ -75,7 +110,14 @@ export class SnowcatModel {
       for (let i = 0; i < 5; i++) this.spin.push([this.find(`wheel_${s}${i}`), side, CAT.wheels[i][2]]);
       this.spin.push([this.find(`idler_${s}`), side, CAT.idler[2]], [this.find(`sprocket_${s}`), side, CAT.sprocket[2]]);
     }
-    for (const [k, o] of this.node) this.rest.set(k, o.rotation.clone());
+    const at = (n: string) => this.find(n).position.toArray() as [number, number, number];
+    this.views = [
+      { name: 'Chase', kind: 'chase' },
+      { name: 'Cab', kind: 'cab', at: at('cam_cab'), yaw: 0, pitch: -0.17, fov: 72 },
+      { name: 'Blade', kind: 'tool', at: at('cam_blade'), yaw: 0, pitch: -0.72, fov: 78 },
+      { name: 'Tiller', kind: 'tool', at: at('cam_tiller'), yaw: Math.PI, pitch: -0.56, fov: 74 },
+      { name: 'Orbit', kind: 'orbit' },
+    ];
   }
 
   static async create(): Promise<SnowcatModel> {
@@ -93,7 +135,7 @@ export class SnowcatModel {
   /** Everything that moves, set from the simulation each frame. */
   pose(p: {
     left: number; right: number; bladeLift: number; bladeYaw: number; bladePitch: number; tillerLift: number; rotor: number;
-    steer: number; throttle: number; rpm: number; temp: number; fuel: number; wipers: boolean; dt: number;
+    steer: number; throttle: number; rpm: number; temp: number; fuel: number; wipers: number; dt: number;
   }): void {
     this.belts.update(p.left, p.right);
     for (const [o, side, r] of this.spin) o.rotation.x = (side ? p.right : p.left) / r;
@@ -107,14 +149,27 @@ export class SnowcatModel {
     this.find('stick_L').rotation.x = 0.16 * (p.throttle + p.steer);
     this.find('stick_R').rotation.x = 0.16 * (p.throttle - p.steer);
     this.find('joystick').rotation.x = p.bladeLift * 0.3;
-    const needle = (n: string, v: number) => { this.find(n).rotation.z = 2.09 - 4.18 * Math.min(1, Math.max(0, v)); };
+    const needle = (n: string, v: number) => { this.find(n).rotation.z = -2.09 + 4.18 * Math.min(1, Math.max(0, v)); };
     needle('needle_rpm', p.rpm);
     needle('needle_temp', p.temp);
     needle('needle_fuel', p.fuel);
-    this.wipe += p.wipers ? p.dt * 3.4 : 0;
-    if (!p.wipers) this.wipe += (Math.ceil(this.wipe / Math.PI) * Math.PI - this.wipe) * Math.min(1, p.dt * 6);
-    const w = (1 - Math.cos(this.wipe * 2)) * 0.36 - 0.12;
-    for (const s of ['wiper_L', 'wiper_R']) this.find(s).rotation.z = -w;
+    const w = p.wipers * 1.15;
+    turnWiper(this.find('wiper_L'), 0.404, 0.915, w);
+    turnWiper(this.find('wiper_R'), 0.404, 0.915, w);
+  }
+
+  sync(m: Machine, dt: number, ground: number): void {
+    const c = m.controls, b = m.blade, t = m.tiller!;
+    m.body.at(0, 0, 0, this.root.position);
+    this.root.quaternion.copy(m.body.q);
+    this.weather.update(this.root, m, this.wipers, dt);
+    this.rotor -= dt * t.drop * 26 * (0.35 + m.rpm);
+    const lift = Math.max(b.set, ground);
+    // -x is the machine's right, so the right track drives the belt the model calls left
+    this.pose({
+      left: m.travel[1], right: m.travel[0], bladeLift: Math.asin(Math.max(-0.5, Math.min(0.85, (lift + 0.02) / 1.2))), bladeYaw: b.yaw, bladePitch: 0,
+      tillerLift: (1 - t.drop) * 0.42, rotor: this.rotor, steer: -c.steer, throttle: c.throttle - c.brake, rpm: m.rpm, temp: 0.46 + m.strain * 0.12, fuel: m.fuel, wipers: this.weather.sweep, dt,
+    });
   }
 }
 

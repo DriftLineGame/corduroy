@@ -22,7 +22,10 @@ export class Pipeline {
     const sp: any = pass(scene, camera);
     let c: any;
     if (q.gtao) {
-      sp.setMRT(mrt({ output, normal: normalView }));
+      // see-through materials blend into the normals like they do into the colour, so spray and glass leave no trace
+      const targets: any = mrt({ output, normal: normalView });
+      targets.setBlendMode('normal', new (THREE as any).BlendMode((THREE as any).MaterialBlending));
+      sp.setMRT(targets);
       const depth = sp.getTextureNode('depth'), nor = sp.getTextureNode('normal');
       const a: any = ao(depth, nor, camera as any);
       a.resolutionScale = 0.5;

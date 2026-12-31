@@ -59,7 +59,7 @@ async function main() {
   put(cat.root, c.x, c.z, c.h);
   cat.root.position.y -= 0.03;
   w.scene.add(cat.root);
-  cat.pose({ left: 0.05, right: 0.05, bladeLift: 0.1, bladeYaw: 0, bladePitch: 0, tillerLift: 0, rotor: 1, steer: 0, throttle: 0.5, rpm: 0.6, temp: 0.5, fuel: 0.7, wipers: false, dt: 0 });
+  cat.pose({ left: 0.05, right: 0.05, bladeLift: 0.1, bladeYaw: 0, bladePitch: 0, tillerLift: 0, rotor: 1, steer: 0, throttle: 0.5, rpm: 0.6, temp: 0.5, fuel: 0.7, wipers: 0, dt: 0 });
   cat.look.snow.value = Number(qs.get('snow') ?? 0.14);
 
   const skier = await Rider.create(false), boarder = await Rider.create(true);

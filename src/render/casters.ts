@@ -54,3 +54,23 @@ export async function shadowStandIns(root: THREE.Object3D): Promise<void> {
     m.add(c); // a child, so it follows moving parts
   }
 }
+
+/** Join every stand-in under a group that never moves into one mesh, so shadows cost one draw instead of dozens. */
+export function mergeStandIns(group: THREE.Object3D): void {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
+  const pos: number[] = [], old: THREE.Mesh[] = [];
+  const add = (g: THREE.BufferGeometry, at: THREE.Matrix4) => {
+    const p = g.getAttribute('position'), idx = g.index;
+    for (let i = 0, n = idx ? idx.count : p.count; i < n; i++) { v.fromBufferAttribute(p as THREE.BufferAttribute, idx ? idx.getX(i) : i).applyMatrix4(at); pos.push(v.x, v.y, v.z); }
+  };
+  group.traverse((o) => { const c = o as THREE.Mesh; if (c.isMesh && c.name.endsWith('_shadow')) { add(c.geometry, m.multiplyMatrices(inv, c.matrixWorld)); old.push(c); } });
+  for (const c of old) c.removeFromParent();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const all = new THREE.Mesh(g, new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }));
+  all.name = 'shadows';
+  all.castShadow = true;
+  all.layers.mask = 0b110;
+  group.add(all);
+}
