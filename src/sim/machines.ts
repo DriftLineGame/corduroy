@@ -92,6 +92,8 @@ export abstract class Machine {
   size = 1;
   /** Broken down or out of fuel: it can only crawl. */
   limp = false;
+  /** Holds a straight line by itself when the stick is let go. */
+  steady = true;
   readonly body: Body;
   readonly surface: SnowSurface;
   readonly blade: Blade;
@@ -345,7 +347,7 @@ export class Snowcat extends Machine {
     this.turn += (turn - this.turn) * Math.min(1, dt * 9);
     // tracks scrub sideways and eat most of a turn, so the machine is swung to the rate that was asked for.
     // With the stick let go it holds its line
-    const b = this.body, spin = b.w.dot(b.up), T = Math.max(-90000 * this.heft, Math.min(90000 * this.heft, (-this.turn - spin) * 170000 * this.heft)) * b.grounded * Math.min(1, speed + Math.abs(this.turn) * 4);
+    const b = this.body, spin = b.w.dot(b.up), T = Math.max(-90000 * this.heft, Math.min(90000 * this.heft, (-this.turn - spin) * 170000 * this.heft)) * b.grounded * Math.min(1, speed + Math.abs(this.turn) * 4) * (this.steady || Math.abs(c.steer) > 0.02 ? 1 : 0.25);
     if (!this.hand) b.torque.addScaledVector(b.up, T);
     const still = this.cmd === 0 && Math.abs(this.turn) < 0.02;
     for (let u = 0; u < 2; u++) this.body.locked[u] = still && Math.abs(this.body.unitV[u]) < 0.35 ? 1 : 0;

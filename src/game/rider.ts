@@ -126,6 +126,8 @@ export class Rider {
     this.headless = this.without(m, 'head');
   }
 
+  /** A mesh of this figure without skis, poles and bindings. */
+  bare(m: THREE.SkinnedMesh): THREE.BufferGeometry { return this.without(m, 'gear'); }
   /** Without shadow stand-ins, for posing the crowd. */
   static raw(scene: THREE.Object3D, kind: RiderKind): Rider { return new Rider(scene, kind, {}); }
   get mesh(): THREE.SkinnedMesh { return this.skin!; }

@@ -119,6 +119,7 @@ export class World {
     this.stamps.update(renderer, focus.x, focus.z);
     this.ground.update(camera);
     this.trees.update(camera.position);
+    this.base.towerGlow = this.ground.towers.value as number;
     this.base.update(camera.position, this.yard);
     this.sky.updateEnv(renderer, this.scene);
   }

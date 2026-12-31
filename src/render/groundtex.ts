@@ -65,7 +65,7 @@ export class GridTextures {
 
     this.occl = new Float32Array(this.SN * this.SN);
     for (let j = 0; j < this.SN; j++) for (let i = 0; i < this.SN; i++) this.occl[j * this.SN + i] = terrain.h[Math.min(N - 1, j * 4 + 2) * N + Math.min(N - 1, i * 4 + 2)];
-    this.shadow = f(new Uint8Array(this.SN * this.SN).fill(255), this.SN, THREE.RedFormat, THREE.UnsignedByteType, THREE.LinearFilter);
+    this.shadow = f(new Uint8Array(this.SN * this.SN * 2).map((_, i) => (i & 1 ? 0 : 255)), this.SN, THREE.RGFormat, THREE.UnsignedByteType, THREE.LinearFilter);
     this.canopy = forest.canopy;
   }
   private readonly canopy: Float32Array;
@@ -133,6 +133,20 @@ export class GridTextures {
     d.i1 = d.j1 = -1;
   }
 
+  /** Light towers shine on the snow through this map, so any number of them costs nothing. */
+  setLights(list: readonly { x: number; z: number; r: number }[]): void {
+    const n = this.SN, out = this.shadow.image.data as Uint8Array, g = Forest.CG;
+    for (let k = 1; k < out.length; k += 2) out[k] = 0;
+    for (const t of list) {
+      const R = Math.ceil((t.r * 1.5) / g), ci = (t.x + HALF) / g - 0.5, cj = (t.z + HALF) / g - 0.5;
+      for (let j = Math.max(0, Math.floor(cj) - R); j <= Math.min(n - 1, cj + R); j++) for (let i = Math.max(0, Math.floor(ci) - R); i <= Math.min(n - 1, ci + R); i++) {
+        const d = (Math.hypot(i - ci, j - cj) * g) / (t.r * 1.35), v = d < 1 ? (1 - d * d) ** 1.4 : 0, k = (j * n + i) * 2 + 1;
+        out[k] = Math.min(255, out[k] + v * 235);
+      }
+    }
+    this.shadow.needsUpdate = true;
+  }
+
   /**
    * Long shadows from ridges and forest, marched on the CPU a few rows at a time.
    * Real shadow maps only reach a couple of hundred metres.
@@ -164,7 +178,7 @@ export class GridTextures {
           if (lit < 0.1) break;
         }
       }
-      out[k] = lit * 255;
+      out[k * 2] = lit * 255;
     }
     this.shadowRow = end >= n ? -1 : end;
     if (end >= n) this.shadow.needsUpdate = true;

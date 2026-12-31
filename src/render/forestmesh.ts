@@ -118,10 +118,10 @@ export class ForestMesh {
 
   /** Tell the trees where a machine is. */
   part(k: number, m: Machine): void {
-    const b = m.body, h = b.heading, c = Math.cos(h), s = Math.sin(h), cat = m.id === 'cat';
+    const b = m.body, h = b.heading, c = Math.cos(h), s = Math.sin(h), cat = m.kind === 'cat' || m.kind === 'mulcher', small = m.kind === 'sled', g = m.size;
     this.at[k].value.set(b.p.x, b.p.z, c, s);
-    this.size[k].value.set(cat ? 2.05 : 1.1, cat ? 3.5 : 3.2, cat ? 4.3 : 2.9, m.speed < -0.2 ? -1 : 1);
-    this.wide[k].value.set(cat ? 2.85 : 1.25, cat ? 4.15 : 1.1, 0, 0);
+    this.size[k].value.set((cat ? 2.05 : small ? 0.62 : 1.1) * g, (cat ? 3.5 : small ? 1.7 : 3.2) * g, (cat ? 4.3 : small ? 1.6 : 2.9) * g, m.speed < -0.2 ? -1 : 1);
+    this.wide[k].value.set(cat ? Math.max(2.05 * g, m.blade.spec.half + 0.07) : small ? 0.62 : 1.25 * g, cat ? (m.tiller ? m.tiller.half + 0.07 : 2.1) : small ? 0.5 : 1.1 * g, 0, 0);
   }
 
   private buildImpostors(tex: GridTextures, col: THREE.Texture, nrm: THREE.Texture, msaa: boolean, farShadow: any): void {
@@ -225,6 +225,32 @@ export class ForestMesh {
       mesh.layers.set(layer);
       this.group.add(mesh);
       this.casters.push({ geo: g, a, b, r });
+    }
+  }
+
+  /** Trees on their way down, one small mesh each. */
+  private readonly falling: { m: THREE.Mesh; t: number; yaw: number; dir: THREE.Vector3; h: number }[] = [];
+  /** A tree comes down away from the machine that cut it. */
+  fell(i: number, dx: number, dz: number): void {
+    if (this.falling.length > 9) return;
+    const f = this.forest, src = this.lods[f.kind[i]][0], was = src.material as THREE.MeshStandardNodeMaterial;
+    if (!this.plain) { const m = (this.plain = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0, side: THREE.DoubleSide })); m.colorNode = was.colorNode; m.opacityNode = was.opacityNode; m.alphaTest = 0.42; m.normalNode = normalViewGeometry; }
+    const m = new THREE.Mesh(src.geometry, this.plain), l = Math.hypot(dx, dz) || 1;
+    m.position.set(f.x[i], f.y[i], f.z[i]); m.scale.setScalar(f.scale[i]); m.frustumCulled = false; m.receiveShadow = true;
+    this.group.add(m);
+    this.falling.push({ m, t: 0, yaw: f.yaw[i], dir: new THREE.Vector3(dz / l, 0, -dx / l), h: f.height(i) });
+  }
+  private plain: THREE.MeshStandardNodeMaterial | null = null;
+  /** Returns true for each tree that hits the snow this frame. */
+  topple(dt: number, thud: (x: number, y: number, z: number, h: number) => void): void {
+    for (let k = this.falling.length - 1; k >= 0; k--) {
+      const o = this.falling[k], was = o.t;
+      o.t += dt / (0.5 + Math.sqrt(o.h) * 0.36);
+      const a = Math.min(1, o.t) ** 2.4 * 1.52;
+      o.m.quaternion.setFromAxisAngle(o.dir, a).multiply(this.q.setFromAxisAngle(this.up, o.yaw));
+      if (was < 1 && o.t >= 1) thud(o.m.position.x + -o.dir.z * o.h * 0.5, o.m.position.y, o.m.position.z + o.dir.x * o.h * 0.5, o.h);
+      if (o.t > 1.15) o.m.position.y -= dt * 0.7; // chewed up and pressed in
+      if (o.t > 2.6) { this.group.remove(o.m); this.falling.splice(k, 1); }
     }
   }
 

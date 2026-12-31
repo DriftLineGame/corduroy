@@ -1,11 +1,11 @@
-import type { MachineId } from '../sim/machines';
+import type { Tool } from '../resort/data';
 import type { PersonId } from '../sim/skier';
 import type { Glyph } from '../ui/icons';
 
 /** What the hill looks like right now, for deciding what is finished. */
 export interface Facts {
   /** Machine or person in use, or null for the fly camera. */
-  machine: MachineId | PersonId | null;
+  machine: Tool | PersonId | null;
   /** Runs ridden from top to bottom, whether one is under way, and the best clean trick in points. */
   ran: number; onTop: boolean; trick: number;
   /** Metres the snowcat is from where it was parked. */
@@ -14,13 +14,17 @@ export interface Facts {
   /** Clean passes in a row. */
   streak: number;
   groomed: number; grade: string; lot: number;
+  /** The business. A gun is running, the season has started, guests ever, days reported, crew ever used, something rented. */
+  gun: boolean; season: boolean; guests: number; reports: number; crew: boolean; rented: boolean;
+  /** Runs without trees on them, how far the best overgrown run is cleared, evening skiing, what is owed, and the rating. */
+  runs: number; clearing: number; evening: boolean; loan: number; stars: number;
 }
 export interface Job {
   id: string; title: string;
   /** Shown in the tablet: buttons first, then what to do with them. */
   how: [Glyph[], string][];
   /** 'ski' means skis or snowboard. */
-  machine: MachineId | 'ski';
+  machine: Tool | 'ski' | 'any';
   extra?: boolean;
   done(f: Facts): boolean;
   /** One line for the screen while driving the right machine. */
@@ -62,7 +66,52 @@ export const JOBS: Job[] = [
     line: (f) => (!f.blade ? 'Plow the lot: lower the plow' : `Plow the lot: ${whole(f.lot)}% of ${LOT_DONE}%`),
   },
   {
-    id: 'run', title: 'Ride Lantern from top to bottom', machine: 'ski',
+    id: 'gun', title: 'Start the snow gun on a cold night', machine: 'any',
+    how: [[[], 'Walk to the yellow snow gun beside the bottom of Lantern'], [['triangle'], 'Set it to When it is cold. It needs about -2° in damp air'], [['options'], 'The Weather page shows how many cold hours tonight has']],
+    done: (f) => f.gun, line: () => 'Walk to the snow gun at the bottom of Lantern and start it',
+  },
+  {
+    id: 'open', title: 'Open the hill for the winter', machine: 'any',
+    how: [[[], 'Lantern needs 30 cm of snow with no bare patches. Make snow, or skip ahead to a storm on the Overview page'], [['options'], 'Then pick Open for the winter on the Runs page']],
+    done: (f) => f.season, line: () => 'When Lantern has 30 cm of snow, open for the winter on the Runs page',
+  },
+  {
+    id: 'day', title: 'Finish your first open day', machine: 'any',
+    how: [[[], 'Guests arrive at 9:00 and leave at 15:30. Then you get a report with money and reviews']],
+    done: (f) => f.guests > 0 && f.reports > 0, line: (f) => (f.guests ? 'Look after your guests until 15:30' : 'The first guests arrive at 9:00'),
+  },
+  {
+    id: 'crew', title: 'Give someone a job', machine: 'any',
+    how: [[['options'], 'On the Crew page, pick a job, a machine and a person. The night plan repeats it every evening']],
+    done: (f) => f.crew, line: () => 'Hire someone on the Crew page',
+  },
+  {
+    id: 'rent', title: 'Rent a machine', machine: 'any',
+    how: [[['options'], 'On the Garage page. Bring it back to the garage by the day it is due']],
+    done: (f) => f.rented, line: () => 'Rent a machine on the Garage page',
+  },
+  {
+    id: 'clear', title: 'Clear a second run', machine: 'mulcher',
+    how: [[[], 'Saltwind and Widowmaker are overgrown. Rent the forestry mulcher, or send crew with it'], [['cross'], 'Cutting drum on'], [[], 'Drive slowly into the trees on the run. Trees off the run are protected']],
+    done: (f) => f.runs > 1, progress: (f) => f.clearing, line: (f) => `Clear Saltwind or Widowmaker: ${whole(f.clearing)}%`,
+  },
+  {
+    id: 'three-stars', title: 'Reach 3 stars', machine: 'any',
+    how: [[[], 'Groomed runs, short lift lines, a clear parking lot and a fair price']],
+    done: (f) => f.stars >= 3, progress: (f) => ((f.stars - 1) / 2) * 100, line: (f) => `Rating: ${f.stars.toFixed(1)} of 3 stars`,
+  },
+  {
+    id: 'loan', title: 'Pay off the loan', machine: 'any', extra: true,
+    how: [[['options'], 'It goes down every Saturday. Pay extra on the Money page']],
+    done: (f) => f.loan <= 0, line: (f) => `$${Math.round(f.loan).toLocaleString('en-CA')} left on the loan`,
+  },
+  {
+    id: 'evening', title: 'Open for night skiing', machine: 'any', extra: true,
+    how: [[[], 'Light a run from top to bottom with towers, then turn on evening skiing on the Runs page']],
+    done: (f) => f.evening, line: () => 'Light a run with towers and open in the evening',
+  },
+  {
+    id: 'run', extra: true, title: 'Ride Lantern from top to bottom', machine: 'ski',
     how: [[['r1'], 'Switch to the skis or the snowboard. They wait at the top'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
     done: (f) => f.ran > 0,
     line: (f) => (f.onTop ? 'Ride to the bottom of the run' : 'To ride it all: open the quick wheel, then Back to the top'),
@@ -85,14 +134,13 @@ export const JOBS: Job[] = [
 ];
 
 export const LATER: [string, string][] = [
-  ['Clear Saltwind and Widowmaker', 'These two runs are overgrown. Clearing them needs a mulcher, which is not in the game yet. For now, small trees only bend.'],
-  ['Weather and snowmaking', 'Storms, thaws and the old snow gun.'],
-  ['Open the hill', 'Running lift, guests, tickets and money.'],
-  ['The garage', 'Buy, rent, fuel and repair machines.'],
-  ['Crew and new runs', 'Hire help, then plan and cut your own runs.'],
+  ['Terrain park', 'Jumps and rails to build and groom.'],
+  ['The mountain next door', 'A second peak with its own lift.'],
 ];
+/** The first jobs that "skip the lesson" passes over. */
+const LESSON = ['drive', 'tools', 'pass'];
 
-const uses = (j: Job, m: Facts['machine']): boolean => j.machine === m || (j.machine === 'ski' && m === 'board');
+const uses = (j: Job, m: Facts['machine']): boolean => j.machine === m || j.machine === 'any' || (j.machine === 'ski' && m === 'board');
 
 /** Which jobs are finished and which one is on screen. */
 export class JobList {
@@ -109,14 +157,15 @@ export class JobList {
   /** The player's choice first, then the next job for the machine in use, then any other. Extras come last. */
   current(machine: Facts['machine']): Job | null {
     const open = JOBS.filter((j) => !this.finished.has(j.id)), main = open.filter((j) => !j.extra);
-    return open.find((j) => j.id === this.picked) ?? main.find((j) => uses(j, machine)) ?? main[0] ?? open.find((j) => uses(j, machine)) ?? open[0] ?? null;
+    return open.find((j) => j.id === this.picked) ?? main.find((j) => j.machine !== 'any' && uses(j, machine)) ?? main[0] ?? open.find((j) => j.machine !== 'any' && uses(j, machine)) ?? open.find((j) => uses(j, machine)) ?? open[0] ?? null;
   }
   line(f: Facts): string {
     const j = this.current(f.machine);
     if (!j) return 'All jobs done. The hill is yours';
-    if (!uses(j, f.machine)) return (`Next: ${j.title.toLowerCase().replace('lantern', 'Lantern').replace('grade s', 'grade S')} ${j.machine === 'ski' ? 'on skis or the board' : j.title.includes('snowcat') ? '' : `with the ${j.machine === 'cat' ? 'snowcat' : 'truck'}`}`).trim();
+    if (!uses(j, f.machine)) return (`Next: ${j.title.toLowerCase().replace('lantern', 'Lantern').replace('grade s', 'grade S')} ${j.machine === 'ski' ? 'on skis or the board' : j.title.includes('snowcat') ? '' : `with the ${j.machine === 'cat' ? 'snowcat' : j.machine}`}`).trim();
     return j.line(f);
   }
+  skip(): void { for (const id of LESSON) this.finished.add(id); }
   pick(id: string): void { if (!this.finished.has(id)) this.picked = id; }
   save(): { done: string[]; picked: string } { return { done: [...this.finished], picked: this.picked }; }
   load(s?: { done?: unknown; picked?: unknown }): void {

@@ -13,6 +13,8 @@ export class Obstacles {
   readonly posts: Post[] = [];
   private pool: Post[] = [];
   constructor(private readonly w: World) {}
+  /** Guns, hydrants and light towers standing about. */
+  more: () => Post[] = () => [];
 
   /** Tree trunks and lift towers within r metres. Saplings bend instead. */
   near(x: number, z: number, r: number): Post[] {
@@ -28,6 +30,7 @@ export class Obstacles {
       out.push(p);
     });
     for (const p of this.w.base.posts) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p);
+    for (const p of this.more()) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p);
     return out;
   }
 

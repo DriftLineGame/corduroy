@@ -14,7 +14,6 @@ export interface MachineView {
   /** How much the cab shakes. */
   readonly rough: number;
   wipers: boolean;
-  /** Hidden machines are not drawn at all. */
   find(name: string): Object3D;
   /** Match the simulation. ground is the bare ground height under the blade, so it never shows below it. */
   sync(m: Machine, dt: number, ground: number): void;

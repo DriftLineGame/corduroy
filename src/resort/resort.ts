@@ -36,7 +36,7 @@ interface State {
   runs: string[]; limit: number; price: number; evePrice: number; evening: boolean; openDay: number; daysOpen: number;
   loan: number; missed: number; stars: number; weight: number; reviews: Review[]; lift: { model: string; health: number; fault: Fault | null; hold: boolean };
   rigs: Rig[]; guns: Gun[]; hydrants: [number, number][]; towers: Tower[]; extras: Partial<Record<string, number>>; orders: { what: string; id: string; day: number }[];
-  jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; last?: WinterType; own: RunDef[]; ignored: number; dayFell: number; starsAm: number;
+  jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; ignored: number; dayFell: number; starsAm: number;
 }
 export interface Offer { run: string; name: string; ok: boolean; can: boolean; why: string; c: Condition }
 export interface Forecast { ok: string }
@@ -92,10 +92,10 @@ export class Resort {
   }
 
   // ------------------------------------------------------------------ starting out
-  fresh(seed: number, level: Difficulty, off: State['off'] = {}): void {
+  fresh(seed: number, level: Difficulty, off: State['off'] = {}, t = 6.6): void {
     const D = DIFFICULTY[level];
     this.s = {
-      seed, year: 0, level, off, t: 6.6, phase: 'before', runs: ['green'], limit: 0, price: 45, evePrice: 28, evening: false, openDay: -1, daysOpen: 0, loan: LOAN.start, missed: 0, stars: 1.5, weight: 700, reviews: [],
+      seed, year: 0, level, off, t, phase: 'before', runs: ['green'], limit: 0, price: 45, evePrice: 28, evening: false, openDay: -1, daysOpen: 0, loan: LOAN.start, missed: 0, stars: 1.5, weight: 700, reviews: [],
       lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }],
       guns: [{ uid: 'gun1', model: 'gun', x: -96, z: 178, yaw: -2.0, on: false, auto: false, made: 0 }], hydrants: [[-104, 188]], towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], ignored: 0, dayFell: 0, starsAm: 1.5,
     };
@@ -438,6 +438,8 @@ export class Resort {
   hydrantFor(x: number, z: number): [number, number] | null { let b: [number, number] | null = null, d = HYDRANT.reach; for (const y of this.s.hydrants) { const e = Math.hypot(y[0] - x, y[1] - z); if (e < d) { d = e; b = y; } } return b; }
   /** Cubic metres of snow an hour right now, 0 when it is too warm. */
   gunRate(g: Gun, wet = this.now.wet): number { const M = GUNS[g.model], cold = this.s.off.cold ? 7 : -2 - wet; return cold <= 0 ? 0 : M.m3 * clamp(0.25 + cold / 8, 0, 1.15); }
+  /** The oval a gun covers: middle, half length and half width. */
+  reach(g: { x: number; z: number; yaw: number; model: string }, wind = this.now.wind): { x: number; z: number; L: number; W: number } { const M = GUNS[g.model], d = Math.min(9, wind * 0.55); return { x: g.x + Math.sin(g.yaw) * M.reach * 0.56 + d * 0.8, z: g.z + Math.cos(g.yaw) * M.reach * 0.56 + d * 0.35, L: M.reach * 0.48, W: M.reach * M.spread * 0.62 }; }
   /** Cells a gun covers with its aim and the wind now, with shares that add up to 1. */
   plume(g: { x: number; z: number; yaw: number; model: string }, wind = this.now.wind): { k: number; w: number }[] {
     const M = GUNS[g.model], out: { k: number; w: number }[] = [], a = Math.sin(g.yaw), b = Math.cos(g.yaw), drift = Math.min(9, wind * 0.55), cx = g.x + a * M.reach * 0.56 + drift * 0.8, cz = g.z + b * M.reach * 0.56 + drift * 0.35, L = M.reach * 0.48, W = M.reach * M.spread * 0.62, R = Math.ceil(M.reach / CELL) + 1;
@@ -701,6 +703,7 @@ export class Resort {
     if (s.insured && (s.daysOpen < I.days || s.fell < I.snow)) { payout = I.pays; this.pay('Insurance', payout); }
     for (const g of s.goals) if (!g.done && this.progress(g) >= 1) this.won(g);
     const out: Season = { year: s.year, type: this.winter.type, days: s.daysOpen, length: this.day, snow: Math.round(s.fell), bestDay: s.bestDay[0], bestDate: s.bestDay[1], stars: Math.round(s.stars * 10) / 10, profit: Math.round(Ledger.sum(this.book.winter)), guests: s.total - this.from.total, payout, goals: s.goals.filter((g) => g.done).map((g) => g.text) };
+    if (s.photo) { out.photo = s.photo; delete s.photo; }
     s.history.push(out); s.phase = 'over'; s.jobs.length = 0; for (const m of s.rigs) delete m.busy; s.event = null;
     if (why) this.tell(why, true);
     this.onSeason?.(out);
