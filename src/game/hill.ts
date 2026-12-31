@@ -1,7 +1,7 @@
 import { FEATURE, isJump, placeFor, shapeOf, type FeatureKind } from '../resort/park';
 import { slidesOf, type Slide } from '../sim/slide';
 import * as THREE from 'three/webgpu';
-import { LIFT, PEAK, PATHS, RUNS, nearest, type Near } from '../world/layout';
+import { CELL, LIFT, PEAK, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import { angDiff, clamp } from '../world/noise';
 import type { Post } from '../world/solids';
 import { Crowd } from '../render/crowd';
@@ -17,6 +17,8 @@ import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
 import type { MachineView } from '../vehicles/view';
 import { LOAD, Life, OFF } from './life';
+import { HANG, PAD_SNOW, SIT, beside } from '../world/liftside';
+import { GAUGE } from '../world/liftline';
 import { Haul } from './haul';
 import { TRAILER } from '../sim/trailer';
 import type { Game } from './game';
@@ -93,7 +95,7 @@ export class Hill {
   stage(): void { this.live = false; this.sky = CALM; this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(1, 'normal'); this.settle(); }
   begin(seed: number, level: Difficulty, off: Partial<Record<Switch, boolean>>): void { this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(seed, level, off); this.live = true; this.sky = null; this.settle(); }
   private settle(): void {
-    this.load = null; this.ride = null; this.act = null; this.haul.load(); this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.g.map?.reshade();
+    this.load = null; this.ride = null; this.act = null; this.haul.load(); this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.pads(true); this.g.map?.reshade();
   }
   save(): { head: object; blocks: Record<string, Uint8Array> } {
     const gone = this.g.world.forest.gone, b = new Uint8Array(Math.ceil(gone.length / 8));
@@ -115,6 +117,7 @@ export class Hill {
   until(t: number, skipping = false): void {
     if (!this.live) return;
     this.resort.until(t, skipping);
+    if (skipping) this.pads(true);
     if (skipping) { this.resort.sky.flush(); this.life.clear(); this.stale = true; }
   }
   private weather(now = false): void { this.g.world.setWeather(this.sky ?? this.resort.now, now); this.tick = 0; }
@@ -246,15 +249,31 @@ export class Hill {
   private nag(k: string, t: string): void { if (!this.nags.has(k)) { this.nags.add(k); this.g.news(t); setTimeout(() => this.nags.delete(k), 20000); } }
 
   // ------------------------------------------------------------------ every frame
+  /** Lift crews shovel, so the seat always meets people at the same height. now: all at once, after a jump in time. */
+  pads(now = false): void {
+    const G = this.g.world.snow;
+    for (const b of [this.g.world.base, this.g.world.base2]) if (b) for (const end of [0, 1]) {
+      const L = b.line, seen = new Set<number>();
+      for (let d = -3; d <= 9; d++) for (let lat = -3; lat <= 3; lat++) {
+        const [x, z] = beside(L, end ? L.len - d : d, lat), k = G.index(x, z);
+        if (seen.has(k)) continue; seen.add(k);
+        const off = PAD_SNOW - G.depth[k];
+        if (Math.abs(off) < 0.02) continue;
+        const go = off * (now ? 1 : 0.2);
+        if (go > 0) G.add(k, go * 430 * CELL * CELL, 430); else G.cut(k, -go);
+      }
+    }
+  }
   update(dt: number): void {
     const g = this.g, w = g.world, R = this.resort, s = R.s, eye = g.camera.position;
-    if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); this.tick = 0.5; }
+    if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); if (this.live) this.pads(); this.tick = 0.5; }
     if (this.live) { R.sky.step(g.q.preset === 'low' ? 24 : 40); this.work(dt); this.home(); }
     // ---- the lift
     const L = LIFTMODEL[s.lift.model], h = R.hour, near = this.live && g.who && (this.ride || Math.hypot(g.who.sim.p.x - LIFT.bottom[0], g.who.sim.p.z - LIFT.bottom[1]) < 45), shift = s.phase === 'season' && ((h > 8.6 && h < 15.75) || R.lit(h));
     w.base.run(dt, this.live && !s.lift.fault && !s.lift.hold && (shift || near || this.life.people.some((o) => o.state === 'chair')) ? L.speed : 0);
     const b2 = w.base2, at = g.focusOn;
     if (b2 && s.peak) b2.run(dt, this.live && !R.high && ((s.phase === 'season' && h > 8.6 && h < 15.75) || this.ride?.up || (g.who && Math.hypot(at.x - PEAK.lift.bottom[0], at.z - PEAK.lift.bottom[1]) < 60) || this.life.people.some((o) => o.up && o.state === 'chair')) ? SUMMIT_LIFT.speed : 0);
+    this.life.hold = !!this.ride && !this.ride.up && this.ride.chair < 0;
     this.life.update(dt, eye, g.at === -1 ? null : g.focusOn);
     if (this.ride) this.riding(dt);
     this.carry(dt);
@@ -325,7 +344,7 @@ export class Hill {
     }
     const c = base.chair(r.chair, this.c);
     if (c.side !== 1 || c.d > base.line.len - OFF) return this.top();
-    const k = Math.min(1, r.t / 0.6), s = p.sim, w = this.g.world, x = c.p.x + Math.cos(c.yaw) * 0.29 * base.wide, z = c.p.z - Math.sin(c.yaw) * 0.29 * base.wide, y = c.p.y - 2.33 - 0.45, g = w.snow.height(x, z);
+    const k = Math.min(1, r.t / 0.6), s = p.sim, w = this.g.world, x = c.p.x + Math.cos(c.yaw) * 0.29 * base.wide - Math.sin(c.yaw) * SIT, z = c.p.z - Math.sin(c.yaw) * 0.29 * base.wide - Math.cos(c.yaw) * SIT, y = c.p.y - HANG - 0.45, g = w.snow.height(x, z);
     s.p.set(x, g + (y - g) * k, z); p.seat(c.yaw, k);
   }
   /** Step off at the top. */
@@ -425,9 +444,9 @@ export class Hill {
     if (gun && p.walker) return { text: `Snow gun: ${this.gunState(gun)}`, run: () => g.gunMenu(gun) };
     if (tower && p.walker) return { text: 'Move the light tower', run: () => this.take('tower', tower.uid) };
     const [lx, lz] = LIFT.bottom, [ux, uz] = PEAK.lift.bottom;
-    if (s.peak && g.world.base2 && by(ux, uz, 14)) return R.high ? { text: 'The summit lift is on wind hold', run: () => {} } : { text: `Ride the lift to ${PEAK.name}`, run: () => { const L = g.world.base2!.line; this.ride = { chair: -1, t: 0, up: true }; p.sim.place(ux + L.uz * 1.8 + L.ux * 2.4, uz - L.ux * 1.8 + L.uz * 2.4, L.heading); this.g.folk.still(p); } };
+    if (s.peak && g.world.base2 && by(ux, uz, 14)) return R.high ? { text: 'The summit lift is on wind hold', run: () => {} } : { text: `Ride the lift to ${PEAK.name}`, run: () => { const L = g.world.base2!.line; this.ride = { chair: -1, t: 0, up: true }; p.sim.place(...beside(L, LOAD, GAUGE), L.heading); this.g.folk.still(p); } };
     if (by(lx, lz, 13) && s.lift.fault && s.phase === 'season') return { text: 'Find out why the lift stopped', run: () => g.liftMenu() };
-    if (by(lx - 4, lz + 2, 11)) return s.lift.hold ? { text: 'The lift is on wind hold', run: () => {} } : { text: 'Ride the lift', run: () => { this.ride = { chair: -1, t: 0 }; p.sim.place(lx - 1.9, lz - 1.6, Math.PI); this.g.folk.still(p); } };
+    if (by(lx - 4, lz + 2, 11)) return s.lift.hold ? { text: 'The lift is on wind hold', run: () => {} } : { text: 'Ride the lift', run: () => { this.ride = { chair: -1, t: 0 }; const L = g.world.base.line; p.sim.place(...beside(L, LOAD, GAUGE), L.heading); this.g.folk.still(p); } };
     if (by(COMPUTER[0], COMPUTER[1], 7) && p.walker) return { text: 'Use the garage computer', run: () => g.pause('Garage') };
     if (by(TICKETS[0], TICKETS[1], 5.5)) return { text: s.phase === 'before' ? 'Open the hill for the winter' : 'Ticket window: runs and prices', run: () => g.pause('Runs') };
     return null;

@@ -8,6 +8,7 @@ import { BUILDINGS, LIFT } from '../world/layout';
 import { GAUGE, liftLine, ropeAt, type LiftLine, type LiftPlace } from '../world/liftline';
 import type { Terrain } from '../world/terrain';
 import { baseSolids, type Post, type Wall } from '../world/solids';
+import { LiftSide } from './liftside';
 
 /** A lamp that really lights the snow when it is one of the closest few. */
 export interface YardLamp { p: THREE.Vector3; power: number }
@@ -24,6 +25,8 @@ export class BaseArea {
   readonly walls: Wall[];
   readonly posts: Post[];
   readonly line: LiftLine;
+  /** Signs, fences and the roped line. They stand on the snow, so they are kept apart from the buildings. */
+  readonly side: LiftSide;
   /** 0 by day, 1 after dark. */
   readonly glow = TSL.uniform(0);
   private readonly look: MachineLook = { snow: TSL.uniform(0.16) };
@@ -40,12 +43,14 @@ export class BaseArea {
   /** alone: only the lift, for the second mountain. */
   constructor(private readonly terrain: Terrain, at: LiftPlace = LIFT, private readonly alone = false) {
     this.line = liftLine(terrain, at);
+    this.side = new LiftSide(this.line, !alone);
     ({ posts: this.posts, walls: this.walls } = baseSolids(this.line, alone));
   }
 
   async build(): Promise<void> {
-    if (this.alone) { this.lift((await model('lift')).scene); await shadowStandIns(this.group); mergeStandIns(this.group); await this.chairLods(); return; }
-    const src = { garage: (await model('garage')).scene, lodge: (await model('lodge')).scene, lift: (await model('lift')).scene };
+    await this.side.build();
+    if (this.alone) { this.lift((await model('lift')).scene); await shadowStandIns(this.group); mergeStandIns(this.group); await this.chairLods(); this.group.add(this.side.group); return; }
+    const src = { garage: (await model('garage')).scene, lodge: (await model('lodge')).scene, lift: (await model('lift')).scene, yard: (await model('yard')).scene };
     const byPart = new Map<string, typeof BUILDINGS>();
     for (const b of BUILDINGS) byPart.set(b.part, [...(byPart.get(b.part) ?? []), b]);
     for (const [part, list] of byPart) {
@@ -59,6 +64,7 @@ export class BaseArea {
     await shadowStandIns(this.group);
     mergeStandIns(this.group);
     await this.chairLods();
+    this.group.add(this.side.group);
     this.lights();
   }
 
@@ -144,9 +150,13 @@ export class BaseArea {
     this.single(part('drive'), pose(s[0].x, s[0].y, s[0].z, L.heading));
     this.single(part('return'), pose(s[n - 1].x, s[n - 1].y, s[n - 1].z, L.heading + Math.PI));
     const towers = s.slice(1, -1);
-    this.many(part('head'), towers.map((t) => pose(t.x, t.y, t.z, L.heading, t.pitch)));
+    this.many(part('head'), towers.map((t) => pose(t.x, t.y, t.z, L.heading)));
+    const side = (t: (typeof towers)[number], k: number) => pose(t.x + L.uz * GAUGE * k, t.y, t.z - L.ux * GAUGE * k, L.heading + (k < 0 ? Math.PI : 0), t.pitch * k);
+    this.many(part('train'), towers.flatMap((t) => [side(t, 1), side(t, -1)]));
+    this.many(part('rung'), towers.flatMap((t) => Array.from({ length: Math.max(0, Math.floor(t.y - t.ground - 2.4)) }, (_, i) => pose(t.x, t.y - 0.6 - i - 1, t.z, L.heading))));
+    for (const e of [s[0], s[n - 1]]) { const w = new THREE.Group(); w.position.set(e.x, e.y, e.z); this.each(part('bull'), (m, local) => { const c = new THREE.Mesh(m.geometry, this.material(m.material as THREE.MeshStandardMaterial)); c.matrixAutoUpdate = false; c.matrix.copy(local); c.receiveShadow = true; w.add(c); }); this.wheels.push(w); this.group.add(w); }
     this.many(part('foot'), towers.map((t) => pose(t.x, t.ground, t.z, L.heading)));
-    this.many(part('shaft'), towers.map((t) => pose(t.x, t.ground, t.z, L.heading, 0, new THREE.Vector3(1, t.y - t.ground - 0.35, 1))));
+    this.many(part('shaft'), towers.map((t) => pose(t.x, t.ground, t.z, L.heading, 0, new THREE.Vector3(1, t.y - t.ground - 1.1, 1))));
 
     // ropes: one ribbon-thin tube each side
     const px = L.uz, pz = -L.ux; // the line's left, matching the models' +x
@@ -201,8 +211,11 @@ export class BaseArea {
     if (Math.abs(this.ropeSpeed) < 1e-4) { this.ropeSpeed = 0; return; }
     this.rope = (this.rope + this.ropeSpeed * dt) % this.loop;
     this.hang();
+    for (const w of this.wheels) w.rotation.y = -this.rope / GAUGE;
     this.moved = true;
   }
+  /** The big wheels at both ends. */
+  private readonly wheels: THREE.Group[] = [];
   private moved = false; private lampsWere: YardLamp[] = [];
 
   private async chairLods(): Promise<void> {
@@ -226,9 +239,9 @@ export class BaseArea {
     put(33.7, 4.4, 237, 34); // inside it
     put(21, 4.6, 227.5, 40);
     put(-38, 3.4, 215, 40); // lodge deck
-    put(-13, 3.0, 210, 22); // ticket window
+    put(-13, 2.7, 210.4, 26); // over the ticket windows
     const s = this.line.supports[0];
-    put(s.x, 4.2, s.z - 3, 24);
+    put(s.x - 1, 3.9, s.z - 3.4, 34);
   }
 
   /** Move the few real lights to the lamps nearest the camera and refresh chair detail. */

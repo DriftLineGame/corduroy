@@ -1,5 +1,13 @@
 # Changelog
 
+## 13.0 – A new lift, a real lift line and a ticket booth
+- The lift is remodelled from the ground up: rounded stations over a big wheel that turns, straight round towers with ladders and walkways, and padded chairs on a proper long hanger.
+- Seats come through at knee height at both ends. The ground there is level, and crews keep the snow at the right depth.
+- Both ends have an operator's cabin, someone on duty, signs and safety nets. The second mountain's lift is new too.
+- Guests walk from the lot to a ticket booth with two windows, wait their turn and buy a ticket. People with season passes go straight to the lift.
+- A roped line leads to the lift. Guests walk it two by two, wait at the red board, step up once the chair ahead has passed, and sit down when theirs arrives.
+- Skiers no longer slide sideways when they start a run.
+
 ## 12.6 – The trailer
 - A flat trailer waits beside the garage. Back a truck up to it and press Triangle to hitch it.
 - It carries a snowmobile and a snow gun, or two of either. Ride the snowmobile up the ramp; put a gun on by hand or from the tow bar.

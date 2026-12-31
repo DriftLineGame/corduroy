@@ -100,12 +100,12 @@ describe('machines', () => {
   });
 
   it('lift chairs clear the snow all the way up', () => {
-    // the lowest part of a chair hangs three metres under the rope
+    // the skis of someone on a chair hang four metres under the rope
     const l = liftLine(terrain), a = l.supports[0], fresh = new SnowGrid(terrain);
     let low = 99;
     for (let d = 20; d < l.len - 20; d += 1) for (const side of [-GAUGE, GAUGE]) {
       const x = a.x + l.ux * d - l.uz * side, z = a.z + l.uz * d + l.ux * side;
-      low = Math.min(low, ropeAt(l, d).y - 3 - fresh.height(x, z));
+      low = Math.min(low, ropeAt(l, d).y - 4 - fresh.height(x, z));
     }
     expect(low).toBeGreaterThan(1.5);
   });

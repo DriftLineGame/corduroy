@@ -62,12 +62,12 @@ export const PEAK = {
 export const LOT = { x: 96, z: 252, w: 66, d: 38 };
 export const GARAGE = { x: 28, z: 236, w: 22, d: 14, rot: 0 };
 /** Everything built at the base. rot turns the model's front (its +Z side) to face that way, in radians. */
-export interface Building { part: string; model: 'garage' | 'lodge'; x: number; z: number; rot: number; w: number; d: number; solid: boolean }
+export interface Building { part: string; model: 'garage' | 'lodge' | 'yard'; x: number; z: number; rot: number; w: number; d: number; solid: boolean }
 const UP = Math.PI; // facing the hill
 export const BUILDINGS: Building[] = [
   { part: 'garage', model: 'garage', x: 28, z: 236, rot: UP, w: 22, d: 14, solid: true },
   { part: 'lodge', model: 'lodge', x: -38, z: 223, rot: UP, w: 17, d: 11, solid: true },
-  { part: 'hut', model: 'lodge', x: -13, z: 213, rot: UP, w: 4, d: 3.2, solid: true },
+  { part: 'booth', model: 'yard', x: -13, z: 213, rot: UP, w: 5.5, d: 3.3, solid: true },
   { part: 'mapboard', model: 'lodge', x: -4, z: 206, rot: UP, w: 3.4, d: 0.5, solid: true },
   { part: 'rack', model: 'lodge', x: -27, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
   { part: 'rack', model: 'lodge', x: -21.5, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
