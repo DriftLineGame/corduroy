@@ -86,13 +86,13 @@ export class Gear {
     const look: MachineLook = { snow: TSL.uniform(0.12) }, mats = new Map<string, THREE.Material>();
     const props = (await model('props')).scene, sled = (await model('sled')).scene, park = (await model('park')).scene;
     const material = (src: THREE.MeshStandardMaterial, k: Prop): THREE.Material => {
-      const key = src.name.startsWith('lens_lamp') ? (k === 'tower' ? 'tower' : 'lamp') : src.name;
+      const key = src.name.startsWith('lens_lamp') ? (k === 'tower' ? 'tower' : 'lamp') : src.name + (k.startsWith('car') ? '+paint' : '');
       let m = mats.get(key);
       if (m) return m;
       if (src.name === 'glass') m = new THREE.MeshStandardNodeMaterial({ color: 0x10171d, roughness: 0.08, metalness: 0.1 });
       else if (src.name === 'lens_red') { const n = new THREE.MeshStandardNodeMaterial({ color: 0x7a1512, roughness: 0.25 }); n.emissiveNode = TSL.vec3(1, 0.05, 0.03).mul(this.head.mul(1.4)); m = n; }
       else if (src.name.startsWith('lens_')) { const n = new THREE.MeshStandardNodeMaterial({ color: 0xd8d2c4, roughness: 0.2 }); n.emissiveNode = TSL.vec3(1, 0.86, 0.62).mul(key === 'tower' ? this.lit.mul(16) : this.head.mul(3)); m = n; }
-      else m = machineMaterial(src, look, { snowScale: 0.7 });
+      else m = machineMaterial(src, look, { snowScale: 0.7, paint: k.startsWith('car') });
       mats.set(key, m);
       return m;
     };

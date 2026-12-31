@@ -79,7 +79,7 @@ export class Hill {
     await this.gear.build();
     const crowd = await Crowd.create(most);
     this.life = new Life(w, this.resort, crowd, this.gear, most);
-    this.mist = new Spray(w.sky, this.g.q.preset === 'low' ? 260 : 620, 1.15, 0.75, 0.85);
+    this.mist = new Spray(w.sky, this.g.q.preset === 'low' ? 260 : 620, 1.15, 0.75, 0.85, 70);
     w.scene.add(this.gear.group, crowd.group, this.mist.mesh);
     this.g.ob.more = () => this.posts;
   }
@@ -296,7 +296,7 @@ export class Hill {
       this.hiss = Math.max(this.hiss, clamp(1 - d / 95, 0, 1) ** 2);
       let n = (d < 160 ? 95 : 45) * dt * (0.5 + rate / M.m3 / 2);
       const a = Math.sin(o.yaw), b = Math.cos(o.yaw), y = w.snow.height(o.x, o.z) + PIVOT[o.model] + 0.45;
-      while (Math.random() < n) { n--; const v = M.reach * (0.55 + Math.random() * 0.35), s = (Math.random() - 0.5) * v * M.spread * 0.7; P.set(o.x + a * 0.7, y, o.z + b * 0.7); this.mist.emit(P, a * v + b * s + w.air.wind * 3, 4.4 + Math.random() * 2, b * v - a * s + w.air.wind * 1.4, 0.34, 0.15, 2.6); }
+      while (Math.random() < n) { n--; const v = M.reach * (0.55 + Math.random() * 0.35), s = (Math.random() - 0.5) * v * M.spread * 0.7; P.set(o.x + a * 0.7, y, o.z + b * 0.7); this.mist.emit(P, a * v + b * s + w.air.wind * 3, 4.4 + Math.random() * 2, b * v - a * s + w.air.wind * 1.4, 0.34, 0.15, 2.6); if (d < 90) this.mist.emit(P, a * v * 1.1 + b * s * 0.7, 3.6 + Math.random() * 1.6, b * v * 1.1 - a * s * 0.7, 0.16, 0.42, 0.55); }
     }
     this.mist.update(dt);
   }

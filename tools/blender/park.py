@@ -80,5 +80,5 @@ if 'review' in A:
     for v in [v for v in views if v in A] or list(views):
         shot(f'{d}/park_{v}.jpg', *views[v][:2], lens=views[v][2], samples=10)
 elif 'bake' in A:
-    bake('park', [o for o in made.values() if o.type == 'MESH'], int(A[A.index('size') + 1]) if 'size' in A else 1024)
+    bake('park', [o for o in made.values() if o.type == 'MESH'], int(A[A.index('size') + 1]) if 'size' in A else 1024, apart=True)
     export('park')

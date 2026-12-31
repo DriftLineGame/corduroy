@@ -577,7 +577,7 @@ export class Game {
   pins(): Pin[] {
     const c = this.camera, out: Pin[] = this.machines.map((m, i) => ({ x: m.body.p.x, z: m.body.p.z, heading: m.body.heading, label: m.name.replace('Old ', ''), me: i === this.at }));
     const e = this.hill.resort.s.event;
-    if (e && e.kind !== 'race') out.push({ x: e.x, z: e.z, heading: Math.PI, label: e.kind === 'rescue' ? 'Hurt skier' : 'Stuck car', me: false });
+    if (e && (e.kind === 'rescue' || e.kind === 'tow')) out.push({ x: e.x, z: e.z, heading: Math.PI, label: e.kind === 'rescue' ? 'Hurt skier' : 'Stuck car', me: false });
     for (const p of this.folk.all) if (p === this.who || p.walker || this.who) out.push({ x: p.sim.p.x, z: p.sim.p.z, heading: p.sim.facing, label: PERSON_NAME[p.id], me: p === this.who });
     if (this.at === -1) { const d = c.getWorldDirection(new THREE.Vector3()); out.push({ x: c.position.x, z: c.position.z, heading: Math.atan2(d.x, d.z), label: 'Camera', me: true }); }
     return out;
@@ -655,7 +655,7 @@ export class Game {
       { label: 'Clock speed', state: () => (this.clock.speed === 1 ? 'Real time' : `${this.clock.speed}x`), run: () => { this.clock.cycle(); this.showClock(); this.hud.poke(); } },
       { label: 'To do', run: () => this.pause('To do') },
       { label: 'Map', run: () => this.pause('Map') },
-      { label: 'Take a photo', run: () => { this.go(-1); this.photo = true; } },
+      { label: 'Take a photo', run: () => { this.go(-1); this.photo = true; this.hints(); } },
       ...this.machineItems(),
     ];
   }

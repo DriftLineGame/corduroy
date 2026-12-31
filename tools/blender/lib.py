@@ -493,13 +493,18 @@ def unwrap(obs, margin=0.002, angle=62):
     return uniq
 
 
-def bake(name, obs, size=2048, passes=('color', 'orm', 'normal'), samples=4, margin=6):
+def bake(name, obs, size=2048, passes=('color', 'orm', 'normal'), samples=4, margin=6, apart=False):
     """Bake every surface() material on obs to <name>_color/_orm/_normal and swap in one atlas material."""
     sc = bpy.context.scene
     sc.cycles.use_denoising = False
     sc.render.bake.margin = margin
     sc.render.bake.use_selected_to_active = False
     sc.view_settings.view_transform = 'Raw' if False else 'Standard'
+    # separate things that share one file all stand at the origin, and would bake each other's shade into themselves
+    home = [(o, o.location.copy()) for o in obs if o.parent is None] if apart else []
+    for i, (o, _) in enumerate(home):
+        o.location.x += 60 * i
+    bpy.context.view_layer.update()
     uniq = unwrap(obs)
     mats = {s.material for o in uniq for s in o.material_slots if s.material and s.material.get('baked')}
     others = {s.material for o in uniq for s in o.material_slots if s.material and not s.material.get('baked')}
@@ -533,6 +538,9 @@ def bake(name, obs, size=2048, passes=('color', 'orm', 'normal'), samples=4, mar
         im.filepath_raw = os.path.join(CACHE, f'{name}_{ps}.png')
         im.file_format = 'PNG'
         im.save()
+    for o, at in home:
+        o.location = at
+    bpy.context.view_layer.update()
     atlas = bpy.data.materials.new(f'{name}_atlas')
     atlas.use_nodes = True
     t = atlas.node_tree

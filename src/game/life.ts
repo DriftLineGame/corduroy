@@ -267,7 +267,8 @@ export class Life {
         const c = (o.up ? this.w.base2! : base).chair(o.chair, this.c), k = Math.min(1, o.t / 0.7), s = (o.seat ? 0.29 : -0.29) * (o.up ? 1 : wide), y = c.p.y - 2.33 - 0.45, ground = g.height(c.p.x, c.p.z);
         f.x = c.p.x + Math.cos(c.yaw) * s; f.z = c.p.z - Math.sin(c.yaw) * s; f.y = ground + (y - ground) * k; f.yaw = c.yaw; f.a = K.stand; f.b = K.chair; f.t = k;
       } else {
-        f.y = g.height(o.x, o.z) + this.hop(o);
+        // the drawn snow stands a little proud of the grid, so boards and skis ride just above it
+        f.y = g.height(o.x, o.z) + this.hop(o) + (o.kind === 'board' ? 0.065 : o.kind === 'ski' ? 0.05 : 0);
         // skis and boots follow the slope; the board model stands sideways
         if (d2 < 130 * 130) { const e = 0.7, gx = (g.height(o.x + e, o.z) - g.height(o.x - e, o.z)) / (2 * e), gz = (g.height(o.x, o.z + e) - g.height(o.x, o.z - e)) / (2 * e); f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); }
         f.yaw = o.yaw - (o.kind === 'board' ? Math.PI / 2 : 0);

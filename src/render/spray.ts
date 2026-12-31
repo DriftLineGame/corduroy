@@ -18,8 +18,8 @@ export class Spray {
   private alive = 0;
   readonly lamp = TSL.uniform(0);
 
-  /** grow is how fast puffs spread, metres a second; fall is how quickly they sink; drag is how soon the air stops them. */
-  constructor(sky: Sky, private readonly max = 420, private readonly grow = 0.55, private readonly fall = 1.9, private readonly drag = 2.2) {
+  /** grow is how fast puffs spread, metres a second; fall is how quickly they sink; drag is how soon the air stops them; rise is how fast they appear. */
+  constructor(sky: Sky, private readonly max = 420, private readonly grow = 0.55, private readonly fall = 1.9, private readonly drag = 2.2, private readonly rise = 8) {
     const MAX = max;
     this.a = new Float32Array(MAX * 4); this.b = new Float32Array(MAX * 2); this.v = new Float32Array(MAX * 3); this.life = new Float32Array(MAX * 2);
     const g = new THREE.InstancedBufferGeometry();
@@ -66,7 +66,7 @@ export class Spray {
       this.v[i * 3] *= drag; this.v[i * 3 + 1] = this.v[i * 3 + 1] * drag - this.fall * dt; this.v[i * 3 + 2] *= drag;
       for (let k = 0; k < 3; k++) this.a[i * 4 + k] += this.v[i * 3 + k] * dt;
       this.a[i * 4 + 3] += dt * this.grow;
-      this.b[i * 2] = this.b[i * 2 + 1] * u * Math.min(1, (1 - u) * 8);
+      this.b[i * 2] = this.b[i * 2 + 1] * u * Math.min(1, (1 - u) * this.rise);
     }
     this.mesh.visible = this.alive > 0;
     if (this.alive) this.A.needsUpdate = this.B.needsUpdate = true;

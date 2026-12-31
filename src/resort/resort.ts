@@ -11,6 +11,7 @@ import { SnowSky, traffic } from './snowsky';
 import { MIN_DEPTH, MIN_GAP, type Condition, type Light, type Trails } from './trails';
 import { WINTER, Weather, rollWinter, type Now, type Winter, type WinterType } from './weather';
 
+const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
 export const STEP = 0.05;
 export const OPENS = 9, SHUTS = 15.5, EVE = 16, EVE_END = 21;
 export interface Rig { uid: string; model: string; cond: number; fuel: number; x: number; z: number; rent?: { until: number; rate: number }; busy?: number; broken?: boolean }
@@ -515,14 +516,14 @@ export class Resort {
     const j = this.job(task, target, hand, rig, q, '');
     s.jobs.push(j); if (m) m.busy = j.id;
     if (!s.hired.includes(hand)) s.hired.push(hand);
-    this.tell(`${this.hand(hand).name.split(' ')[0]}: on it. ${this.jobName(j)}, done about ${this.clock(s.t + j.hours)}`);
+    this.tell(`${this.hand(hand).name.split(' ')[0]}: on it. ${cap(this.jobName(j))}, done about ${this.clock(s.t + j.hours)}`);
     return '';
   }
   private job(task: Task, target: string, hand: string, rig: string, q: { hours: number; pay: number; parts: number }, held: string): Job { return { id: this.s.next++, task, target, hand, rig, start: this.s.t, hours: q.hours, done: 0, pay: q.pay + q.parts, quality: 0.5 + 0.46 * this.hand(hand).skill, held }; }
   clock(t: number): string { const h = ((t % 24) + 24) % 24, m = Math.floor(h * 60 + 0.01); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }
   jobName(j: { task: Task; target: string }): string { return j.task === 'fix' ? `repair the ${this.nameOf(j.target).toLowerCase()}` : j.task === 'groom' || j.task === 'clear' || j.task === 'spread' ? `${TASK[j.task].toLowerCase()} ${RUNS.find((r) => r.id === j.target)?.name ?? 'a run'}` : TASK[j.task].toLowerCase(); }
   /** Stop a job. Only the time worked is paid. */
-  cancel(id: number): void { const j = this.s.jobs.find((x) => x.id === id); if (!j) return; if (!j.held || j.done) this.pay('Crew jobs', -Math.round(j.pay * (j.done / j.hours))); this.drop(j); this.tell(`Stopped: ${this.jobName(j)}`); }
+  cancel(id: number): void { const j = this.s.jobs.find((x) => x.id === id); if (!j) return; if (!j.held || j.done) this.pay('Crew jobs', -Math.round(j.pay * (j.done / j.hours))); this.drop(j); this.tell(`Stopped: ${cap(this.jobName(j))}`); }
   private drop(j: Job): void { this.s.jobs = this.s.jobs.filter((x) => x !== j); const m = this.s.rigs.find((x) => x.busy === j.id); if (m) delete m.busy; }
 
   private crew(H: number): void {
@@ -581,7 +582,7 @@ export class Resort {
     if (j.task === 'fix') { const t = s.rigs.find((x) => x.uid === j.target); if (t) { t.cond = 1 - (1 - this.hand(j.hand).skill) * 0.12; t.broken = false; } }
     this.drop(j);
     const g = j.task === 'groom' ? this.trails.scores.score(j.target) : null;
-    this.tell(`${who}: ${this.jobName(j)}, done${g ? `, grade ${gradeOf(g.percent, g.quality)}` : ''}. ${money(j.pay)}`);
+    this.tell(`${who}: ${cap(this.jobName(j))}, done${g ? `, grade ${gradeOf(g.percent, g.quality)}` : ''}. ${money(j.pay)}`);
   }
 
   // ------------------------------------------------------------------ garage

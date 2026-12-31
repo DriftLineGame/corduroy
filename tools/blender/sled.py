@@ -131,5 +131,5 @@ if 'review' in A:
     V = {'front': ((2.4, 3.2, 1.5), (0, .1, .5), 42), 'side': ((4.6, -.9, 1.1), (0, -.9, .45), 38), 'back': ((-2.4, -5.0, 1.9), (0, -1.2, .4), 42)}
     for v in [v for v in V if v in A] or list(V): shot(f'{d}/sled_{v}.jpg', *V[v][:2], lens=V[v][2], samples=10)
 elif 'bake' in A:
-    bake('sled', [o for o in made.values() if o.type == 'MESH'], int(A[A.index('size') + 1]) if 'size' in A else 1024)
+    bake('sled', [o for o in made.values() if o.type == 'MESH'], int(A[A.index('size') + 1]) if 'size' in A else 1024, apart=True)
     export('sled')

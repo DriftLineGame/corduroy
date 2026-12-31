@@ -15,7 +15,7 @@ export interface MachineLook {
 }
 
 /** Baked machine or building material plus a live layer of settled snow. */
-export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLook, opts: { snowScale?: number } = {}): THREE.MeshStandardNodeMaterial {
+export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLook, opts: { snowScale?: number; /** Each copy has its own paint colour, which must not reach tyres, trim or glass. */ paint?: boolean } = {}): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = src.name;
   const st = uv();
@@ -33,6 +33,7 @@ export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLo
   const lie = smoothstep(float(1.02).sub(look.snow as any), float(1.16).sub(look.snow as any), up.mul(0.62).add(n1.mul(0.42)).add(n2.mul(0.16))).mul(smoothstep(0.05, 0.35, up));
   m.colorNode = mix(base, vec3(0.88, 0.91, 0.96).mul(n2.mul(0.2).add(0.86)), lie);
   m.roughnessNode = mix(orm ? orm.g : float(src.roughness), 0.85, lie);
+  if (opts.paint) { const own = (TSL as any).varyingProperty('vec3', 'vInstanceColor'), low = base.r.min(base.g).min(base.b), body = smoothstep(0.22, 0.42, low).mul(orm ? float(1).sub(smoothstep(0.2, 0.5, orm.b)) : float(1)).mul(float(1).sub(lie)); m.colorNode = (m.colorNode as any).mul(mix(vec3(1, 1, 1).div(own.max(0.02)), vec3(1, 1, 1), body)); }
   m.metalnessNode = mix(orm ? orm.b : float(src.metalness), 0, lie);
   if (orm) m.aoNode = orm.r;
   if (src.normalMap) m.normalNode = normalMap(texture(src.normalMap, st));
