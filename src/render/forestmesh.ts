@@ -110,6 +110,13 @@ export class ForestMesh {
     })();
   }
 
+  /** Someone on skis or on foot takes the place of the machine furthest away. */
+  person(k: number, x: number, z: number, heading: number): void {
+    this.at[k].value.set(x, z, Math.cos(heading), Math.sin(heading));
+    this.size[k].value.set(0.30, 0.75, 0.55, 1);
+    this.wide[k].value.set(0.35, 0.35, 0, 0);
+  }
+
   /** Tell the trees where a machine is. */
   part(k: number, m: Machine): void {
     const b = m.body, h = b.heading, c = Math.cos(h), s = Math.sin(h), cat = m.id === 'cat';

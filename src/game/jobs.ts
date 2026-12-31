@@ -1,10 +1,13 @@
 import type { MachineId } from '../sim/machines';
+import type { PersonId } from '../sim/skier';
 import type { Glyph } from '../ui/icons';
 
 /** What the hill looks like right now, for deciding what is finished. */
 export interface Facts {
-  /** Machine in use, or null for the fly camera. */
-  machine: MachineId | null;
+  /** Machine or person in use, or null for the fly camera. */
+  machine: MachineId | PersonId | null;
+  /** Runs ridden from top to bottom, whether one is under way, and the best clean trick in points. */
+  ran: number; onTop: boolean; trick: number;
   /** Metres the snowcat is from where it was parked. */
   away: number;
   tiller: boolean; blade: boolean; onLantern: boolean;
@@ -16,7 +19,8 @@ export interface Job {
   id: string; title: string;
   /** Shown in the tablet: buttons first, then what to do with them. */
   how: [Glyph[], string][];
-  machine: MachineId;
+  /** 'ski' means skis or snowboard. */
+  machine: MachineId | 'ski';
   extra?: boolean;
   done(f: Facts): boolean;
   /** One line for the screen while driving the right machine. */
@@ -58,6 +62,17 @@ export const JOBS: Job[] = [
     line: (f) => (!f.blade ? 'Plow the lot: lower the plow' : `Plow the lot: ${whole(f.lot)}% of ${LOT_DONE}%`),
   },
   {
+    id: 'run', title: 'Ride Lantern from top to bottom', machine: 'ski',
+    how: [[['r1'], 'Switch to the skis or the snowboard. They wait at the top'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
+    done: (f) => f.ran > 0,
+    line: (f) => (f.onTop ? 'Ride to the bottom of the run' : 'Hold the quick wheel and go back to the top'),
+  },
+  {
+    id: 'trick', title: 'Land a clean spin', machine: 'ski', extra: true,
+    how: [[['cross'], 'Hold, then let go to jump'], [['lstick'], 'Hold it to one side in the air, then let go to line up'], [['square'], 'Grab for more points']],
+    done: (f) => f.trick >= 150, line: () => 'Jump, spin half way round and land it clean',
+  },
+  {
     id: 'three', title: 'Three clean passes in a row', machine: 'cat', extra: true,
     how: [[[], 'Each chime is a little higher than the last']],
     done: (f) => f.streak >= 3, line: (f) => `Clean passes in a row: ${f.streak} of 3`,
@@ -71,12 +86,13 @@ export const JOBS: Job[] = [
 
 export const LATER: [string, string][] = [
   ['Clear Saltwind and Widowmaker', 'These two runs are overgrown. Clearing them needs a mulcher, which is not in the game yet. For now, small trees only bend.'],
-  ['Ski, snowboard and walk', 'Try the runs you groom.'],
   ['Weather and snowmaking', 'Storms, thaws and the old snow gun.'],
   ['Open the hill', 'Running lift, guests, tickets and money.'],
   ['The garage', 'Buy, rent, fuel and repair machines.'],
   ['Crew and new runs', 'Hire help, then plan and cut your own runs.'],
 ];
+
+const uses = (j: Job, m: Facts['machine']): boolean => j.machine === m || (j.machine === 'ski' && m === 'board');
 
 /** Which jobs are finished and which one is on screen. */
 export class JobList {
@@ -91,14 +107,14 @@ export class JobList {
     return out;
   }
   /** The player's choice first, then the next job for the machine in use, then any other. Extras come last. */
-  current(machine: MachineId | null): Job | null {
+  current(machine: Facts['machine']): Job | null {
     const open = JOBS.filter((j) => !this.finished.has(j.id)), main = open.filter((j) => !j.extra);
-    return open.find((j) => j.id === this.picked) ?? main.find((j) => j.machine === machine) ?? main[0] ?? open.find((j) => j.machine === machine) ?? open[0] ?? null;
+    return open.find((j) => j.id === this.picked) ?? main.find((j) => uses(j, machine)) ?? main[0] ?? open.find((j) => uses(j, machine)) ?? open[0] ?? null;
   }
   line(f: Facts): string {
     const j = this.current(f.machine);
     if (!j) return 'All jobs done. The hill is yours';
-    if (f.machine !== j.machine) return `Next: ${j.title.toLowerCase().replace('lantern', 'Lantern').replace('grade s', 'grade S')} with the ${j.machine === 'cat' ? 'snowcat' : 'truck'}`;
+    if (!uses(j, f.machine)) return `Next: ${j.title.toLowerCase().replace('lantern', 'Lantern').replace('grade s', 'grade S')} ${j.machine === 'ski' ? 'on skis or the board' : `with the ${j.machine === 'cat' ? 'snowcat' : 'truck'}`}`;
     return j.line(f);
   }
   pick(id: string): void { if (!this.finished.has(id)) this.picked = id; }

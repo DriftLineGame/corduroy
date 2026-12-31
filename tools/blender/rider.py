@@ -392,10 +392,22 @@ def skin_from_body(o, soft=8):
     for n in names:
         o.vertex_groups.new(name=n)
     raw = []
+    # which way the cloth faces, evened out over its folds
+    near = [[] for _ in o.data.vertices]
+    for e in o.data.edges:
+        a, b = e.vertices
+        near[a].append(b); near[b].append(a)
+    face = [v.normal.copy() for v in o.data.vertices]
+    for _ in range(6):
+        face = [(f + sum((face[j] for j in near[i]), Vector())).normalized() for i, f in enumerate(face)]
     for v in o.data.vertices:
         acc = {}
-        for co, i, d in kd.find_n(v.co, soft):
-            w = 1 / (d + .012) ** 2
+        # only skin facing the same way counts, so the side of the jacket never sticks to the arm hanging beside it
+        found = [(1 / (d + .012) ** 2 * max(0, body.data.vertices[i].normal.dot(face[v.index]) - .15) ** 2, i) for _, i, d in kd.find_n(v.co, 60)]
+        found = sorted(found, reverse=True)[:soft]
+        if not found or found[0][0] <= 0:
+            found = [(1 / (d + .012) ** 2, i) for _, i, d in kd.find_n(v.co, soft)]
+        for w, i in found:
             for g in body.data.vertices[i].groups:
                 acc[g.group] = acc.get(g.group, 0) + g.weight * w
         t = sum(acc.values()) or 1

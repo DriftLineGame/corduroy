@@ -1,6 +1,6 @@
 import type { Settings } from '../game/settings';
 
-import { Loop, loadLoops, type LoopName } from './loops';
+import { Loop, STEP_SLOT, loadLoops, loadSteps, type LoopName } from './loops';
 
 export interface MachineSound {
   kind: 'cat' | 'truck';
@@ -14,6 +14,8 @@ export interface MachineSound {
   /** 1 inside the cab. */
   inside: number;
 }
+/** Someone on skis, a board or in boots. All 0 to 1 except speed. */
+export interface RiderSound { speed: number; soft: number; ice: number; groomed: number; rough: number; cut: number; skid: number; air: number; brake: number; board: boolean; foot: boolean }
 type Kind = 'cat' | 'truck';
 /**
  * How each engine is mixed. idle and top are firing notes in Hz at tick-over and flat out;
@@ -37,6 +39,10 @@ export class Sound {
   private readonly noise: AudioBuffer;
   private readonly tone: Record<Kind, BiquadFilterNode>;
   private readonly scrapeTone: BiquadFilterNode;
+  private readonly edgeTone: BiquadFilterNode;
+  private readonly glideTone: BiquadFilterNode;
+  private steps: AudioBuffer[] = [];
+  private lastStep = 0;
   private readonly wind: { g: GainNode; f: BiquadFilterNode };
   private readonly loops = new Map<LoopName, Loop>();
   /** Settles once the recordings are in. */
@@ -56,6 +62,8 @@ export class Sound {
     this.ui = gain(0.7, this.master);
     this.tone = { cat: filter('lowpass', 4000, 0.4, this.machines), truck: filter('lowpass', 1500, 0.4, this.machines) };
     this.scrapeTone = filter('lowpass', 1200, 0.4, this.machines);
+    this.edgeTone = filter('lowpass', 6000, 0.5, this.machines);
+    this.glideTone = filter('lowpass', 3000, 0.4, this.machines);
 
     // two seconds of soft noise that loops cleanly
     const n = c.sampleRate * 2;
@@ -67,12 +75,24 @@ export class Sound {
     b.buffer = this.noise; b.loop = true; b.playbackRate.value = 0.5; b.connect(f); b.start();
     this.wind = { g, f };
 
+    loadSteps(c).then((b) => { this.steps = b; }, (e) => console.warn('Footsteps are missing:', e));
     this.ready = loadLoops(c).then((all) => {
       for (const [name, buffer] of all) {
         const engine = /^(cat|truck)-(idle|load|high)$/.exec(name);
-        this.loops.set(name, new Loop(c, buffer, engine ? this.tone[engine[1] as Kind] : name === 'snow-scrape' ? this.scrapeTone : this.machines));
+        this.loops.set(name, new Loop(c, buffer, engine ? this.tone[engine[1] as Kind] : name === 'snow-scrape' ? this.scrapeTone : name === 'ski-carve' ? this.edgeTone : name === 'ski-glide' ? this.glideTone : this.machines));
       }
     });
+  }
+
+  /** One boot in the snow. */
+  step(soft: number, run: number): void {
+    const b = this.steps[soft > 0.35 ? 1 : 0];
+    if (!b) return;
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
+    this.lastStep = (this.lastStep + 1 + Math.floor(Math.random() * 6)) % 8;
+    s.buffer = b; s.playbackRate.value = 0.92 + Math.random() * 0.16 + run * 0.06; g.gain.value = (0.55 + run * 0.35) * (0.85 + Math.random() * 0.3);
+    s.connect(g).connect(this.machines);
+    s.start(c.currentTime, this.lastStep * STEP_SLOT, STEP_SLOT);
   }
 
   start(): void { const c = this.ctx as AudioContext; if (c.state !== 'running') void c.resume?.().catch(() => {}); }
@@ -106,7 +126,7 @@ export class Sound {
   }
 
   /** Called every frame. m is null when no machine is running nearby; quiet dims everything in menus. */
-  update(dt: number, m: MachineSound | null, height: number, quiet: boolean): void {
+  update(dt: number, m: MachineSound | null, height: number, quiet: boolean, p: RiderSound | null = null): void {
     this.t += dt;
     this.to(this.master.gain, quiet ? 0.28 : 0.9, 0.12);
     this.engine('cat', m); this.engine('truck', m);
@@ -121,15 +141,23 @@ export class Sound {
     const w = m ? m.tiller * (0.75 + 0.25 * m.strain) : 0;
     this.play('cat-tiller', cat ? w * 0.36 : 0, 0.55 + w * 0.5, 0.16);
     const push = m?.blade ?? 0;
-    this.play('snow-spray', w * 0.26 + push * (cat ? 0.10 : 0.16), 0.8 + v * 0.03, 0.12);
+    // skis: a soft hiss while gliding, a tearing edge in a hard turn, a rattle on ice, and a hush in powder
+    const s = p && !p.foot ? p : null, go = s ? Math.min(1, s.speed / 16) * (1 - s.air) : 0, firm = s ? 1 - s.soft : 0, edge = s ? Math.max(s.cut, s.brake * Math.min(1, s.speed / 6)) * go : 0;
+    this.play('ski-glide', s ? go * (0.20 + 0.30 * go) * (0.35 + 0.65 * firm) * (1 + s.rough * 0.6) : 0, 0.70 + (s?.speed ?? 0) * 0.018 - (s?.board ? 0.1 : 0), 0.08);
+    this.to(this.glideTone.frequency, s ? 900 + s.speed * 190 * firm + s.ice * 2500 : 900);
+    this.play('ski-carve', s ? edge * (0.75 * firm + s.ice * 0.35) : 0, (s?.board ? 0.72 : 0.92) + (s ? s.ice * 0.35 + s.speed * 0.008 : 0), 0.05);
+    this.to(this.edgeTone.frequency, s ? 1500 + 3200 * s.groomed + 6500 * s.ice + s.skid * 1500 : 3000);
+    this.play('snow-spray', w * 0.26 + push * (cat ? 0.10 : 0.16) + (s ? s.soft * go * (0.22 + 0.35 * edge) : 0), (s ? 0.62 : 0.8) + (s ? s.speed * 0.012 : v * 0.03), 0.12);
     // the snowcat shoves a dull heap; the plow's steel edge rings on asphalt
-    this.play('snow-scrape', push * (cat ? 0.55 : 0.85), (cat ? 0.6 : 1.0) + v * 0.03, 0.1);
-    this.to(this.scrapeTone.frequency, cat ? 900 + v * 60 : 3200 + v * 200);
+    this.play('snow-scrape', push * (cat ? 0.55 : 0.85) + (s ? s.ice * go * (0.12 + 0.5 * edge) : 0), (s ? 1.35 : cat ? 0.6 : 1.0) + v * 0.03, 0.1);
+    this.to(this.scrapeTone.frequency, s ? 5200 : cat ? 900 + v * 60 : 3200 + v * 200);
     this.to(this.cab.frequency, m?.inside ? 850 : 12000, 0.08);
     // gusts, and more wind higher up
     const gust = 0.5 + 0.28 * Math.sin(this.t * 0.31) + 0.22 * Math.sin(this.t * 0.83 + 1.3);
-    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16) * (0.5 + gust) * (m?.inside ? 0.35 : 1), 0.4);
-    this.to(this.wind.f.frequency, 280 + gust * 420, 0.5);
+    // and the rush past your ears when you go fast
+    const rush = p ? Math.min(1, p.speed / 24) ** 1.6 : 0;
+    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16) * (0.5 + gust) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
+    this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900, 0.3);
   }
 
   private note(freq: number, at: number, len: number, level: number, type: OscillatorType = 'sine'): void {

@@ -62,7 +62,7 @@ async function main() {
   cat.pose({ left: 0.05, right: 0.05, bladeLift: 0.1, bladeYaw: 0, bladePitch: 0, tillerLift: 0, rotor: 1, steer: 0, throttle: 0.5, rpm: 0.6, temp: 0.5, fuel: 0.7, wipers: 0, dt: 0 });
   cat.look.snow.value = Number(qs.get('snow') ?? 0.14);
 
-  const skier = await Rider.create('ski'), boarder = await Rider.create('board');
+  const skier = await Rider.create('ski'), boarder = await Rider.create('board'), walker = await Rider.create('foot');
   const a = at(222, -3), b = at(214, -9.4);
   put(skier.root, a.x, a.z, a.h + 0.42);
   skier.root.position.y += 0.062;
@@ -70,7 +70,10 @@ async function main() {
   put(boarder.root, b.x, b.z, b.h - Math.PI / 2 - 0.35);
   boarder.root.position.y += 0.062;
   boarder.pose({ ...stand(), lean: -0.36, crouch: 0.5 });
-  w.scene.add(skier.root, boarder.root);
+  put(walker.root, b.x - 4, b.z, b.h);
+  walker.pose(stand());
+  w.scene.add(skier.root, boarder.root, walker.root);
+  (window as any).riders = { skier, boarder, walker, stand, camera, THREE, scene: w.scene };
 
   const lampsOn = (on: boolean) => {
     for (const k of ['head', 'work', 'dash', 'tail', 'beacon'] as const) cat.lamps[k].on.value = on ? 1 : 0;
@@ -96,7 +99,7 @@ async function main() {
   const hide = (qs.get('hide') ?? '').split(',');
   const parts: Record<string, THREE.Object3D> = { trees: w.trees.group, ground: w.ground.mesh, outer: w.ground.outer, ocean: w.ground.ocean, sky: w.sky.mesh, cat: cat.root, riders: skier.root };
   for (const h of hide) parts[h]?.removeFromParent();
-  if (hide.includes('riders')) boarder.root.removeFromParent();
+  if (hide.includes('riders')) { boarder.root.removeFromParent(); walker.root.removeFromParent(); }
   if (hide.includes('shadow')) w.sky.light.castShadow = false;
   if (hide.includes('fog')) w.scene.fogNode = null;
   const pipe = new Pipeline(renderer, w.scene, camera, q);
@@ -132,7 +135,7 @@ async function main() {
     spots.forEach((s) => (s.visible = night));
     dome.visible = night;
     renderer.toneMappingExposure = w.sky.exposure * Number(qs.get('ev') ?? 1);
-    VIEWS[view]();
+    if (view !== 'keep') VIEWS[view]();
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     w.tex.updateShadow(w.sky.lightDir.value, 1e9);

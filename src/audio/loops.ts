@@ -1,7 +1,7 @@
 /** Recorded machine sounds. Made by tools/sound/build.py; authors are in CREDITS.md. */
 export const LOOPS = [
   'cat-idle', 'cat-load', 'cat-high', 'cat-tracks', 'cat-hydraulic', 'cat-tiller',
-  'truck-idle', 'truck-load', 'truck-high', 'truck-tires', 'truck-pump', 'snow-scrape', 'snow-spray',
+  'truck-idle', 'truck-load', 'truck-high', 'truck-tires', 'truck-pump', 'snow-scrape', 'snow-spray', 'ski-glide', 'ski-carve',
 ] as const;
 export type LoopName = (typeof LOOPS)[number];
 
@@ -14,6 +14,12 @@ const file = (n: LoopName) => {
   if (!p) files.set(n, (p = fetch(`${import.meta.env.BASE_URL}audio/${n}.mp3`).then((r) => { if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); })));
   return p;
 };
+/** Single footsteps, eight to a file, one every half second. */
+export const STEPS = ['steps-firm', 'steps-soft'] as const;
+export const STEP_SLOT = 0.5;
+export async function loadSteps(ctx: BaseAudioContext): Promise<AudioBuffer[]> {
+  return Promise.all(STEPS.map(async (n) => ctx.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}audio/${n}.mp3`)).arrayBuffer())));
+}
 /** Start the downloads early, so the first drive is not silent. */
 export function fetchLoops(): void { for (const n of LOOPS) file(n).catch(() => files.delete(n)); }
 

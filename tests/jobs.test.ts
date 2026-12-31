@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JOBS, JobList, LATER, type Facts } from '../src/game/jobs';
 import { Perf } from '../src/game/perf';
 
-const start: Facts = { machine: 'cat', away: 0, tiller: false, blade: false, onLantern: false, streak: 0, groomed: 0, grade: '-', lot: 0 };
+const start: Facts = { machine: 'cat', away: 0, tiller: false, blade: false, onLantern: false, streak: 0, groomed: 0, grade: '-', lot: 0, ran: 0, onTop: false, trick: 0 };
 
 describe('to-do list', () => {
   it('walks a new player through the jobs in order', () => {
@@ -19,8 +19,10 @@ describe('to-do list', () => {
     go({ groomed: 91 }); expect(l.line(f)).toMatch(/truck/); // the only job left needs the other machine
     go({ machine: 'truck', lot: 30, tiller: false }); expect(l.line(f)).toBe('Plow the lot: 30% of 85%');
     go({ lot: 86 }); expect(seen).toEqual(['drive', 'tools', 'pass', 'groom', 'lot']);
+    expect(l.current('cat')!.id).toBe('run'); expect(l.line({ ...f, machine: 'ski', onTop: true })).toBe('Ride to the bottom of the run');
+    go({ ran: 1 }); expect(seen.at(-1)).toBe('run');
     expect(l.current('cat')!.extra).toBe(true);
-    go({ streak: 3, grade: 'S' }); expect(l.current('cat')).toBeNull(); expect(l.line(f)).toMatch(/All jobs done/);
+    go({ streak: 3, grade: 'S', trick: 200 }); expect(l.current('cat')).toBeNull(); expect(l.line(f)).toMatch(/All jobs done/);
   });
   it('shows the job that fits the machine, unless the player picks one', () => {
     const l = new JobList();
