@@ -74,6 +74,12 @@ Models face +Z, and their +X is the machine's **left**.
 The `tools/play` scripts need `npm run dev` running, except `smoke.cjs`, which takes the address of a built copy. `?test` in the address exposes `window.game`, `?webgl` forces WebGL 2, `?lite` stops drawing.
 The Chromium switches for WebGPU without a graphics card are in `tools/play/pad.cjs`.
 
+## Publishing
+
+`.github/workflows/pages.yml` tests and builds every pull request to `main`. Every push to `main` is also published to GitHub Pages at `/corduroy/`.
+Settings > Pages > Source must be set to "GitHub Actions" once. Merging to `main` replaces the public build, so merge only what the owner has approved.
+Paths in the build are relative (`base: './'`), so it works from any folder. To check one, use `smoke.cjs` above.
+
 ## Known issues
 
 - **Never run on real graphics hardware.** Frame rates here come from a software renderer and say nothing about the iPad.
