@@ -116,6 +116,7 @@ export class Game {
     this.bar = new DebugBar((renderer.backend as any).isWebGPUBackend ? 'WebGPU' : 'WebGL 2');
     ui.append(this.hud.el, this.wheel.el, this.menus.root, this.bar.el);
     this.hud.el.style.display = 'none';
+    this.hud.onHelp = () => this.pause('Help');
     input.onDevice = (d) => document.documentElement.classList.toggle('pad', d === 'pad');
     input.onLost = () => this.padLost();
     input.onFound = () => { if (this.lost) { this.lost = false; this.menus.pop(); } };
@@ -345,9 +346,9 @@ export class Game {
   }
   protected hints(): void {
     const m = this.me, p = this.who;
-    if (p?.walker) return this.hud.hints([[['lstick'], 'Walk'], [['r2'], 'Run'], [['rstick'], 'Look'], [['r3'], 'View'], [['triangle'], 'Get in, use things'], [['r1'], 'Put on skis'], [['l1'], 'Put on snowboard'], [['circle'], 'Hold for more']]);
+    if (p?.walker) return this.hud.hints([[['lstick'], 'Walk'], [['r2'], 'Run'], [['rstick'], 'Look'], [['r3'], 'View'], [['triangle'], 'Get in, use things'], [['r1'], 'Put on skis'], [['l1'], 'Put on snowboard'], [['circle'], 'Hold for more, help']]);
     if (p) return this.hud.hints([[['lstick'], 'Turn'], [['r2'], 'Push off, tuck'], [['l2'], 'Brake'], [['cross'], 'Hold, then let go to jump'], [['square'], 'Grab in the air'], [['circle'], 'Quick stop, hold for more'], [['r3'], 'View'], [['r1'], p.id === 'ski' ? 'Take off skis' : 'Take off snowboard']]);
-    if (m) return this.hud.hints([[['r2'], 'Go'], [['l2'], 'Brake, reverse'], ...(m.tiller ? [[['cross'], 'Tiller'], [['square'], 'Blade'], [['dpadv'], 'Raise, lower']] : m.kind === 'mulcher' ? [[['cross'], 'Cutting drum']] : m.kind === 'truck' ? [[['cross'], 'Plow'], [['dpadv'], 'Raise, lower']] : []) as any, [['r3'], 'View'], [['r1'], m.kind === 'sled' ? 'Get off' : 'Get out'], [['circle'], 'Hold for more']]);
+    if (m) return this.hud.hints([[['r2'], 'Go'], [['l2'], 'Brake, reverse'], ...(m.tiller ? [[['cross'], 'Tiller'], [['square'], 'Blade'], [['dpadv'], 'Raise, lower']] : m.kind === 'mulcher' ? [[['cross'], 'Cutting drum']] : m.kind === 'truck' ? [[['cross'], 'Plow'], [['dpadv'], 'Raise, lower']] : []) as any, [['r3'], 'View'], [['r1'], m.kind === 'sled' ? 'Get off' : 'Get out'], [['circle'], 'Hold for more, help']]);
     if (this.photo) return this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['cross'], 'Take the picture'], [['r1'], 'Done']]);
     this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['r1'], 'Back to where you were']]);
   }
@@ -545,7 +546,7 @@ export class Game {
     this.clock.day = 0; this.clock.hour = 6.6;
     this.hill.sky = null;
     await this.hill.match();
-    this.parkAll();
+    this.parkAll(); this.hill.haul.home();
     this.at = 0; this.folk.home();
     this.enter();
     this.news(`Winter ${R.s.year + 1}. ${R.winter.hint}`, true);
@@ -580,6 +581,7 @@ export class Game {
   pins(): Pin[] {
     const c = this.camera, out: Pin[] = this.machines.map((m, i) => ({ x: m.body.p.x, z: m.body.p.z, heading: m.body.heading, label: m.name.replace('Old ', ''), me: i === this.at }));
     const e = this.hill.resort.s.event;
+    const T = this.hill.haul.trailer; if (!this.hill.haul.s.on) out.push({ x: T.p.x, z: T.p.z, heading: T.yaw, label: 'Trailer', me: false });
     if (e && (e.kind === 'rescue' || e.kind === 'tow')) out.push({ x: e.x, z: e.z, heading: Math.PI, label: e.kind === 'rescue' ? 'Hurt skier' : 'Stuck car', me: false });
     for (const p of this.folk.all) if (p === this.here) out.push({ x: p.sim.p.x, z: p.sim.p.z, heading: p.sim.facing, label: PERSON_NAME[p.id], me: p === this.who });
     if (this.at === -1) { const d = c.getWorldDirection(new THREE.Vector3()); out.push({ x: c.position.x, z: c.position.z, heading: Math.atan2(d.x, d.z), label: 'Camera', me: true }); }
@@ -606,6 +608,7 @@ export class Game {
       { label: 'Lights', state: () => (m.lights ? 'On' : 'Off'), run: () => { m.lights = !m.lights; } },
       { label: 'Wipers', state: () => (v.wipers ? 'On' : 'Off'), run: () => { v.wipers = !v.wipers; } },
       { label: 'Fly camera', run: () => this.go(-1) },
+      ...(m.kind === 'truck' && this.hill.haul.s.on !== m.id && this.hill.haul.near(m.body.p.x, m.body.p.z) > 12 ? [{ label: 'Fetch the trailer', state: () => 'Costs 15 minutes', run: () => this.jumpTo(() => { this.hill.haul.fetch(m); this.clock.add(0.25); }) }] : []),
       { label: 'Reset vehicle', state: () => 'Costs 10 minutes', run: () => this.unstick() },
     ];
   }
@@ -631,7 +634,9 @@ export class Game {
     } };
   }
   private unstick(): void {
+    this.hill.haul.release(this.me!.id);
     this.me!.reset();
+    if (this.hill.haul.s.on === this.me!.id) this.hill.haul.trailer.behind(this.me!);
     this.clock.add(1 / 6);
     this.timeJumped();
     this.mcam.reset();
@@ -658,7 +663,7 @@ export class Game {
   /** Where someone stands after leaving a machine or changing what is on their feet: right there. */
   private spotFrom(k: number): { x: number; z: number; yaw: number } | null {
     const m = this.machines[k];
-    if (m) { const walls = [...this.ob.walls]; for (const o of this.machines) if (o !== m) walls.push(...o.solids()); return door(m, (x, z) => this.ob.near(x, z, 4), walls); }
+    if (m) { const walls = [...this.ob.walls]; for (const o of this.machines) if (o !== m) walls.push(...o.solids()); const H = this.hill.haul, on = H.trailer.solids(); walls.push(...on); return door(m, (x, z) => this.ob.near(x, z, 4), walls, H.has(m.id) ? on : []); }
     const p = this.folk.all[-2 - k];
     return p ? { x: p.sim.p.x, z: p.sim.p.z, yaw: p.sim.facing } : null;
   }
@@ -684,6 +689,7 @@ export class Game {
   protected wheelItems(): WheelItem[] {
     return [
       { label: 'Clock speed', state: () => (this.clock.speed === 1 ? 'Real time' : `${this.clock.speed}x`), run: () => { this.clock.cycle(); this.showClock(); } },
+      { label: '? Help', state: () => 'About what is here', run: () => this.pause('Help') },
       { label: 'To do', run: () => this.pause('To do') },
       { label: 'Map', run: () => this.pause('Map') },
       { label: 'Screen info', state: () => (this.hud.hidden ? 'Hidden' : 'Shown'), run: () => { this.hud.hidden = !this.hud.hidden; } },
@@ -735,6 +741,7 @@ export class Game {
     this.playSeconds += dt;
     if (this.wheel.open) this.wheel.update(i, i.device === 'pad' ? Btn.Circle : Btn.Wheel);
     else if (i.pressed(Btn.Options)) return this.pause();
+    else if (i.pressed(Btn.Share)) return this.pause('Help');
     else if (i.device === 'pad' ? i.heldLong(Btn.Circle) : i.pressed(Btn.Wheel)) this.wheel.show(this.wheelItems());
     const live = this.hill.resort.s.phase === 'season' || this.hill.resort.s.phase === 'before';
     if (live) { this.clock.advance(dt, this.rate); this.hill.until(this.clock.day * 24 + this.clock.hour); }
@@ -817,6 +824,7 @@ export class Game {
     this.boxes.length = 0;
     for (const w of this.ob.walls) if (Math.hypot(w.x - x, w.z - z) < 26) this.boxes.push(w);
     for (const o of this.machines) if (Math.hypot(o.body.p.x - x, o.body.p.z - z) < r) this.boxes.push(...o.solids());
+    if (this.hill.haul.near(x, z) < r) this.boxes.push(...this.hill.haul.solids());
     return this.boxes;
   }
   private people(n: number, h: number): void {
@@ -877,17 +885,21 @@ export class Game {
     const n = Math.max(1, Math.ceil(dt / (1 / 120) - 1e-6)), h = dt / n, log = this.world.log;
     if (this.me && this.hill.mulch(this.me)) this.chew(this.me, dt);
     this.machines.forEach((m, k) => {
-      if (this.hill.taken(k)) return;
+      if (this.hill.taken(k) || this.hill.haul.has(m.id)) return;
       // parked machines sleep until something moves them
       if (k !== this.at && m.hand && m.body.v.lengthSq() < 0.0004 && m.body.w.lengthSq() < 0.0004 && Math.abs(m.blade.goal - m.blade.set) < 0.001) return;
       const p = m.body.p, posts = this.ob.near(p.x, p.z, 7);
       this.boxes.length = 0;
       for (const w of this.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.boxes.push(w);
-      for (const o of this.machines) if (o !== m && o.body.p.distanceToSquared(p) < 200) this.boxes.push(...o.solids());
+      for (const o of this.machines) if (o !== m && o.body.p.distanceToSquared(p) < 200 && !this.hill.haul.has(o.id)) this.boxes.push(...o.solids());
+      const H = this.hill.haul, tows = H.s.on === m.id;
+      if (tows) H.gather(m); else if (H.trailer.p.distanceToSquared(p) < 300) this.boxes.push(...H.solids(m));
       let hit = 0;
       for (let s = 0; s < n; s++) {
+        const was = m.speed;
         m.step(h);
         hit = Math.max(hit, m.collide(posts, this.boxes));
+        if (tows) hit = Math.max(hit, H.pull(m, was, h));
         m.work(log, this.temp);
         if (m.tiller?.chime) this.clean(m.tiller.streak);
       }
@@ -1068,6 +1080,7 @@ export class Game {
     const live = !this.menus.open, m = this.me;
     this.sync(live ? dt : 0);
     if (m) {
+      this.mcam.tow = this.hill.haul.s.on === m.id ? 7.5 : 0;
       if (live) this.mcam.update(dt, this.camera, m, this.views[this.at], this.input, this.settings);
       this.focus.copy(m.body.p);
     } else if (this.who) {

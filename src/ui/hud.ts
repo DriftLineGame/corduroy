@@ -18,10 +18,13 @@ export class Hud {
   private readonly task = h('div.task');
   private readonly note = h('div.toast', { role: 'status' });
   private readonly keys = h('div.controls');
+  /** Tap the question mark for help with whatever is close by. */
+  onHelp: () => void = () => {};
+  private readonly ask = h('button.ask', { type: 'button', 'aria-label': 'Help', tabindex: -1, onclick: () => this.onHelp() }, '?');
   private readonly feed = h('div.news', { role: 'log' });
   private readonly prompt = h('div.prompt'); private readonly promptText = h('span');
   private lines: { e: HTMLElement; t: number }[] = [];
-  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt);
+  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt, this.ask);
   /** Seconds the grade stays up after leaving a run. */
   private graded = 0;
   private noteFor = 0;

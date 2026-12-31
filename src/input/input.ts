@@ -5,7 +5,7 @@ const COUNT = 17;
 const KEYS: Record<string, Btn> = {
   KeyF: Btn.Cross, Space: Btn.Circle, KeyG: Btn.Square, KeyT: Btn.Triangle, KeyQ: Btn.L1, KeyE: Btn.R1,
   KeyS: Btn.L2, KeyW: Btn.R2, Escape: Btn.Options, KeyP: Btn.Options, KeyC: Btn.R3, KeyV: Btn.R3,
-  ArrowUp: Btn.Up, ArrowDown: Btn.Down, ArrowLeft: Btn.Left, ArrowRight: Btn.Right, Tab: Btn.Wheel,
+  ArrowUp: Btn.Up, ArrowDown: Btn.Down, ArrowLeft: Btn.Left, ArrowRight: Btn.Right, Tab: Btn.Wheel, KeyH: Btn.Share, Slash: Btn.Share,
 };
 export const DEAD = 0.12;
 export const HOLD = 0.32;

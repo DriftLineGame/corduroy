@@ -17,6 +17,8 @@ import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
 import type { MachineView } from '../vehicles/view';
 import { LOAD, Life, OFF } from './life';
+import { Haul } from './haul';
+import { TRAILER } from '../sim/trailer';
 import type { Game } from './game';
 import type { Person } from './folk';
 import type { Chair } from './base';
@@ -39,6 +41,7 @@ export class Hill {
   readonly resort: Resort;
   readonly gear = new Gear();
   life!: Life;
+  readonly haul: Haul;
   mist!: Spray;
   load: Load | null = null;
   act: Act | null = null;
@@ -60,6 +63,7 @@ export class Hill {
   private matching: Promise<void> | null = null; private again = false;
 
   constructor(private readonly g: Game) {
+    this.haul = new Haul(g);
     this.trails = new Trails(g.world.snow, g.world.forest, g.scores);
     const R = (this.resort = new Resort(g.world.snow, this.trails));
     R.sky.onBuried = () => g.world.clearMarks();
@@ -76,7 +80,7 @@ export class Hill {
 
   async build(most: number): Promise<void> {
     const w = this.g.world;
-    await this.gear.build();
+    await this.gear.build(); await this.haul.build();
     const crowd = await Crowd.create(most);
     this.life = new Life(w, this.resort, crowd, this.gear, most);
     this.mist = new Spray(w.sky, this.g.q.preset === 'low' ? 260 : 620, 1.15, 0.75, 0.85, 70);
@@ -89,7 +93,7 @@ export class Hill {
   stage(): void { this.live = false; this.sky = CALM; this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(1, 'normal'); this.settle(); }
   begin(seed: number, level: Difficulty, off: Partial<Record<Switch, boolean>>): void { this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(seed, level, off); this.live = true; this.sky = null; this.settle(); }
   private settle(): void {
-    this.load = null; this.ride = null; this.act = null; this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.g.map?.reshade();
+    this.load = null; this.ride = null; this.act = null; this.haul.load(); this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.g.map?.reshade();
   }
   save(): { head: object; blocks: Record<string, Uint8Array> } {
     const gone = this.g.world.forest.gone, b = new Uint8Array(Math.ceil(gone.length / 8));
@@ -254,6 +258,7 @@ export class Hill {
     this.life.update(dt, eye, g.at === -1 ? null : g.focusOn);
     if (this.ride) this.riding(dt);
     this.carry(dt);
+    this.haul.update(dt);
     this.draw(eye);
     this.blow(dt, eye);
     // ---- light towers
@@ -264,7 +269,7 @@ export class Hill {
   }
   private draw(eye: THREE.Vector3): void {
     const G = this.gear, w = this.g.world, s = this.resort.s, y = (x: number, z: number) => w.snow.height(x, z), close = (x: number, z: number) => (x - eye.x) ** 2 + (z - eye.z) ** 2 < 26 * 26;
-    for (const o of s.guns) { const n = close(o.x, o.z), h = y(o.x, o.z), k = o.model as 'gun' | 'gun2'; G.put(k, o.x, h, o.z, o.yaw, n); G.put(`${k}_head`, o.x, h + PIVOT[k], o.z, o.yaw, n); }
+    for (const o of s.guns) { const n = close(o.x, o.z), T = this.haul.has(o.uid) ? this.haul.trailer : null, k = o.model as 'gun' | 'gun2'; let h = y(o.x, o.z); if (T) h = T.world(0, TRAILER.deck, T.local(o.x, o.z)[1], this.tmp).y; G.put(k, o.x, h, o.z, o.yaw, n, T ? -T.pitch : 0); G.put(`${k}_head`, o.x, h + PIVOT[k], o.z, o.yaw, n); }
     for (const [x, z] of s.hydrants) G.put('hydrant', x, y(x, z), z, 0.6, close(x, z));
     for (const t of s.towers) { const p = this.aim(t); G.put('tower', t.x, y(t.x, t.z), t.z, p, close(t.x, t.z)); }
     const L = this.load, e = s.event;
@@ -282,7 +287,7 @@ export class Hill {
     G.done(); this.life.crowd.done();
     if (this.stale) {
       this.stale = false; this.posts.length = 0;
-      for (const o of s.guns) this.posts.push({ x: o.x, z: o.z, r: 0.55 });
+      for (const o of s.guns) if (!this.haul.has(o.uid)) this.posts.push({ x: o.x, z: o.z, r: 0.55 });
       for (const [x, z] of s.hydrants) this.posts.push({ x, z, r: 0.22 });
       for (const t of s.towers) this.posts.push({ x: t.x, z: t.z, r: 0.75 });
       this.slides = slidesOf(s.park?.items ?? []); for (const o of this.slides) { o.rest(w.snow); this.posts.push(...o.posts()); }
@@ -337,6 +342,7 @@ export class Hill {
   private carry(dt: number): void {
     const L = this.load, g = this.g, H = this.gear.halos, R = this.resort, floor = (x: number, z: number) => g.world.snow.height(x, z);
     for (const h of H) h.hide();
+    const c = this.haul.target(); if (c && !L) H[c.ready ? 1 : 0].show(c.x, c.z, 0.62, 0.62, 0, floor);
     if (!L) return;
     const it = this.item(L);
     if (!it) { this.load = null; return; }
@@ -382,18 +388,20 @@ export class Hill {
     const x = at.x, z = at.z, e = s.event, by = (a: number, b: number, r: number) => Math.hypot(a - x, b - z) < r;
     if (this.ride) return this.ride.chair < 0 ? { text: 'Step out of the line', run: () => this.off() } : { text: 'Hold to skip the ride', hold: true, run: () => { g.clock.add((((this.ride?.up ? g.world.base2! : g.world.base).line.len - this.c.d) / (this.ride?.up ? SUMMIT_LIFT.speed : LIFTMODEL[s.lift.model].speed)) * 12 / 3600); g.jumpTo(() => this.top()); } };
     if (this.load) {
+      const up = this.load.kind === 'gun' ? this.haul.gunAct(this.item(this.load) as Gun) : null;
+      if (up) return up;
       const L = this.load, what = L.kind === 'gun' ? 'the snow gun' : L.kind === 'tower' ? 'the light tower' : L.kind === 'hydrant' ? `a hydrant here, ${money(HYDRANT.buy)}` : L.kind in FEATURE ? `the ${FEATURE[L.kind as FeatureKind].name.toLowerCase()} here${L.uid ? '' : `, ${money(FEATURE[L.kind as FeatureKind].buy)}`}` : L.kind === 'car' ? 'Unhook the car' : 'Unhook the rescue sled';
       return { text: L.kind === 'car' || L.kind === 'patient' ? what : L.kind === 'hydrant' || L.kind in FEATURE ? `Put ${what}` : m ? `Unhook ${what}` : `Put down ${what}`, run: () => this.drop2() };
     }
     if (e?.kind === 'rescue' && by(e.x, e.z, m ? 9 : 5) && (p?.ski || m?.kind === 'sled')) return { text: 'Load the hurt skier', run: () => { this.load = { kind: 'patient', uid: '', x: e.x, z: e.z, yaw: 0 }; g.news('Gently now. Bring them to the lodge', true); } };
-    if (e?.kind === 'tow' && by(e.x, e.z, 11) && m?.kind === 'truck') return { text: 'Hook up the car', run: () => { this.load = { kind: 'car', uid: '', x: e.x, z: e.z, yaw: 1.9 }; g.news('Pull it to the parking lot', true); } };
+    if (e?.kind === 'tow' && by(e.x, e.z, 11) && m?.kind === 'truck' && this.haul.s.on !== m.id) return { text: 'Hook up the car', run: () => { this.load = { kind: 'car', uid: '', x: e.x, z: e.z, yaw: 1.9 }; g.news('Pull it to the parking lot', true); } };
     const F0 = s.park?.items.filter((o) => by(o.x, o.z, FEATURE[o.kind].up + (m ? 7 : 1.5))).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     if (F0 && ((m?.tiller && Math.abs(m.speed) < 0.6) || p?.walker)) {
       const name = FEATURE[F0.kind].name.toLowerCase(), v = shapeOf(g.world.snow, F0);
-      if (isJump(F0.kind) ? m && v < 0.93 : v < 0.93) return { text: `${isJump(F0.kind) ? 'Shape' : 'Reset'} the ${name}, ${Math.round(v * 100)}% now`, run: () => { const no = R.reshape(F0.uid, isJump(F0.kind) ? 0.5 : 1); g.clock.add(isJump(F0.kind) ? 0.12 : 0.05); if (m) R.use(m.id, 0.12, 0.8); this.stale = true; this.actWait = 0; if (no) g.news(no); else g.hud.toast(`${FEATURE[F0.kind].name}: ${Math.round(shapeOf(g.world.snow, F0) * 100)}% in shape`, 2.4); } };
+      if (isJump(F0.kind) ? m && v < 0.975 : v < 0.93) return { text: `${isJump(F0.kind) ? 'Shape' : 'Reset'} the ${name}, ${Math.round(v * 100)}% done`, run: () => { const no = R.reshape(F0.uid, isJump(F0.kind) && v < 0.7 ? 0.5 : 1); g.clock.add(isJump(F0.kind) ? 0.12 : 0.05); if (m) R.use(m.id, 0.12, 0.8); this.stale = true; this.actWait = 0; if (no) g.news(no); else g.hud.toast(`${FEATURE[F0.kind].name}: ${Math.round(shapeOf(g.world.snow, F0) * 100)}% in shape`, 2.4); } };
       if (p?.walker && by(F0.x, F0.z, FEATURE[F0.kind].up * 0.6 + 1.5)) return { text: `Move the ${name}`, run: () => this.take(F0.kind, F0.uid) };
     }
-    const gun = s.guns.find((o) => by(o.x, o.z, m ? 8.5 : 3.4)), tower = s.towers.find((o) => by(o.x, o.z, m ? 8 : 3.2));
+    const gun = s.guns.find((o) => !this.haul.has(o.uid) && by(o.x, o.z, m ? 8.5 : 3.4)), tower = s.towers.find((o) => by(o.x, o.z, m ? 8 : 3.2));
     if (m) {
       const r = this.rig(m.id)!, still = Math.abs(m.speed) < 0.6;
       if (still && R.atGarage(x, z) && !(gun && r.fuel > 0.9)) {
@@ -403,6 +411,8 @@ export class Hill {
         if (r.rent && r.rent.until <= R.day) return { text: 'Return this rental', run: () => { const no = R.giveBack(m.id); if (no) g.news(no); } };
         if (r.cond < 0.55) return { text: `Service it, ${money(R.fixCost(r))}`, run: () => { g.news(R.repair(m.id) || 'Good as new', true); this.actWait = 0; } };
       }
+      const haul = this.haul.act();
+      if (haul) return haul;
       if (still && gun && m.kind !== 'mulcher') return { text: 'Hook up the snow gun', run: () => this.take('gun', gun.uid) };
       if (still && tower && m.kind !== 'mulcher') return { text: 'Hook up the light tower', run: () => this.take('tower', tower.uid) };
       return still && m.hand ? { text: m.kind === 'sled' ? 'Get off' : 'Get out', run: () => g.hopOff() } : null;
@@ -410,6 +420,8 @@ export class Hill {
     if (!p) return null;
     const ride = p.walker ? g.reachable(x, z) : -1;
     if (ride >= 0) return { text: `${g.machines[ride].kind === 'sled' ? 'Get on' : 'Get in'} the ${g.machines[ride].name.toLowerCase()}`, run: () => g.go(ride) };
+    const haul = p.walker ? this.haul.act() : null;
+    if (haul) return haul;
     if (gun && p.walker) return { text: `Snow gun: ${this.gunState(gun)}`, run: () => g.gunMenu(gun) };
     if (tower && p.walker) return { text: 'Move the light tower', run: () => this.take('tower', tower.uid) };
     const [lx, lz] = LIFT.bottom, [ux, uz] = PEAK.lift.bottom;
@@ -420,7 +432,7 @@ export class Hill {
     if (by(TICKETS[0], TICKETS[1], 5.5)) return { text: s.phase === 'before' ? 'Open the hill for the winter' : 'Ticket window: runs and prices', run: () => g.pause('Runs') };
     return null;
   }
-  gunState(o: Gun): string { const R = this.resort; return !R.hydrantFor(o.x, o.z) ? 'no water here' : !(o.on || o.auto) ? 'off' : R.gunRate(o) > 0 ? `making ${Math.round(R.gunRate(o))} m³ an hour` : 'waiting for the cold'; }
+  gunState(o: Gun): string { const R = this.resort; return this.haul.has(o.uid) ? 'on the trailer' : !R.hydrantFor(o.x, o.z) ? 'no water here' : !(o.on || o.auto) ? 'off' : R.gunRate(o) > 0 ? `making ${Math.round(R.gunRate(o))} m³ an hour` : 'waiting for the cold'; }
   /** The clue for what stopped the lift. */
   get fault(): (typeof FAULTS)[number] | null { const f = this.resort.s.lift.fault; return f ? FAULTS[f.id] : null; }
   person(): Person | null { return this.g.who; }

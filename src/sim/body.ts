@@ -101,6 +101,12 @@ export class Body {
     this.unitV.fill(0); this.bf.fill(0); this.bs.fill(0);
   }
 
+  /** Hold it still in an exact place: its model origin at p, turned by q. */
+  pose(p: Vector3, q: Quaternion): void {
+    this.q.copy(q); this.p.copy(p).add(this.t.copy(this.com).applyQuaternion(this.q));
+    this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.unitV.fill(0); this.bf.fill(0); this.bs.fill(0);
+  }
+
   private setAxes(up: Vector3, fwd: Vector3): void {
     const x = this.t.crossVectors(up, fwd);
     const m00 = x.x, m10 = x.y, m20 = x.z, m01 = up.x, m11 = up.y, m21 = up.z, m02 = fwd.x, m12 = fwd.y, m22 = fwd.z;

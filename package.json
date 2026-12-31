@@ -1,7 +1,7 @@
 {
   "name": "corduroy",
   "private": true,
-  "version": "12.4.0",
+  "version": "12.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,5 +1,15 @@
 # Changelog
 
+## 12.6 – The trailer
+- A flat trailer waits beside the garage. Back a truck up to it and press Triangle to hitch it.
+- It carries a snowmobile and a snow gun, or two of either. Ride the snowmobile up the ramp; put a gun on by hand or from the tow bar.
+- It follows, folds and backs up like a real one. A load makes the truck slower to start and to stop. It bumps into poles, buildings and machines.
+- "Fetch the trailer" in the quick wheel brings it to your truck if it gets stuck.
+
+## 12.5 – Help with a question mark, and jumps that finish
+- Tap the ? on screen, press Share, or pick ? Help in the quick wheel. It opens on whatever you are standing next to: jumps, grooming, plowing, snow guns, the trailer, opening the hill, or getting around.
+- Fixed: a jump in deep snow stuck at about 88% and lost shape with more presses. Three presses now reach 100%. If there is too little snow beside it, the game says so and how far it can get.
+
 ## 12.4 – Hop in, hop out, and better plowing
 - Get out of any machine where it stands and walk to the next one. Triangle gets in, R1 gets out.
 - Put on skis (R1) or the snowboard (L1) wherever you are standing, and take them off the same way.

@@ -25,9 +25,18 @@ it('builds jumps from the snow beside them and makes none', () => {
   }
   // half the work gives a half built jump, and thin snow cannot make one
   const o = put('small', 260); shape(g, o, 0.45); expect(shapeOf(g, o)).toBeGreaterThan(0.3); expect(shapeOf(g, o)).toBeLessThan(0.8);
-  begin(H, 4, 'normal'); R.buyPark('green'); for (const k of H.scores.list('green')) { g.depth[k] = 0.32; g.density[k] = 420; } const t = put('big', 190); expect(R.reshape(t.uid)).toMatch(/Not enough snow/); expect(shapeOf(g, t)).toBeLessThan(0.6);
+  begin(H, 4, 'normal'); R.buyPark('green'); for (const k of H.scores.list('green')) { g.depth[k] = 0.32; g.density[k] = 420; } const t = put('big', 190); expect(R.reshape(t.uid)).toMatch(/too little snow/); expect(shapeOf(g, t)).toBeLessThan(0.6);
   for (const k of H.scores.list('green')) expect(g.depth[k]).toBeGreaterThan(0.2);
 });
+it('reaches full shape in three presses at any snow depth, and pressing again never spoils it', () => {
+  for (const deep of [0.7, 0.9, 1.4]) for (const kind of ['small', 'big'] as FeatureKind[]) {
+    begin(H, 4, 'normal'); for (const k of H.scores.list('green')) g.add(k, Math.max(0, deep - g.depth[k]) * 4 * 420, 420); H.trails.groom('green', 0, 1, 1); R.book.put(0, 'Loan', 100000); R.buyPark('green');
+    const o = put(kind, 120), m = g.mass(), got: number[] = [];
+    for (let i = 0; i < 6; i++) { const v = shapeOf(g, o); R.reshape(o.uid, v > 0.7 ? 1 : 0.5); got.push(shapeOf(g, o)); }
+    console.log(kind, deep, got.map((v) => (v * 100).toFixed(0)).join(' '));
+    expect(got[2]).toBeGreaterThan(0.97); expect(Math.min(...got.slice(2))).toBeGreaterThan(0.97); expect(Math.abs(g.mass() - m)).toBeLessThan(0.05);
+  }
+}, 30000);
 it('counts snow pushed there by a blade', () => {
   R.buyPark('green'); const o = put('small', 120), s0 = shapeOf(g, o);
   for (let q = 0; q < 60; q++) { const s = -8 + (q % 10) * 1.0, w = -2 + Math.floor(q / 10) * 0.8; g.add(g.index(o.x + Math.sin(o.yaw) * s + Math.cos(o.yaw) * w, o.z + Math.cos(o.yaw) * s - Math.sin(o.yaw) * w), 300 * (0.2 + (s + 8) / 8), 440); }

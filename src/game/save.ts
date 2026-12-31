@@ -2,6 +2,7 @@ import type { MachineId, MachineState } from '../sim/machines';
 import type { PersonId, PersonState } from '../sim/skier';
 import type { Speed } from './clock';
 import { STARTER } from '../resort/resort';
+import { newTrailer } from '../sim/trailer';
 
 /**
  * A save is a small JSON header plus named binary blocks, gzipped.
@@ -46,12 +47,13 @@ export interface SlotInfo { id: SlotId; head: Header; thumb: string }
 export type Raw = { head: any; blocks: Record<string, Uint8Array> };
 /** Step n turns a version n save into version n + 1. */
 export const MIGRATE: Record<number, (s: Raw) => Raw> = {
-  // up to v12 a resort began with one snow gun. Everyone has three now.
+  // up to v12 a resort began with one snow gun and no trailer. Everyone has three guns and a trailer now.
   6: (s) => {
     const r = s.head.resort?.s;
     if (r?.guns && r.hydrants) {
       for (const [i, g] of STARTER.guns.entries()) if (i && !r.guns.some((o: { uid: string }) => o.uid === g.uid)) { r.guns.push({ ...g }); r.hydrants.push([...STARTER.hydrants[i]]); }
     }
+    if (r) r.trailer ??= newTrailer();
     return { head: { ...s.head, version: 7 }, blocks: s.blocks };
   },
   // v3 saves had no business. It starts fresh on the same day, with the mountain as it was left.

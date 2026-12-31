@@ -58,20 +58,24 @@ export function shape(g: SnowGrid, o: Feature, by = 1): number {
   if (!isJump(o.kind)) { o.set = 1; return 1; }
   const { body, round } = spots(o), P = 440, A = CELL * CELL, KEEP = 0.3;
   for (const q of [...body.map((b) => b.k), ...round]) g.fine.fold(q);
-  // lowering the run beside it lowers what the jump is measured from, so look for the level where the snow just balances
-  const base = mean(g, round);
-  let lo = Math.min(base, KEEP), hi = base + 0.6;
-  const need = (lvl: number) => { let m = 0; for (const q of body) m += (lvl + q.want - g.depth[q.k]) * (lvl + q.want > g.depth[q.k] ? P : g.density[q.k]); for (const k of round) m += (lvl - g.depth[k]) * g.density[k]; return m; };
-  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (need(m) > 0) hi = m; else lo = m; }
-  const level = Math.max((lo + hi) / 2, Math.min(base, KEEP));
+  // Lowering the run beside it also lowers what the jump is measured from. t is the share of the spare snow beside it that is
+  // used, or below zero the metres of snow left over. Look for the t where the snow needed is just the snow there is.
+  const base = mean(g, round), spare = (k: number) => Math.max(0, g.depth[k] - KEEP);
+  let has = 0, drop = 0;
+  for (const k of round) { has += spare(k) * g.density[k] * A; drop += spare(k) / round.length; }
+  const level = (t: number) => (t > 0 ? base - t * drop : base - t), supply = (t: number) => (t > 0 ? t * has : t * round.length * P * A);
+  const lacks = (t: number) => { const y = level(t); let m = -supply(t); for (const q of body) { const d = y + q.want - g.depth[q.k]; m += d * A * (d > 0 ? P : g.density[q.k]); } return m; };
+  let lo = -1, hi = 1;
+  for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (lacks(m) > 0) lo = m; else hi = m; }
+  const t = (lo + hi) / 2, y = level(t);
   let kg = 0, room = 0;
-  for (const q of body) { const over = g.depth[q.k] - level - q.want; if (over > 0) kg += g.cut(q.k, over * by); else room += -over * P * A * by; }
-  if (kg < room) { let can = 0; for (const k of round) can += Math.max(0, g.depth[k] - Math.min(KEEP, g.depth[k])) * g.density[k] * A; const f = can > 0 ? Math.min(1, (room - kg) / can) : 0; for (const k of round) if (g.depth[k] > KEEP) kg += g.cut(k, (g.depth[k] - KEEP) * f); }
-  const f = room > 0 ? Math.min(1, kg / room) : 0;
-  for (const q of body) { const lack = level + q.want - g.depth[q.k]; if (lack > 0) { const m = lack * P * A * by * f; g.add(q.k, m, P); kg -= m; } }
+  for (const q of body) { const over = g.depth[q.k] - y - q.want; if (over > 0) kg += g.cut(q.k, over * by); else room += -over * P * A * by; }
+  if (t > 0) for (const k of round) kg += g.cut(k, spare(k) * t * by);
+  const f = room > 0 ? Math.min(1, kg / room) : 1;
+  for (const q of body) { const lack = y + q.want - g.depth[q.k]; if (lack > 0) { const m = lack * P * A * by * f; g.add(q.k, m, P); kg -= m; } }
   if (kg > 0.01 && round.length) for (const k of round) g.add(k, kg / round.length, P);
   for (const q of body) { g.quality[q.k] = 150; g.ice[q.k] = g.ice[q.k] * 0.3; g.bumps[q.k] = 0; g.touch(q.k); }
-  return room > 0 ? f : 1;
+  return f;
 }
 /** Riders scrape the take-off away and drop it past the lip. Boxes and rails are knocked loose. */
 export function wearPark(g: SnowGrid, p: Park, riders: number): void {

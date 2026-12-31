@@ -1,3 +1,4 @@
+import { newTrailer, type TrailerState } from '../sim/trailer';
 import { CELL, HALF, LIFT, PEAK, LOT, N, PATHS, ROAD_PATH, RUNS, nearest, ratingOf, type Near, type RunDef } from '../world/layout';
 import { clamp, lerp } from '../world/noise';
 import type { SnowGrid } from '../world/snow';
@@ -38,7 +39,7 @@ interface State {
   runs: string[]; limit: number; price: number; evePrice: number; evening: boolean; openDay: number; daysOpen: number;
   loan: number; missed: number; stars: number; weight: number; reviews: Review[]; lift: { model: string; health: number; fault: Fault | null; hold: boolean };
   rigs: Rig[]; guns: Gun[]; hydrants: [number, number][]; towers: Tower[]; extras: Partial<Record<string, number>>; orders: { what: string; id: string; day: number }[];
-  park?: Park; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
+  park?: Park; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; trailer: TrailerState; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
 }
 export interface Offer { run: string; name: string; ok: boolean; can: boolean; why: string; c: Condition }
 export interface Forecast { ok: string }
@@ -109,7 +110,7 @@ export class Resort {
     this.s = {
       seed, year: 0, level, off, t, phase: 'before', runs: ['green'], limit: 0, price: 45, evePrice: 28, evening: false, openDay: -1, daysOpen: 0, loan: LOAN.start, missed: 0, stars: 1.5, weight: 700, reviews: [],
       lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }],
-      guns: STARTER.guns.map((g) => ({ ...g })), hydrants: STARTER.hydrants.map(([x, z]) => [x, z]), towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], ignored: 0, dayFell: 0, starsAm: 1.5,
+      guns: STARTER.guns.map((g) => ({ ...g })), hydrants: STARTER.hydrants.map(([x, z]) => [x, z]), towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], trailer: newTrailer(), ignored: 0, dayFell: 0, starsAm: 1.5,
     };
     this.book.start(D.cash);
     this.from = { loan: LOAN.start, runs: 1, total: 0 }; this.slid = {}; this.fun = 0;
@@ -450,7 +451,7 @@ export class Resort {
   gunModel(g: Gun) { return GUNS[g.model]; }
   hydrantFor(x: number, z: number): [number, number] | null { let b: [number, number] | null = null, d = HYDRANT.reach; for (const y of this.s.hydrants) { const e = Math.hypot(y[0] - x, y[1] - z); if (e < d) { d = e; b = y; } } return b; }
   /** Cubic metres of snow an hour right now, 0 when it is too warm. */
-  gunRate(g: Gun, wet = this.now.wet): number { const M = GUNS[g.model], cold = this.s.off.cold ? 7 : -2 - wet; return cold <= 0 ? 0 : M.m3 * clamp(0.25 + cold / 8, 0, 1.15); }
+  gunRate(g: Gun, wet = this.now.wet): number { if (this.s.trailer.deck.some((d) => d.uid === g.uid)) return 0; const M = GUNS[g.model], cold = this.s.off.cold ? 7 : -2 - wet; return cold <= 0 ? 0 : M.m3 * clamp(0.25 + cold / 8, 0, 1.15); }
   /** The oval a gun covers: middle, half length and half width. */
   reach(g: { x: number; z: number; yaw: number; model: string }, wind = this.now.wind): { x: number; z: number; L: number; W: number } { const M = GUNS[g.model], d = Math.min(9, wind * 0.55); return { x: g.x + Math.sin(g.yaw) * M.reach * 0.56 + d * 0.8, z: g.z + Math.cos(g.yaw) * M.reach * 0.56 + d * 0.35, L: M.reach * 0.54, W: M.reach * M.spread * 0.92 }; }
   /** Cells a gun covers with its aim and the wind now, with shares that add up to 1. */
@@ -681,7 +682,7 @@ export class Resort {
   moveFeature(uid: string, x: number, z: number): string { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone'; const q = placeFor(p, o.kind, x, z, uid); if (q.why) return q.why; o.x = x; o.z = z; o.yaw = q.yaw; o.set = Math.min(o.set, 0.95); return ''; }
   /** Half its price comes back for steel; a jump is only snow. */
   dropFeature(uid: string): void { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return; p.items = p.items.filter((q) => q !== o); if (!isJump(o.kind)) this.pay('Sales', Math.round(FEATURE[o.kind].buy / 2)); this.fun = parkFun(this.snow, p); }
-  reshape(uid: string, by = 1): string { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone'; const f = shape(this.snow, o, by); this.fun = parkFun(this.snow, p); return f < 0.6 ? 'Not enough snow round it. Push or make some more here' : ''; }
+  reshape(uid: string, by = 1): string { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone'; const f = shape(this.snow, o, by); this.fun = parkFun(this.snow, p); return f < 0.9 ? `There is too little snow beside it to go past ${Math.round(shapeOf(this.snow, o) * 100)}%. Push more here with the blade, or make some` : ''; }
 
   buyPeak(): string {
     const s = this.s;

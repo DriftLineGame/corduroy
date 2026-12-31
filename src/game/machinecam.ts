@@ -28,6 +28,8 @@ export class MachineCam {
 
   reset(): void { this.yaw = this.pitch = 0; this.fresh = true; }
 
+  /** Extra metres back while something long is behind the truck. */
+  tow = 0;
   update(dt: number, cam: PerspectiveCamera, m: Machine, v: MachineView, i: Input, s: Settings): void {
     const inv = s.invertY ? -1 : 1, view = v.views[m.view];
     const lx = i.right.x * dt * 2.3 * s.look + i.mouse.x * 0.0024 * s.look, ly = (i.right.y * dt * 1.7 * s.look + i.mouse.y * 0.0024 * s.look) * inv;
@@ -50,7 +52,7 @@ export class MachineCam {
       this.dir.set(Math.sin(h) * Math.cos(p), -Math.sin(p), Math.cos(h) * Math.cos(p));
       const base = this.eye.copy(this.at);
       base.y += v.chase.up;
-      const want = (orbit ? v.chase.dist * 1.15 : v.chase.dist) + Math.abs(m.speed) * 0.12;
+      const want = (orbit ? v.chase.dist * 1.15 : v.chase.dist) + this.tow + Math.abs(m.speed) * 0.12;
       let d = 2.2;
       for (; d < want; d += 0.4) if (this.ob.blocked(base.x + this.dir.x * d, base.y + this.dir.y * d, base.z + this.dir.z * d, 0.45)) break;
       d = Math.min(want, Math.max(2.2, d - 0.4));

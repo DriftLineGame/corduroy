@@ -9,6 +9,7 @@ export { newGameScreen } from './resortpages';
 import { h } from './dom';
 import { glyph, type Glyph } from './icons';
 import { button, choice, slider, toggle, type Screen } from './menu';
+import { helpPage } from './help';
 import { splashMark } from './splash';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -44,9 +45,9 @@ export function dialog(title: string, text: string, buttons: HTMLElement[], back
   return { el: h('div.screen.dialog', null, h('div', { role: 'dialog', 'aria-label': title }, h('h2', null, title), h('p', null, text), h('div.list', { style: 'padding-left:.95rem' }, ...buttons))), back };
 }
 
-export type Tab = 'Overview' | 'To do' | 'Map' | 'Weather' | 'Runs' | 'Crew' | 'Garage' | 'Money' | 'Reviews' | 'Build' | 'Settings' | 'Controls';
+export type Tab = 'Overview' | 'To do' | 'Map' | 'Weather' | 'Runs' | 'Crew' | 'Garage' | 'Money' | 'Reviews' | 'Build' | 'Help' | 'Settings' | 'Controls';
 /** The management tablet. The same sheet, with fewer tabs, serves the title screen. */
-export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weather', 'Runs', 'Crew', 'Garage', 'Money', 'Reviews', 'Build', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
+export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weather', 'Runs', 'Crew', 'Garage', 'Money', 'Reviews', 'Build', 'Help', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
   let at = tabs.indexOf(start);
   const page = h('div.page');
   const bar = h('div.tabs');
@@ -54,7 +55,7 @@ export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weath
   const go = (t: Tab) => { at = tabs.indexOf(t); draw(); top(); };
   const pages: Record<Tab, () => HTMLElement> = {
     Overview: () => overviewPage(g, go, () => g.menus.push(slotsScreen(g, 'save')), () => g.menus.push(slotsScreen(g, 'load'))), 'To do': () => todoPage(g), Map: () => mapPage(g), Weather: () => weatherPage(g), Runs: () => runsPage(g), Crew: () => crewPage(g),
-    Garage: () => garagePage(g), Money: () => moneyPage(g), Reviews: () => reviewsPage(g), Build: () => buildPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
+    Garage: () => garagePage(g), Money: () => moneyPage(g), Reviews: () => reviewsPage(g), Build: () => buildPage(g), Help: () => helpPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
   const draw = () => {
     bar.replaceChildren(
       ...(tabs.length > 1 ? [glyph('l1'), ...tabs.map((t, i) => h(`button${i === at ? '.on' : ''}`, { type: 'button', onclick: () => go(t) }, t)), glyph('r1')] : [h('button.on', { type: 'button' }, tabs[0])]));
@@ -139,7 +140,7 @@ function controlsPage(g: Game): HTMLElement {
     ...k(['r2'], 'Go'), ...k(['l2'], 'Brake, then reverse'), ...k(['lstick'], 'Steer'), ...k(['rstick'], 'Look around'),
     ...k(['cross'], 'Main tool: tiller, or plow on the truck'), ...k(['square'], 'Blade down or up (snowcat)'),
     ...k(['dpadv'], 'Raise or lower the blade'), ...k(['dpadh'], 'Angle the blade'), ...k(['circle'], 'Tap for the handbrake'),
-    ...k(['circle'], 'Hold for the quick wheel: clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['r1'], 'Get out, or get off'), ...k(['triangle'], 'Whatever the prompt says: fuel, tow, fix, ride, open'), ...k(['options'], 'Tablet and pause')))] : [];
+    ...k(['circle'], 'Hold for the quick wheel: help, clock, map, lights, wipers, fly camera, reset', 'Tab'), ...k(['r3'], 'Next camera view'), ...k(['r1'], 'Get out, or get off'), ...k(['triangle'], 'Whatever the prompt says: fuel, tow, fix, ride, open'), ...k(['options'], 'Tablet and pause')))] : [];
   const ride = h('div', null, h('h2', null, 'Skis and snowboard'), h('div.keys', null,
     ...k(['lstick'], 'Turn. In the air: spin, and up or down to flip'), ...k(['r2'], 'Push off, then tuck to go faster'), ...k(['l2'], 'Brake'),
     ...k(['cross'], 'Hold, then let go to jump'), ...k(['square'], 'Grab in the air'), ...k(['circle'], 'Tap for a quick stop'), ...k(['circle'], 'Hold for the quick wheel: back to the top, headlamp', 'Tab'),
