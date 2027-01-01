@@ -1,5 +1,14 @@
 # Changelog
 
+## 14.0
+
+- **Rare wild weather, once or twice a winter:** rain storm with lightning, heat wave, ice storm, gale, deep freeze and giant snowstorm. Each one changes the real snow.
+- **Warnings:** three days ahead, the day before, and on the day, with advice on getting ready. The Weather page marks the day and explains it.
+- **Stay closed or open anyway:** you choose on the Overview page. Staying closed in dangerous weather earns goodwill. If you open and the lift cannot run, you pay back part of the passes.
+- **The lift:** it waits for lightning, wind and bitter cold, and says which. After an ice storm, knock the ice off at the lower station.
+- **Look and sound:** darker storm skies, heavier rain, blowing snow in a gale, lightning flashes (soft with Reduce camera motion), rain and rolling thunder.
+- It can be switched off when you start a new game. A winter already under way gets it from five days ahead.
+
 ## 13.9 – People
 - Everyone walks properly: the heel lands first, the foot stays put on the snow, then the heel lifts over the toes. Arms swing against the legs, and you wear soft boots instead of ski boots on foot.
 - Guests all look different: helmets, beanies with and without pompoms, braids, scarves, sunglasses, backpacks and long coats, nine jacket patterns, more colours and skin tones, and children.

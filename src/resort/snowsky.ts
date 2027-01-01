@@ -36,11 +36,13 @@ export class SnowSky {
       L.density = (L.density * L.snow + den * kg) / (L.snow + kg);
       L.snow += kg; this.buried += fall;
     }
-    L.melt += (warm * 0.13 + w.rain * 0.22 + (w.temp > -2 ? sun * 0.24 * (w.temp + 2) * 0.25 : 0)) * hours;
+    L.melt += (warm * 0.13 + w.rain * (w.temp > 0 ? 0.22 : 0.02) + (w.temp > -2 ? sun * 0.24 * (w.temp + 2) * 0.25 : 0)) * hours;
     L.settle += (0.011 + warm * 0.012 + w.rain * 0.03 + Math.min(0.02, Math.max(0, w.wind - 8) * 0.003)) * hours;
     const wet = this.soaked;
-    this.soaked = clamp(this.soaked + (warm * 0.05 + w.rain * 0.25) * hours - (w.temp < 0 ? 0.10 : 0) * hours, 0, 1);
+    this.soaked = clamp(this.soaked + (warm * 0.05 + (w.temp > 0 ? w.rain * 0.25 : 0)) * hours - (w.temp < 0 ? 0.10 : 0) * hours, 0, 1);
     if (w.temp < -1.5 && wet > 0) L.ice += Math.min(wet, 0.10 * hours) * 210;
+    // rain on a frozen hill glazes it
+    if (w.temp <= 0 && w.rain > 0) L.ice += w.rain * 13 * hours;
     if (warm > 0) L.thaw += Math.min(1, warm * 0.06 * hours);
   }
 

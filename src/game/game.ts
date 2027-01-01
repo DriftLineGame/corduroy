@@ -224,7 +224,8 @@ export class Game {
     this.camera.updateMatrixWorld();
     this.envWait -= dt;
     if (this.envWait <= 0 || Math.abs(w.hour - this.clock.hour) > 0.2 || w.day !== this.clock.day) { this.envWait = 0.25; w.setTime(this.clock.hour, this.clock.day); }
-    this.renderer.toneMappingExposure = w.sky.exposure;
+    w.calmFlash = this.settings.reduceMotion;
+    this.renderer.toneMappingExposure = w.sky.exposure * (1 - w.gloom * Math.min(1, Math.max(0, (w.sky.elevation + 2) / 8))) * (1 + w.flash);
     w.update(this.renderer, this.camera, this.focus, dt);
     this.pipe.render();
   }
@@ -256,7 +257,7 @@ export class Game {
   }
   protected wakeSound(): void {
     if (!this.sound) {
-      try { this.sound = new Sound(new AudioContext({ latencyHint: 'interactive' })); this.sound.volumes(this.settings); } catch (e) { console.warn('No sound:', e); return; }
+      try { this.sound = new Sound(new AudioContext({ latencyHint: 'interactive' })); this.sound.volumes(this.settings); this.world.onThunder = (far) => { if (this.playing) this.sound?.thunder(far); }; } catch (e) { console.warn('No sound:', e); return; }
       this.menus.onMove = () => this.sound!.move();
       this.menus.onPick = () => this.sound!.pick();
       // a controller press does not always count as permission for sound, but a tap or key does
@@ -478,7 +479,7 @@ export class Game {
 
   // ------------------------------------------------------------------ time
   timeJumped(): void { this.hill.until(this.clock.day * 24 + this.clock.hour, true); if (this.hill.live) this.hill.clearAir(); this.world.setTime(this.clock.hour, this.clock.day); this.world.tex.updateShadow(this.world.sky.lightDir.value, 1e9); this.showClock(); }
-  private showClock(): void { if (this.hill.live) { const R = this.hill.resort; this.hud.setMoney(money(R.cash), [R.s.phase === 'season' && (R.onHill || R.today.guests) ? `${R.onHill} guests` : '', this.owed()].filter(Boolean).join(', ')); }
+  private showClock(): void { if (this.hill.live) { const R = this.hill.resort; this.hud.setMoney(money(R.cash), [R.s.phase === 'season' && (R.onHill || R.today.guests) ? `${R.onHill} guest${R.onHill === 1 ? '' : 's'}` : '', this.owed()].filter(Boolean).join(', ')); }
     const rate = this.clock.running(this.moving, this.settings.slowClock);
     this.hud.setClock(this.clock.time, this.clock.date, this.temp, rate === 12 ? '' : rate === 1 ? ', real time' : `, ${rate}x`);
   }
@@ -1127,7 +1128,7 @@ export class Game {
   private held = NaN;
   private readonly edgeAt = new THREE.Vector3();
   private hear(dt: number): void {
-    if (this.sound) { const A = this.world.air; this.sound.storm = this.playing ? A.wind * (0.5 + A.gust * 0.5) + A.snow * 0.35 : 0; this.sound.hiss = this.playing ? this.hill.hiss : 0; this.sound.calm = 1 - Math.min(1, A.snow * 0.9 + A.wind * 0.5); }
+    if (this.sound) { const A = this.world.air; this.sound.storm = this.playing ? A.wind * (0.5 + A.gust * 0.5) + A.snow * 0.35 : 0; this.sound.rain = this.playing ? A.rain : 0; this.sound.hiss = this.playing ? this.hill.hiss : 0; this.sound.calm = 1 - Math.min(1, A.snow * 0.9 + A.wind * 0.5); }
     const m = this.playing ? this.me : null, n = this.noise;
     if (m) {
       n.kind = m.kind === 'mulcher' ? 'cat' : m.kind; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;

@@ -207,6 +207,8 @@ button.job { cursor: pointer; }
 .day { background: rgba(120, 146, 184, .13); border-radius: .7rem; padding: .8rem .6rem; display: grid; justify-items: center; gap: .16rem; text-align: center; font-size: 1.1rem; }
 .day .sky { width: 3.6rem; }
 .day b { font-weight: 600; }
+.day.wild { background: rgba(255, 176, 84, .2); box-shadow: inset 0 0 0 2px rgba(255, 196, 120, .75); }
+.rare { margin-top: .9rem; padding: .7rem .9rem; border-left: .3rem solid #ffc364; background: rgba(255, 176, 84, .12); border-radius: .4rem; }
 .temps { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .temps small { margin-left: .4rem; font-size: 1.1rem; }
 .runrow { display: grid; grid-template-columns: 1.5rem 1fr auto; gap: .7rem; align-items: center; width: 100%; background: rgba(120, 146, 184, .1); border: 0; border-radius: .6rem; padding: .6rem .9rem; margin-bottom: .45rem; text-align: left; font-size: 1.2rem; cursor: pointer; }

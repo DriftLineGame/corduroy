@@ -13,10 +13,21 @@ export const WINTER: Record<WinterType, { name: string; hint: string; harsh: boo
 export type Sky = 'clear' | 'cloudy' | 'flurries' | 'snow' | 'blizzard' | 'fog' | 'rain' | 'thaw';
 export const SKY: Record<Sky, string> = { clear: 'Clear', cloudy: 'Cloudy', flurries: 'Flurries', snow: 'Snow', blizzard: 'Blizzard', fog: 'Fog', rain: 'Rain', thaw: 'Thaw' };
 
+/** Weather a hill sees once or twice a winter, if that. */
+export type Wild = 'rainstorm' | 'heat' | 'ice' | 'gale' | 'freeze' | 'bigsnow';
+/** close: most hills would stay shut. demand: how many still want to come. */
+export const WILD: Record<Wild, { name: string; close: boolean; demand: number; about: string; before: string; now: string }> = {
+  rainstorm: { name: 'Rain storm', close: true, demand: 0.2, about: 'Hours of heavy rain, with lightning', before: 'Push snow into deep piles, because thin snow washes away first. The lift stops whenever lightning is close', now: 'The lift stops while lightning is close' },
+  heat: { name: 'Heat wave', close: false, demand: 1.1, about: 'Several days of sun, far above freezing', before: 'Spread extra snow on thin spots now. Groom before sunrise, when it is coolest', now: 'People love the sun, but thin snow will not last. Groom before sunrise' },
+  ice: { name: 'Ice storm', close: true, demand: 0.25, about: 'Rain that freezes on everything it touches', before: 'The lift will freeze up and the runs will turn to ice. Plan to till every run afterwards', now: 'Ice has stopped the lift. Till the runs once it passes, and knock the ice off at the lower station' },
+  gale: { name: 'Gale', close: true, demand: 0.35, about: 'Wind strong enough to stop every lift', before: 'No lift can run in it. Keep the hill closed, and put machines beside the garage', now: 'The lift cannot run until the wind drops' },
+  freeze: { name: 'Deep freeze', close: false, demand: 0.55, about: 'Days of bitter, dry cold', before: 'The best snowmaking of the year. Get every gun ready. The lift stops in the coldest hours', now: 'Run every snow gun you have. The lift stops below -27 °C' },
+  bigsnow: { name: 'Giant snowstorm', close: true, demand: 0.15, about: 'Two days of very heavy snow and wind', before: 'The road and lot will be buried. Park the truck by the garage, with the plow on', now: 'Stay off the hill until it eases, then plow the lot first. Powder lovers will come afterwards' },
+};
 export interface Winter { type: WinterType; base: number; start: number; snow: number; storms: number; rain: number; spells: number; spring: number; hint: string }
 /** One day: mean temperature, daily swing, what falls (as centimetres of snow) and when, wind in m/s, cloud 0 to 1. */
-export interface Day { t: number; swing: number; fall: number; from: number; to: number; wind: number; cloud: number; fog: number; hum: number; sky: Sky }
-export interface Now { temp: number; wet: number; wind: number; cloud: number; fog: number; hum: number; /** Centimetres of new snow an hour. */ snow: number; /** Millimetres of rain an hour. */ rain: number; sky: Sky }
+export interface Day { t: number; swing: number; fall: number; from: number; to: number; wind: number; cloud: number; fog: number; hum: number; sky: Sky; /** Part of a rare event, and which day of it. */ wild?: Wild; nth?: number }
+export interface Now { temp: number; wet: number; wind: number; cloud: number; fog: number; hum: number; /** Centimetres of new snow an hour. */ snow: number; /** Millimetres of rain an hour. */ rain: number; sky: Sky; wild?: Wild; /** Lightning close by, 0 or 1. */ thunder?: number }
 export interface Guess extends Day { sure: number; lo: number; hi: number }
 
 const K: Record<WinterType, Omit<Winter, 'type' | 'hint'>> = {
@@ -81,6 +92,30 @@ export function makeDays(seed: number, year: number, w: Winter): Day[] {
   return out;
 }
 
+/** Lay one or two rare events over a winter. Nothing starts before day from, so a winter that is already under way is not changed under anyone's feet. */
+export function addWild(seed: number, year: number, w: Winter, days: Day[], from = 0): void {
+  const r = rng(Math.imul(seed ^ 0x2f6e2b1, 57) + year * 15485863), n = r() < 0.5 ? 2 : 1, lo = Math.max(24, w.start + 12), hi = Math.max(lo + 40, Math.min(112, w.spring + 6)), used: Wild[] = [];
+  for (let e = 0; e < n; e++) {
+    // one in each half of the winter when there are two
+    const d0 = Math.floor(lo + ((e + r() * 0.8) / n) * (hi - lo)), mid = d0 > 35 && d0 < 80, odds: [Wild, number][] = [['rainstorm', 1 + w.rain * 0.4], ['heat', d0 > 50 ? 1.5 : 0.7], ['ice', 0.9], ['gale', 1], ['freeze', mid || d0 < 45 ? 1.2 : 0.2], ['bigsnow', 0.5 + w.storms * 0.6]];
+    let x = r() * odds.reduce((a, o) => a + (used.includes(o[0]) ? 0 : o[1]), 0), kind: Wild = 'gale';
+    for (const [k, v] of odds) { if (used.includes(k)) continue; kind = k; if ((x -= v) <= 0) break; }
+    used.push(kind);
+    const len = kind === 'heat' ? 3 + Math.floor(r() * 2) : kind === 'freeze' ? 3 : kind === 'bigsnow' ? 2 : 1, q = [r(), r(), r()];
+    if (d0 < from || d0 + len > days.length) continue;
+    for (let i = 0; i < len; i++) {
+      const o = days[d0 + i], edge = i === 0 || i === len - 1 ? 1 : 0;
+      Object.assign(o, kind === 'rainstorm' ? { t: 4.2 + q[0] * 1.6, swing: 1.2, fall: 44 + q[1] * 24, from: 3 + q[2] * 3, to: 24, wind: 11 + q[0] * 5, cloud: 1, fog: 0.25, hum: 97, sky: 'rain' }
+        : kind === 'heat' ? { t: 8 + q[0] * 3 - edge * 2, swing: 5, fall: 0, wind: 1.5 + q[1] * 2, cloud: 0.04, fog: 0, hum: 42, sky: 'clear' }
+        : kind === 'ice' ? { t: -1.5, swing: 0.6, fall: 16 + q[0] * 10, from: 1, to: 13 + q[1] * 4, wind: 4 + q[2] * 3, cloud: 1, fog: 0.3, hum: 96, sky: 'rain' }
+        : kind === 'gale' ? { t: Math.min(o.t, -2), swing: 2, fall: 0, wind: 25 + q[0] * 6, cloud: 0.55, fog: 0, hum: 68, sky: 'cloudy' }
+        : kind === 'freeze' ? { t: -22 - q[0] * 4 + edge * 2, swing: 5, fall: 0, wind: 1.5 + q[1] * 2.5, cloud: 0.06, fog: 0, hum: 58, sky: 'clear' }
+        : { t: -6 - q[0] * 2, swing: 1.5, fall: i ? 32 + q[1] * 14 : 62 + q[2] * 26, from: i ? 0 : 5, to: i ? 15 : 24, wind: i ? 15 : 20 + q[0] * 4, cloud: 1, fog: 0, hum: 92, sky: 'blizzard' });
+      o.wild = kind; o.nth = i;
+    }
+  }
+}
+
 /** Wet-bulb temperature from temperature and humidity (Stull 2011). Snow guns care about this, not the thermometer. */
 export function wetBulb(t: number, h: number): number {
   return t * Math.atan(0.151977 * Math.sqrt(h + 8.313659)) + Math.atan(t + h) - Math.atan(h - 1.676331) + 0.00391838 * h ** 1.5 * Math.atan(0.023101 * h) - 4.686035;
@@ -91,7 +126,8 @@ export class Weather {
   days: Day[] = [];
   winter!: Winter;
   seed = 1; year = 0;
-  set(seed: number, year: number, w: Winter): void { this.seed = seed; this.year = year; this.winter = w; this.days = makeDays(seed, year, w); }
+  /** wild is the first day a rare event may start, or -1 for none this winter. */
+  set(seed: number, year: number, w: Winter, wild = -1): void { this.seed = seed; this.year = year; this.winter = w; this.days = makeDays(seed, year, w); if (wild >= 0) addWild(seed, year, w, this.days, wild); }
   day(d: number): Day { return this.days[d] ?? CALM; }
   /** The weather at a moment. Days blend into each other around midnight. */
   at(d: number, h: number, out: Now = {} as Now): Now {
@@ -99,20 +135,22 @@ export class Weather {
     const temp = lerp(a.t, b.t, m) + Math.cos(((h - 14) / 24) * Math.PI * 2) * lerp(a.swing, b.swing, m);
     const on = a.fall > 0 && h >= a.from && h < a.to, len = Math.max(1, a.to - a.from), rate = on ? (a.fall / len) * (1 + 0.45 * Math.sin(h * 2.1 + d)) : 0;
     const gust = 1 + 0.25 * Math.sin(h * 3.7 + d * 1.3) + 0.12 * Math.sin(h * 11.3 + d);
-    const cold = smooth(1.6, 0.2, temp);
+    // in an ice storm it falls as rain through warmer air above, and freezes where it lands
+    const cold = a.wild === 'ice' ? 0 : smooth(1.6, 0.2, temp);
     out.temp = temp; out.hum = lerp(a.hum, b.hum, m); out.wet = wetBulb(temp, out.hum);
     out.wind = lerp(a.wind, b.wind, m) * gust; out.cloud = on ? Math.max(0.85, a.cloud) : lerp(a.cloud, b.cloud, m); out.fog = lerp(a.fog, b.fog, m) * smooth(17, 10, h);
     out.snow = rate * cold; out.rain = rate * (1 - cold) * 0.9;
     out.sky = on ? (out.rain > out.snow * 0.3 ? 'rain' : a.sky === 'rain' ? 'snow' : a.sky) : a.sky === 'blizzard' || a.sky === 'snow' || a.sky === 'flurries' || a.sky === 'rain' ? 'cloudy' : a.sky;
+    out.wild = a.wild; out.thunder = on && a.wild === 'rainstorm' && Math.sin(h * 1.05 + d * 2.3) > -0.1 ? 1 : 0;
     return out;
   }
   /** What the forecast made on day d says about k days later. Less sure the further out. */
   guess(d: number, k: number): Guess {
     const real = this.day(d + k), q = roll(this.seed, this.year, d, k), q2 = roll(this.seed, d, k, 5), sure = [0.97, 0.9, 0.8, 0.68, 0.56, 0.46][k] ?? 0.4;
-    const off = (q - 0.5) * 2 * k * 0.8, miss = k > 2 && real.sky !== 'blizzard' ? q2 > sure + 0.18 : k > 2 && q2 > sure + 0.12;
+    const off = (q - 0.5) * 2 * k * 0.8, miss = real.wild ? k > 3 && q2 > 0.5 : k > 2 && real.sky !== 'blizzard' ? q2 > sure + 0.18 : k > 2 && q2 > sure + 0.12;
     const sky: Sky = miss ? (real.fall > 4 ? 'cloudy' : real.t + off < 0 ? 'snow' : 'rain') : real.sky, fall = miss ? (real.fall > 4 ? 0 : 6 + q * 8) : real.fall * (1 + (q - 0.5) * 0.24 * k);
     const t = real.t + off;
-    return { ...real, t, sky, fall, sure, lo: t - real.swing, hi: t + real.swing };
+    return { ...real, wild: miss ? undefined : real.wild, t, sky, fall, sure, lo: t - real.swing, hi: t + real.swing };
   }
   /** Hours cold enough for guns in the coming night (18:00 to 8:00), by the forecast. */
   gunHours(d: number, k: number): number {

@@ -504,8 +504,9 @@ export class Hill {
     if (tower && p.walker) return { text: 'Move the light tower', run: () => this.take('tower', tower.uid) };
     const [lx, lz] = LIFT.bottom, [ux, uz] = PEAK.lift.bottom;
     if (s.peak && g.world.base2 && by(ux, uz, 14)) return R.high ? { text: 'The summit lift is on wind hold', run: () => {} } : { text: `Ride the lift to ${PEAK.name}`, run: () => { const L = g.world.base2!.line; this.ride = { chair: -1, t: 0, up: true }; p.sim.place(...beside(L, LOAD, GAUGE), L.heading); this.g.folk.still(p); } };
+    if (by(lx, lz, 13) && s.lift.iced && !(R.now.rain > 0.1)) return { text: 'Knock the ice off the lift (30 minutes)', run: () => { g.skip(0.5); R.deice(); } };
     if (by(lx, lz, 13) && s.lift.fault && s.phase === 'season') return { text: 'Find out why the lift stopped', run: () => g.liftMenu() };
-    if (by(lx - 4, lz + 2, 11)) return s.lift.hold ? { text: 'The lift is on wind hold', run: () => {} } : { text: 'Ride the lift', run: () => { this.ride = { chair: -1, t: 0 }; const L = g.world.base.line; p.sim.place(...beside(L, LOAD, GAUGE), L.heading); this.g.folk.still(p); } };
+    if (by(lx - 4, lz + 2, 11)) return s.lift.hold ? { text: R.holdText, run: () => {} } : { text: 'Ride the lift', run: () => { this.ride = { chair: -1, t: 0 }; const L = g.world.base.line; p.sim.place(...beside(L, LOAD, GAUGE), L.heading); this.g.folk.still(p); } };
     if (by(COMPUTER[0], COMPUTER[1], 7) && p.walker) return { text: 'Use the garage computer', run: () => g.pause('Garage') };
     if (by(TICKETS[0], TICKETS[1], 5.5)) return { text: s.phase === 'before' ? 'Open the hill for the winter' : 'Ticket window: runs and prices', run: () => g.pause('Runs') };
     return null;
