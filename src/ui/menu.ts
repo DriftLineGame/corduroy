@@ -89,11 +89,13 @@ export class Menus {
       return;
     }
     if (dx && f.dataset.cycle) { f.dispatchEvent(new CustomEvent('cycle', { detail: dx })); this.onMove?.(); return; }
-    const a = f.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    // a slider counts as its whole row, so going down never skips one
+    const box = (e: HTMLElement) => (e.closest('label.row') ?? e).getBoundingClientRect();
+    const a = box(f), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     let best: HTMLElement | null = null, score = Infinity;
     for (const e of this.items()) {
       if (e === f) continue;
-      const b = e.getBoundingClientRect(), x = b.left + b.width / 2 - ax, y = b.top + b.height / 2 - ay;
+      const b = box(e), x = b.left + b.width / 2 - ax, y = b.top + b.height / 2 - ay;
       const along = dx * x + dy * y;
       // gaps between edges matter more than centres, so wide rows line up with narrow buttons
       const off = dx ? Math.max(0, Math.abs(y) - (a.height + b.height) / 2) : Math.max(0, Math.abs(x) - (a.width + b.width) / 2);

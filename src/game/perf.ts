@@ -31,7 +31,10 @@ export class Perf {
    */
   get held(): boolean { return this.target > 20; }
   /** Aim for 60 again, for instance when the player comes back to the page. */
-  retry(): void { this.target = 1000 / 60; this.before = 0; this.top = 1; }
+  private most = 0;
+  /** The player's own limit on frames a second, or 0. */
+  set cap(v: number) { if (v === this.most) return; this.most = v; this.retry(); }
+  retry(): void { this.target = 1000 / (this.most ? Math.min(60, this.most) : 60); this.before = 0; this.top = 1; }
 
   frame(ms: number): void {
     this.ms[this.at] = ms;

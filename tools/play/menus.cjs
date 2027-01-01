@@ -10,12 +10,12 @@ const out = process.argv[2];
   await g.on();
   await g.p.waitForSelector('.pressany', { timeout: 60000 }); await g.p.waitForTimeout(600); await g.shot(`${out}/m1_press.jpg`); await g.lite();
   await g.tap('cross'); await g.p.waitForSelector('.title-screen .item'); await g.shot(`${out}/m2_title.jpg`); say('title focus:', await focus());
-  await g.tap('down'); await g.tap('down'); say('down x2:', await focus());
+  for (let i = 0; i < 3; i++) await g.tap('down'); say('down x3:', await focus());
   await g.tap('cross'); say('settings:', await focus()); await g.shot(`${out}/m3_settings.jpg`, 0);
-  for (let i = 0; i < 5; i++) await g.tap('down');
+  for (let i = 0; i < 4; i++) await g.tap('right'); await g.tap('cross'); for (let i = 0; i < 4; i++) await g.tap('down');
   const before = await g.ev(() => game.settings.ambience); await g.tap('left'); say('slider', await focus(), before, '->', await g.ev(() => game.settings.ambience));
   await g.tap('circle'); say('back:', await focus());
-  await g.tap('up'); await g.tap('up'); say('up:', await focus());
+  for (let i = 0; i < 3; i++) await g.tap('up'); say('up:', await focus());
   await g.start(); await g.frames(4); await g.shot(`${out}/m4_play.jpg`);
   await g.tap('options'); await g.frames(3); await g.shot(`${out}/m5_tablet.jpg`, 0); say('tablet:', await focus());
   for (const n of ['todo', 'map', 'weather', 'runs', 'crew', 'garage', 'money', 'reviews', 'build', 'settings', 'controls']) { await g.tap('r1'); await g.shot(`${out}/m6_${n}.jpg`, 0); }

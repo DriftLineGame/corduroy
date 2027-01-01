@@ -49,7 +49,6 @@ import { PICKS } from '../resort/weather';
 
 /** Places kept open, for when nowhere nearby is. */
 const KEPT: [number, number][] = [[33, 200], [-34, 196], [24, 214.5], [33.7, 214], [60, 245], [95, 251], [...['green', 'blue', 'black'].map((r) => PATHS[r]).map((p) => [p.x[10], p.z[10]])][0] as [number, number]];
-const AUTOSAVE = 120;
 export const RELOAD = 'corduroy.reload';
 
 export class Game {
@@ -279,7 +278,7 @@ export class Game {
     this.envWait -= dt;
     if (this.envWait <= 0 || Math.abs(w.hour - this.clock.hour) > 0.2 || w.day !== this.clock.day) { this.envWait = 0.25; w.setTime(this.clock.hour, this.clock.day); }
     w.calmFlash = this.settings.reduceMotion; w.sky.year = this.hill.resort.s.year;
-    this.renderer.toneMappingExposure = w.sky.exposure * (1 - w.gloom * Math.min(1, Math.max(0, (w.sky.elevation + 2) / 8))) * (1 + w.flash);
+    this.renderer.toneMappingExposure = w.sky.exposure * (1 - w.gloom * Math.min(1, Math.max(0, (w.sky.elevation + 2) / 8))) * (1 + w.flash) * this.settings.bright;
     w.update(this.renderer, this.camera, this.focus, dt);
     this.pipe.render();
   }
@@ -487,7 +486,13 @@ export class Game {
   changed(): void { saveSettings(this.settings); this.apply(); }
   protected apply(): void {
     document.documentElement.style.setProperty('--s', String(this.settings.textScale));
-    this.sound?.volumes(this.settings);
+    const s = this.settings, T = this.input.tune;
+    this.sound?.volumes(s);
+    Object.assign(T, { dead: s.dead, quick: s.quick, hold: s.hold, swap: s.swapSticks, buzz: s.buzz });
+    if (this.pipe) this.pipe.glow = s.glow;
+    this.perf.cap = s.limit;
+    this.hud.miles = s.miles; this.hud.amount = s.hints; this.hints();
+    document.documentElement.classList.toggle('contrast', s.contrast);
   }
   wantPreset(p: Preset): void { this.preset = p; }
   /** Switching graphics level rebuilds everything, so save, reload and carry on where we were. */
@@ -719,6 +724,7 @@ export class Game {
     ];
     if (!m) return [{ label: 'Back to where you were', run: () => this.go(this.before) }];
     return [
+      { label: 'Hold this speed', state: () => (this.cruise ? 'On, touch a pedal to stop' : 'For long passes'), run: () => { this.cruise = this.cruise || this.pace < 0.8 ? 0 : this.pace; this.push = 0.4; this.eased = false; if (this.cruise) this.hud.toast('Holding this speed. Touch a pedal to take over', 3); else if (this.pace < 0.8) this.hud.toast('Get moving first', 2); } },
       { label: 'Lights', state: () => (m.lights ? 'On' : 'Off'), run: () => { m.lights = !m.lights; } },
       { label: 'Wipers', state: () => (v.wipers ? 'On' : 'Off'), run: () => { v.wipers = !v.wipers; } },
       { label: 'Fly camera', run: () => this.go(-1) },
@@ -858,7 +864,9 @@ export class Game {
   // ------------------------------------------------------------------ frame
   private readonly frame = (now: number): void => {
     requestAnimationFrame(this.frame);
-    const raw = now - this.last;
+    const raw = now - this.last, L = this.settings.limit;
+    // a limit saves battery: a screen refresh that comes too early is left alone
+    if (L && raw < 1000 / L - 4) return;
     this.last = now;
     if (this.warming) return;
     try { this.turn(raw); this.stumbles = 0; if (this.playing && (this.steadyFor += raw) > 120000) { this.steadyFor = 0; sessionStorage.removeItem('corduroy.stuck'); } } catch (e) { this.steadyFor = 0; this.stumble(e); }
@@ -904,7 +912,7 @@ export class Game {
     if (this.wheel.open) this.wheel.update(i, i.device === 'pad' ? Btn.Circle : Btn.Wheel);
     else if (i.pressed(Btn.Options)) return this.pause();
     else if (i.pressed(Btn.Share)) return this.pause('Help');
-    else if (i.device === 'pad' ? i.heldLong(Btn.Circle) : i.pressed(Btn.Wheel)) this.wheel.show(this.wheelItems());
+    else if (i.device === 'pad' ? i.heldLong(Btn.Circle) : i.pressed(Btn.Wheel)) { this.pace = this.me?.speed ?? 0; this.wheel.show(this.wheelItems()); }
     const s = this.hill.resort.s, live = (s.phase === 'season' || s.phase === 'before') && !this.trial && !s.still;
     if (live) { this.clock.advance(dt, this.rate); this.hill.until(this.clock.day * 24 + this.clock.hour); }
     this.showClock();
@@ -913,7 +921,7 @@ export class Game {
     this.step(dt);
     if (this.trial) this.judgeTrial(dt); else this.hud.setTrial(null);
     this.hud.update(dt);
-    if ((this.sinceSave += dt) > AUTOSAVE) { this.sinceSave = 0; void this.autosave(); }
+    if ((this.sinceSave += dt) > this.settings.autosave * 60) { this.sinceSave = 0; void this.autosave(); }
   }
 
   /** Triangle: whatever can be done right here. */
@@ -944,10 +952,18 @@ export class Game {
     this.judge(dt);
   }
 
+  /** The speed being held, metres a second, or 0. */
+  private cruise = 0; private push = 0; private eased = false; private pace = 0;
   private operate(m: Machine, ok: boolean): void {
     const i = this.input, c = m.controls;
     if (!ok) { c.throttle = c.brake = c.steer = c.lift = c.angle = 0; return; }
     c.throttle = i.throttle; c.brake = i.brake; c.steer = i.left.x;
+    if (this.cruise) {
+      // once R2 has been let go, any pedal takes over again; until then the speed it was set at is held
+      if (i.throttle < 0.1) this.eased = true;
+      if (i.brake > 0.1 || m.hand || (this.eased && i.throttle > 0.1)) this.cruise = 0;
+      else { const e = this.cruise - m.speed; this.push = Math.max(0, Math.min(1, this.push + e * 0.012)); c.throttle = Math.max(0, Math.min(1, this.push + e * 0.5)); }
+    }
     c.lift = (i.held(Btn.Up) ? 1 : 0) - (i.held(Btn.Down) ? 1 : 0);
     c.angle = (i.held(Btn.Left) ? 1 : 0) - (i.held(Btn.Right) ? 1 : 0);
     // touching the pedals releases the brake, so nobody sits wondering why it will not move
@@ -1150,7 +1166,7 @@ export class Game {
     if (!m) return;
     if ((this.gearWait -= dt) <= 0) this.hud.setGear({
       name: m.name, speed: m.speed * 3.6,
-      tools: [...(m.tiller ? [['Tiller', m.tiller.on] as [string, boolean]] : []), ...(m.kind === 'sled' ? [] : m.kind === 'mulcher' ? [['Drum', (m as Snowcat).drum] as [string, boolean]] : m.blower ? [['Blower', m.blower.on], ['Lowered', m.blade.isDown]] as [string, boolean][] : [[m.tiller ? 'Blade' : 'Plow', m.blade.isDown] as [string, boolean]]), ...(m.limp ? [[m.fuel <= 0 ? 'Out of fuel' : 'Broken down', true] as [string, boolean]] : []), ...(m.hand ? [['Handbrake', true] as [string, boolean]] : []), ...(m.lights ? [['Lights', true] as [string, boolean]] : [])],
+      tools: [...(this.cruise ? [['Holding speed', true] as [string, boolean]] : []), ...(m.tiller ? [['Tiller', m.tiller.on] as [string, boolean]] : []), ...(m.kind === 'sled' ? [] : m.kind === 'mulcher' ? [['Drum', (m as Snowcat).drum] as [string, boolean]] : m.blower ? [['Blower', m.blower.on], ['Lowered', m.blade.isDown]] as [string, boolean][] : [[m.tiller ? 'Blade' : 'Plow', m.blade.isDown] as [string, boolean]]), ...(m.limp ? [[m.fuel <= 0 ? 'Out of fuel' : 'Broken down', true] as [string, boolean]] : []), ...(m.hand ? [['Handbrake', true] as [string, boolean]] : []), ...(m.lights ? [['Lights', true] as [string, boolean]] : [])],
       extra: this.hill.resort.s.off.fuel ? '' : `Fuel ${Math.round(m.fuel * 100)}%`,
     });
     if (this.gearWait <= 0) this.gearWait = 0.1;
@@ -1226,7 +1242,7 @@ export class Game {
     let q: { x: number; z: number; label: string } | null = null;
     if (L?.kind === 'patient') q = { x: -40, z: 207, label: 'Lodge' }; else if (L?.kind === 'car') q = { x: 96, z: 252, label: 'Parking lot' }; else if (e?.kind === 'rescue') q = { x: e.x, z: e.z, label: 'Hurt skier' }; else if (this.trial) q = this.trial.goal; else if (e?.kind === 'tow') q = { x: e.x, z: e.z, label: e.paid ? 'Van' : 'Stuck car' }; else if (J) { q = R.board.place(J); if (J.kind === 'tower' && L?.uid !== J.uid) { const o = R.s.towers.find((w) => w.uid === J.uid); if (o && Math.hypot(o.x - J.x!, o.z - J.z!) > 11) q = { x: o.x, z: o.z, label: 'Light tower' }; } }
     const at = this.at === -1 ? this.camera.position : this.focusOn, far = q ? Math.hypot(q.x - at.x, q.z - at.z) : 0;
-    if (!q || far < 7 || this.photo) { this.hud.point(null); return; }
+    if (!q || far < 7 || this.photo || (!this.settings.markers && !this.trial)) { this.hud.point(null); return; }
     const v = this.spot3.set(q.x, this.world.snow.height(q.x, q.z) + 2.6, q.z).project(this.camera), behind = v.z > 1;
     let x = v.x * (behind ? -1 : 1), y = v.y * (behind ? -1 : 1);
     const out = behind || Math.abs(x) > 0.94 || Math.abs(y) > 0.72;

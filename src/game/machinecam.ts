@@ -41,7 +41,7 @@ export class MachineCam {
     if (view.kind === 'chase' || view.kind === 'orbit') {
       const orbit = view.kind === 'orbit';
       // look returns to centre by itself once the machine is moving
-      if (!orbit && this.idle > 1.2 && Math.abs(m.speed) > 1) { this.yaw = damp(angDiff(this.yaw, 0), 0, 1.6, dt); this.pitch = damp(this.pitch, 0, 1.6, dt); }
+      if (!orbit && s.recentre && this.idle > 1.2 && Math.abs(m.speed) > 1) { this.yaw = damp(angDiff(this.yaw, 0), 0, 1.6, dt); this.pitch = damp(this.pitch, 0, 1.6, dt); }
       this.pitch = clamp(this.pitch, orbit ? -1.2 : -0.9, 0.42);
       if (!orbit) this.head += angDiff(m.body.heading, this.head) * (1 - Math.exp(-3.2 * dt));
       const k = 1 - Math.exp(-14 * dt);
@@ -52,7 +52,7 @@ export class MachineCam {
       this.dir.set(Math.sin(h) * Math.cos(p), -Math.sin(p), Math.cos(h) * Math.cos(p));
       const base = this.eye.copy(this.at);
       base.y += v.chase.up;
-      const want = (orbit ? v.chase.dist * 1.15 : v.chase.dist) + this.tow + Math.abs(m.speed) * 0.12;
+      const want = (orbit ? v.chase.dist * 1.15 : v.chase.dist) * s.back + this.tow + Math.abs(m.speed) * 0.12;
       let d = 2.2;
       for (; d < want; d += 0.4) if (this.ob.blocked(base.x + this.dir.x * d, base.y + this.dir.y * d, base.z + this.dir.z * d, 0.45)) break;
       d = Math.min(want, Math.max(2.2, d - 0.4));
@@ -63,12 +63,12 @@ export class MachineCam {
       if (cam.position.y < ground) cam.position.y = ground;
       cam.up.set(0, 1, 0);
       cam.lookAt(base);
-      cam.fov = 52;
+      cam.fov = 52 + s.wide;
     } else {
       const lim = view.kind === 'cab' ? 2.4 : 1.2;
       this.yaw = clamp(this.yaw, -lim, lim);
       this.pitch = clamp(this.pitch, -0.9, 0.7);
-      if (this.idle > 2.5 && Math.abs(m.speed) > 1) { this.yaw = damp(this.yaw, 0, 1.5, dt); this.pitch = damp(this.pitch, 0, 1.5, dt); }
+      if (s.recentre && this.idle > 2.5 && Math.abs(m.speed) > 1) { this.yaw = damp(this.yaw, 0, 1.5, dt); this.pitch = damp(this.pitch, 0, 1.5, dt); }
       // with the blade down the driver leans in to see over the dash
       this.lean = damp(this.lean, view.kind === 'cab' && m.blade.isDown ? 1 : 0, this.fresh ? 1e3 : 3, dt || 1e-3);
       const [ly2, lz] = v.lean;
@@ -78,7 +78,7 @@ export class MachineCam {
       this.look.lookAt(this.eye.set(0, 0, 0), this.dir, this.shake.set(0, 1, 0));
       this.q.setFromRotationMatrix(this.look);
       cam.quaternion.copy(m.body.q).multiply(this.q);
-      cam.fov = view.fov!;
+      cam.fov = view.fov! + s.wide;
       if (!s.reduceMotion) {
         // engine buzz and track clatter
         const a = (0.0012 + 0.0022 * m.strain + 0.0014 * Math.min(1, Math.abs(m.speed) / 5)) * v.rough;

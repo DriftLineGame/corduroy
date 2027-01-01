@@ -10,9 +10,9 @@ export interface ScoreInfo { run: string; percent: number; grade: string; pass: 
 export class Hud {
   private readonly time = h('b'); private readonly date = h('span'); private readonly temp = h('span'); private readonly cash = h('span.cash'); private readonly crowd = h('span');
   private readonly clock = h('div.clock', null, this.time, this.date, this.temp, this.cash, this.crowd);
-  private readonly name = h('h2'); private readonly speed = h('b'); private readonly extra = h('span');
+  private readonly name = h('h2'); private readonly speed = h('b'); private readonly unit = h('span', null, ' km/h'); private readonly extra = h('span');
   private readonly tools = h('div.tools');
-  private readonly gear = h('div.gear', null, this.name, h('div.big', null, h('div', null, this.speed, h('span', null, ' km/h')), this.extra), this.tools);
+  private readonly gear = h('div.gear', null, this.name, h('div.big', null, h('div', null, this.speed, this.unit), this.extra), this.tools);
   private readonly grade = h('span'); private readonly pct = h('small'); private readonly bar = h('i'); private readonly pass = h('div.pass'); private readonly run = h('div');
   private readonly score = h('div.score.calm', null, this.run, h('div.grade', null, this.grade, this.pct), h('div.bar', null, this.bar), this.pass);
   private readonly task = h('div.task');
@@ -43,7 +43,11 @@ export class Hud {
 
   /** In a challenge there is no changing machines, so those buttons are not offered. */
   fixed = false;
+  miles = false;
+  /** Every button, only the less obvious ones, or none. */
+  amount = 'all';
   hints(list: [Glyph[], string][]): void {
+    if (this.amount === 'none') list = []; else if (this.amount === 'few') list = list.filter(([g]) => !['lstick', 'rstick', 'r2', 'l2', 'r3'].includes(g[0]));
     if (this.fixed) list = list.filter(([g]) => !g.includes('l1') && !g.includes('l3'));
     this.keys.replaceChildren(...list.map(([g, t]) => h('span', null, t, ...g.map((k) => glyph(k)))));
   }
@@ -86,7 +90,7 @@ export class Hud {
   setGear(g: GearInfo | null): void {
     this.gear.style.display = g ? '' : 'none';
     if (!g) return;
-    put(this.name, g.name); put(this.speed, String(Math.abs(Math.round(g.speed)))); put(this.extra, g.extra);
+    put(this.name, g.name); put(this.speed, String(Math.abs(Math.round(g.speed * (this.miles ? 0.621371 : 1))))); put(this.unit, this.miles ? ' mph' : ' km/h'); put(this.extra, g.extra);
     const key = g.tools.map((t) => t.join()).join('|') + g.name + g.extra;
     if (key !== this.last.gear) {
       this.last.gear = key;

@@ -15,6 +15,9 @@ export class Pipeline {
   readonly flash = uniform(0);
   /** Frost and snow on the windscreen, for cab view. */
   readonly vignette = uniform(0.24);
+  private glowing: any = null;
+  /** Glow round bright lights, 1 as it was made. */
+  set glow(v: number) { if (this.glowing) this.glowing.strength.value = 0.16 * v; }
 
   constructor(readonly renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, q: Quality) {
     renderer.toneMapping = THREE.AgXToneMapping;
@@ -42,7 +45,7 @@ export class Pipeline {
       const keep = smoothstep(0.35, 1.5, luminance(col.rgb));
       c = col.rgb.mul(mix(mix(vec3(0.42, 0.50, 0.66), vec3(1), occ), vec3(1), keep.mul(0.7)));
     } else c = sp.getTextureNode('output').rgb;
-    if (q.bloom) c = c.add((bloom(vec4(c, 1) as any, 0.16, 0.55, 1.15) as any).rgb);
+    if (q.bloom) { const b = (this.glowing = bloom(vec4(c, 1) as any, 0.16, 0.55, 1.15) as any); c = c.add(b.rgb); }
     const graded = Fn(() => {
       const t = renderOutput(vec4(max(c, 0), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar();
       // AgX is gentle; bring back some contrast and colour without clipping snow

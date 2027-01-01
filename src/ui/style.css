@@ -313,3 +313,13 @@ button.job { cursor: pointer; }
 @keyframes pinned { 0% { transform: translateY(-1.6rem) rotate(-14deg); opacity: 0; } }
 .freeplay { margin-bottom: 1.4rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); } .jumps { display: flex; gap: .4rem; flex-wrap: wrap; padding: .3rem 0 0 .95rem; }
 @media (prefers-reduced-motion: reduce) { .result .won .medal, .trial.hit, .trial.miss { animation: none; } }
+
+/* ------------------------------------------------------------------ settings */
+.sections { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.1rem; }
+.sections button { background: rgba(120, 146, 184, .14); border: 0; border-radius: 2rem; padding: .42rem 1.25rem .5rem; font-size: 1.14rem; cursor: pointer; color: var(--snow); }
+.sections button.on { box-shadow: inset 0 0 0 .11rem var(--lamp); }
+.contrast { --mist: #d7e2f2; --deep: #0a1220; }
+.contrast .hud > div:not(.mark):not(.cards):not(:empty) { text-shadow: none; }
+.contrast .hud .clock, .contrast .hud .gear, .contrast .hud .score, .contrast .hud .controls, .contrast .hud .task, .contrast .hud .news p, .contrast .hud .trial { background: rgba(6, 10, 20, .88); border-radius: .6rem; padding: .5rem .9rem; }
+.contrast .hud .mark b, .contrast .hud .mark small { background: rgba(6, 10, 20, .88); padding: 0 .4rem; }
+.contrast .controls:empty { display: none; }

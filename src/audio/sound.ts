@@ -135,7 +135,7 @@ export class Sound {
   get running(): boolean { return this.ctx.state === 'running'; }
 
   volumes(s: Settings): void {
-    this.to(this.machines.gain, s.machines); this.to(this.ambience.gain, s.ambience); this.to(this.ui.gain, s.interface); this.to(this.music.out.gain, s.music * 1.1);
+    const k = s.master; this.to(this.machines.gain, s.machines * k); this.to(this.ambience.gain, s.ambience * k); this.to(this.ui.gain, s.interface * k); this.to(this.music.out.gain, s.music * 1.1 * k);
   }
   private to(p: AudioParam, v: number, time = 0.06): void { p.setTargetAtTime(v, this.ctx.currentTime, time); }
 

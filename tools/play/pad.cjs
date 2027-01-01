@@ -19,7 +19,7 @@ module.exports = async function play({ preset = process.env.PRESET || 'low', siz
     window.frames = 0;
     const tick = () => { window.frames++; requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
-  }, [{ preset, dynamicRes: false, ...settings }, preset !== 'none']);
+  }, [{ preset, dynamicRes: false, intro: false, ...settings }, preset !== 'none']);
   if (init) await p.addInitScript(init, arg);
   await p.goto(`${process.env.URL || `http://localhost:${process.env.PORT || 5173}/`}?${query}`);
   const frames = (n) => p.evaluate((k) => new Promise((ok) => { const to = window.frames + k; const w = () => (window.frames >= to ? ok() : setTimeout(w, 5)); w(); }), n);
