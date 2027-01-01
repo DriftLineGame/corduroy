@@ -6,6 +6,15 @@ interface Note extends Crash { live: boolean }
 const read = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const write = (k: string, v: unknown): void => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private browsing */ } };
 
+/** What went wrong and in which functions, short enough to read off a screenshot. */
+export function faultText(e: unknown): string {
+  const at: string[] = [];
+  // Safari writes name@file, other browsers write "at name (file)"
+  for (const l of String((e as Error)?.stack ?? '').split('\n').slice(0, 24)) { const n = (/^\s*at (?:async )?(?:\w+\.)*([\w$]+) \(/.exec(l) ?? /^\s*([\w$]+)@/.exec(l))?.[1]; if (n && !at.includes(n)) at.push(n); }
+  const say = String((e as Error)?.message ?? e).replace(/\.+$/, '').slice(0, 110);
+  return at.length ? `${say}, in ${at.slice(0, 5).join(' < ')}` : say;
+}
+
 export class BlackBox {
   private note: Note | null = null;
   private wait = 0;

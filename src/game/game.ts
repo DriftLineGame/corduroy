@@ -8,7 +8,7 @@ import { QUALITY, type Preset, type Quality } from '../render/quality';
 import type { Wall } from '../world/solids';
 import { PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import { RunScorer, packSnow, unpackSnow } from '../world/snow';
-import { BlackBox } from './blackbox';
+import { BlackBox, faultText } from './blackbox';
 import { Clock } from './clock';
 import { Hill } from './hill';
 import { FlyCam } from './flycam';
@@ -727,18 +727,20 @@ export class Game {
     requestAnimationFrame(this.frame);
     const raw = now - this.last;
     this.last = now;
-    try { this.turn(raw); this.stumbles = 0; } catch (e) { this.stumble(e); }
+    try { this.turn(raw); this.stumbles = 0; if (this.playing && (this.steadyFor += raw) > 120000) { this.steadyFor = 0; sessionStorage.removeItem('corduroy.stuck'); } } catch (e) { this.steadyFor = 0; this.stumble(e); }
   };
+  /** Milliseconds played without a fault. Two minutes of it, and an old one no longer counts. */
+  private steadyFor = 0;
   /** One bad frame is skipped. A second of them in a row means something is stuck: save what there is and start again. */
   private stumble(e: unknown): void {
-    this.box.error = String((e as Error)?.message ?? e).slice(0, 160);
+    this.box.error = faultText(e);
     if (++this.stumbles === 1) console.error(e);
     if (this.stumbles !== 60) return;
     // twice in one visit means restarting does not help, so stop and say so
     const n = Number(sessionStorage.getItem('corduroy.stuck')) + 1;
     sessionStorage.setItem('corduroy.stuck', String(n));
     if (n <= 2) void this.reload(false);
-    else { this.menus.clear(); this.fail('Something in this game is stuck', `${this.box.error}. Load an older save from the title screen. The details are at the bottom of Settings.`); }
+    else { this.menus.clear(); this.fail('Something in this game is stuck', `Your game was saved first. Take a picture of this and send it to whoever looks after the game: ${this.box.error}`); }
   }
   private turn(raw: number): void {
     if (raw > 0) this.perf.frame(raw);

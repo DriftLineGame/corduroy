@@ -1,5 +1,10 @@
 # Changelog
 
+## 13.6 – Groom for as long as you like
+- Fixed: after grooming about one whole run's worth of snow, the game stopped with "Something in this game is stuck. Maximum call stack size exceeded". It can no longer happen, however long you groom.
+- Saves hurt by it are mended when they load: one point of snow could be left standing as a tower.
+- If anything ever does go wrong, the message says where in the game it happened, and an old fault stops counting after two good minutes.
+
 ## 13.5 – A clean edge at the blade
 - Snow meets the plow and blade in a straight line, with no saw teeth or dark gaps. The banks left beside the plow are smooth, not ribbed.
 

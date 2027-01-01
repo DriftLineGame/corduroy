@@ -57,6 +57,7 @@ export class FineTexture {
 
   update(renderer: THREE.WebGPURenderer, x: number, z: number): void {
     const f = this.fine, i = FineSnow.cell(x), j = FineSnow.cell(z), D = f.dirty;
+    f.eye.a = i >> 5; f.eye.b = j >> 5;
     if (f.all || Math.abs(i - this.ci) > GO || Math.abs(j - this.cj) > GO) {
       this.ci = i; this.cj = j;
       this.centre.value.set(FineSnow.pos(i), FineSnow.pos(j));
