@@ -12,7 +12,8 @@ Chunk 3 (v3.0) is live: skis, snowboard and walking. The owner then said the gam
 Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. The owner played v12.0 on an iPad ("so fun", 30 fps).
 v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. v13.6 fixes a fault that stopped the game after a long time grooming, and is the public build.
 v13.7 to v14.1 (live) bring proper towing, no detail popping in, lifelike and varied guests, rare wild weather, and nothing sinking into the snow.
-**v15.0 is the overnight build, on `claude/night-build` and not public yet.** Its plan, log and critique scores are in `NIGHT-PLAN.md`, and its pictures in `docs/night-build`.
+v15.0 is the overnight build and the public one. Its plan, log and critique scores are in `NIGHT-PLAN.md`, and its pictures in `docs/night-build`.
+**v15.1 to v16.0 answer the owner's v15.0 test and are on the branch, not public yet**: smooth snow, grip, new people, falls, opening hours, weather that fits the temperature, more money, a bus, a bigger lot and new machines. Pictures are in `docs/v16`.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -116,7 +117,10 @@ Models face +Z, and their +X is the machine's **left**.
 - **Warm-up** (`showAll` in `game.ts`) draws everything once while loading, hidden things too. Anything that hides itself every frame must stay visible while `warming` is set, or its shader is built in the middle of play. It makes loading longer: about 27 s here against 16 s before, on a software renderer.
 - **Modes:** Career, Free Play (any weather, no bills) and Challenges (`challenges.ts`, never saved as hills; medals live apart in `corduroy.medals`). The slalom holds you at the gate until you push off.
 - **Paid jobs** are `resort/contracts.ts`: what is offered depends on the weather and what you own. The county lends a loader for drifts.
-- **The loader** (`sim/blower.ts`) feeds snow to a fan and throws it where the chute points. None is made or lost.
+- **The blowers** (`sim/blower.ts`) feed snow to a fan and throw it where the chute points, as far as `reach` says. None is made or lost. `BLOWERS` holds the numbers for both sizes; the big one shares the loader's model, scaled and repainted.
+- **The bus** (`game/shuttle.ts`) follows `ROUTE`. People appear only at its doors or beside a parked car (`come` in `life.ts`), and leave the same way. How many come is still the resort's business.
+- **The lot grows** by `ANNEX` in `layout.ts`. `LOTS` lists what is paved now, and `resort/lot.ts` levels the ground. Never change how the forest is made: trees on new ground are only cut.
+- **The quad** (`Quad` in `machines.ts`) balances with the rider's weight, and eases the gas when it spins. **The forklift** steers with its back wheels. Its forks pass into walls marked `pallet`.
 - **Rounds** (`rounds.ts`) time a run or the lot from under 25% to done, and keep personal bests in `corduroy.bests`. `nextLane` picks the next stripe from the snow grid itself.
 - **Hints** (`tips.ts`) wait until a trouble has lasted. Add one there, never as a pop-up on a timer.
 - **The living mountain** is `render/living.ts`: smoke, falling snow and ridge plumes are `Spray`s, and the ravens are one draw.

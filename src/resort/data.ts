@@ -19,7 +19,7 @@ export const SWITCHES = {
 } as const;
 export type Switch = keyof typeof SWITCHES;
 
-export type Tool = 'cat' | 'truck' | 'sled' | 'mulcher' | 'blower';
+export type Tool = 'cat' | 'truck' | 'sled' | 'mulcher' | 'blower' | 'quad' | 'forklift';
 export interface Model {
   id: string; name: string; kind: Tool; buy: number; rent: number; note: string;
   /** What the crew and the books see: working width in metres, metres a second at work, chance of trouble. */
@@ -35,7 +35,10 @@ export const MODELS: Model[] = [
   { id: 'truck2', name: 'Heavy plow truck', kind: 'truck', buy: 38000, rent: 760, width: 3.6, pace: 8, wear: 0.4, burn: 20, tank: 160, note: 'A wide plow and the weight to push with' },
   { id: 'sled', name: 'Snowmobile and rescue sled', kind: 'sled', buy: 11000, rent: 220, width: 1, pace: 15, wear: 0.6, burn: 8, tank: 40, note: 'The fast way around. Brings hurt skiers down' },
   { id: 'mulcher', name: 'Forestry mulcher', kind: 'mulcher', buy: 130000, rent: 2600, width: 3.2, pace: 1.6, wear: 0.7, burn: 38, tank: 260, note: 'Chews brush and trees to clear a run' },
-  { id: 'blower', name: 'Loader with snow blower', kind: 'blower', buy: 64000, rent: 980, width: 2.2, pace: 1.6, wear: 0.4, burn: 28, tank: 130, note: 'Eats deep drifts and banks, and throws the snow 15 m. You drive this one yourself' },
+  { id: 'blower', name: 'Loader with snow blower', kind: 'blower', buy: 64000, rent: 980, width: 2.2, pace: 1.6, wear: 0.4, burn: 28, tank: 130, note: 'Eats deep drifts and banks. Aim the chute and choose how far it throws, 5 to 18 m. You drive this one yourself' },
+  { id: 'blower2', name: 'Big rotary blower', kind: 'blower', buy: 165000, rent: 2500, width: 3, pace: 2, wear: 0.35, burn: 46, tank: 260, note: 'Twice the appetite and throws up to 32 m: clear the lot and put the snow where a run needs it. You drive this one yourself' },
+  { id: 'quad', name: 'Quad with plow', kind: 'quad', buy: 9500, rent: 190, width: 1.4, pace: 5, wear: 0.5, burn: 5, tank: 20, note: 'Quick and nimble. Its small plow fits between parked cars and round buildings' },
+  { id: 'forklift', name: 'Forklift', kind: 'forklift', buy: 0, rent: 0, width: 1, pace: 2, wear: 0.2, burn: 6, tank: 45, note: 'Moves pallets of food and supplies' },
 ];
 export const MODEL = Object.fromEntries(MODELS.map((m) => [m.id, m])) as Record<string, Model>;
 

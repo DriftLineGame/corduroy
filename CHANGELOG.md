@@ -1,5 +1,13 @@
 # Changelog
 
+## 16.0
+
+- **Quad with a plow.** Small, quick and nimble. It fits between parked cars and round the buildings, where the trucks cannot go. Buy or rent it in the garage, take it on the trailer, or let your crew plow with it.
+- **Big rotary blower.** A third bigger than the loader, with more than twice the appetite. It clears deep snow down to the pavement and throws it up to 32 m.
+- **You control the spray of both blowers.** Left and right turn the chute. Up and down set how far it throws. A yellow ring shows where the snow will land, and the real snow piles up there, so you can clear the lot and feed a thin run in one go.
+- **Forklift.** It steers with its back wheels, and its mast lifts 2.4 m.
+- The quad, forklift and big blower each have their own engine sound.
+
 ## 15.9
 
 - **Guests arrive by bus and by car.** Nobody appears out of nowhere any more. A resort bus comes up the road, stops beside the lot and lets people off at its doors. Others get out of the cars they came in. They walk to the tickets from there, and go home the same way.

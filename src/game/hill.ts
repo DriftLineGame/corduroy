@@ -14,6 +14,8 @@ import { Trails } from '../resort/trails';
 import type { Now } from '../resort/weather';
 import { Snowcat, makeMachine, type Machine } from '../sim/machines';
 import { LoaderModel } from '../vehicles/loadermodel';
+import { QuadModel } from '../vehicles/quadmodel';
+import { ForkliftModel } from '../vehicles/forkliftmodel';
 import { SledModel } from '../vehicles/sledmodel';
 import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
@@ -169,7 +171,7 @@ export class Hill {
     g.machines.splice(0, 99, ...M); g.views.splice(0, 99, ...V);
     if (at) g.at = g.machines.findIndex((m) => m.id === at);
   }
-  static view(model: string): Promise<MachineView> { const k = MODEL[model].kind; return k === 'sled' ? SledModel.create() : k === 'blower' ? LoaderModel.create() : k === 'truck' ? TruckModel.create(model) : SnowcatModel.create(model); }
+  static view(model: string): Promise<MachineView> { const k = MODEL[model].kind; return k === 'sled' ? SledModel.create() : k === 'blower' ? LoaderModel.create(model) : k === 'quad' ? QuadModel.create() : k === 'forklift' ? ForkliftModel.create() : k === 'truck' ? TruckModel.create(model) : SnowcatModel.create(model); }
   /** Load a model before it is needed, so that it is warmed up with the rest. */
   async ready(model: string): Promise<void> { if (this.g.machines.some((m) => m.model === model) || this.spare.get(model)?.length) return; const v = await Hill.view(model); this.keep(model, v); this.g.world.scene.add(v.root); }
   private keep(model: string, v: MachineView): void { v.root.visible = false; this.spare.set(model, [...(this.spare.get(model) ?? []), v]); }
@@ -430,6 +432,7 @@ export class Hill {
     const L = this.load, g = this.g, H = this.gear.halos, R = this.resort, floor = (x: number, z: number) => g.world.snow.height(x, z);
     for (const h of H) h.hide();
     const c = this.haul.target(); if (c && !L) H[c.ready ? 1 : 0].show(c.x, c.z, 0.62, 0.62, 0, floor);
+    const own = g.at >= 0 ? g.machines[g.at] : null; if (own?.blower && own.blower.spin > 0.2) { const B = own.blower, w = 0.7 + B.far / 40; if (B.flow < 15) B.aim(g.world.snow, own.body); H[0].show(B.spot.x, B.spot.z, 2.2 * w, 2.2 * w, 0, floor); }
     for (const c of R.board.s.on) { const q = c.kind === 'tower' || c.kind === 'pile' ? R.board.place(c) : null; if (q && (!L || L.kind === 'tower') && Math.hypot(q.x - g.focus.x, q.z - g.focus.z) < 160) { H[1].show(q.x, q.z, q.r, q.r, 0, floor); break; } }
     if (!L) return;
     const it = this.item(L);
@@ -438,7 +441,7 @@ export class Hill {
     if (g.at === -1) { this.drop2(); return; }
     if (m) {
       if (this.tow) { if (this.tow.hook(m, dt)) { g.sound?.thump(0.4); if (L.kind !== 'patient') g.news(L.kind === 'tower' ? 'Hitched. The mast folds down for the road' : 'Hitched', false); } this.tow.place(L); } else {
-      const back = m.kind === 'sled' ? 2.5 : m.tiller ? 5.4 * m.size : 4.4 * m.size, h = m.body.heading, tx = m.body.p.x - Math.sin(h) * back, tz = m.body.p.z - Math.cos(h) * back, a = Math.atan2(m.body.p.x - Math.sin(h) * 1.5 - L.x, m.body.p.z - Math.cos(h) * 1.5 - L.z), far = Math.hypot(tx - L.x, tz - L.z);
+      const back = m.kind === 'sled' ? 2.5 : m.kind === 'quad' || m.kind === 'forklift' ? 2 : m.tiller ? 5.4 * m.size : 4.4 * m.size, h = m.body.heading, tx = m.body.p.x - Math.sin(h) * back, tz = m.body.p.z - Math.cos(h) * back, a = Math.atan2(m.body.p.x - Math.sin(h) * 1.5 - L.x, m.body.p.z - Math.cos(h) * 1.5 - L.z), far = Math.hypot(tx - L.x, tz - L.z);
       const k = far > 12 ? 1 : Math.min(1, dt * 7);
       L.x += (tx - L.x) * k; L.z += (tz - L.z) * k; L.yaw += angDiff(a, L.yaw) * Math.min(1, dt * 5); }
     } else if (p && this.tow && L.kind === 'patient') { this.tow.trail(p.sim.p.x, p.sim.p.y, p.sim.p.z, p.sim.facing, dt); this.tow.place(L);

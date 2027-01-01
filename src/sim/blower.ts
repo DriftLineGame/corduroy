@@ -5,12 +5,16 @@ import { Ground } from '../world/terrain';
 import type { Body } from './body';
 import type { Blade } from './tools';
 
-/** How fast it can swallow snow with its fan at full speed, kg a second. */
-export const SWALLOW = 950;
+export interface BlowerSpec { name: string; /** Size against the loader it is built on. */ size: number; mass: number; /** Half the width of its mouth, and how high the mouth is, metres. */ half: number; height: number;
+  /** How fast it can swallow snow with its fan at full speed, kg a second. */ swallow: number; /** Shortest and longest throw, metres. */ near: number; far: number; /** Top speed with the fan on, metres a second. */ pace: number }
+export const BLOWERS: Record<string, BlowerSpec> = {
+  blower: { name: 'Snow blower', size: 1, mass: 6400, half: 1.1, height: 0.95, swallow: 950, near: 5, far: 18, pace: 3.2 },
+  blower2: { name: 'Big rotary blower', size: 1.34, mass: 13500, half: 1.48, height: 1.28, swallow: 2100, near: 8, far: 32, pace: 3.8 },
+};
 /** What it leaves on asphalt, and on the hill so it never digs to the dirt, metres. */
 const SKIN = 0.03, BED = 0.3;
-/** How far the chute turns to either side, radians, and how far snow flies, metres. */
-export const CHUTE = 1.9, THROW = 15;
+/** How far the chute turns to either side, radians. */
+export const CHUTE = 1.9;
 
 /**
  * The snow blower on the front of the loader. An auger chews into whatever stands in front of it, even a bank taller
@@ -22,6 +26,11 @@ export class Blower {
   spin = 0;
   /** Where the chute points against the machine, radians, + left. */
   chute = Math.PI / 2;
+  /** How far it throws, 0 for just over the bank to 1 for as far as it can. */
+  reach = 0.77;
+  /** Metres to where the snow lands with the fan at full speed. */
+  get far(): number { return this.spec.near + (this.spec.far - this.spec.near) * this.reach; }
+  constructor(readonly spec: BlowerSpec = BLOWERS.blower) {}
   /** Snow going through, kg a second, smoothed for sound and spray. */
   flow = 0;
   /** Tonnes thrown since it was made. */
@@ -35,7 +44,8 @@ export class Blower {
   private readonly l = new Vector3(); private readonly r = new Vector3();
   private idle = 0;
 
-  move(dt: number, aim: number): void {
+  move(dt: number, aim: number, lift = 0): void {
+    this.reach = Math.max(0, Math.min(1, this.reach + lift * dt * 0.45));
     this.spin += ((this.on ? 1 : 0) - this.spin) * Math.min(1, dt * (this.on ? 1.1 : 0.7));
     this.turn += this.spin * dt * 9;
     this.chute = Math.max(-CHUTE, Math.min(CHUTE, this.chute + aim * dt * 1.1));
@@ -48,7 +58,7 @@ export class Blower {
     if (ds <= 0 || this.spin < 0.3 || head.stowed) return;
     const fine = snow.fine, l = head.edge(body, 1, 0, this.l), r = head.edge(body, -1, 0, this.r), len = Math.hypot(l.x - r.x, l.z - r.z), half = len / 2;
     const ex = (l.x - r.x) / len, ez = (l.z - r.z) / len, nx = -ez, nz = ex, mx = (l.x + r.x) / 2, mz = (l.z + r.z) / 2, my = (l.y + r.y) / 2, dy = (l.y - r.y) / len;
-    const dt = ds / Math.max(0.15, speed), room = SWALLOW * this.spin * dt, reach = 0.75;
+    const dt = ds / Math.max(0.15, speed), room = this.spec.swallow * this.spin * dt, reach = 0.75;
     const ci = FineSnow.cell(mx), cj = FineSnow.cell(mz), R = Math.ceil((half + reach + ds) / FINE) + 1;
     // first see how much is there, then take the share the fan can swallow
     let want = 0, took = 0;
@@ -84,13 +94,19 @@ export class Blower {
   /** The thrown snow comes down in a soft oval, as broken, settled snow. */
   private land(snow: SnowGrid, body: Body, kg: number): void {
     this.thrown += kg / 1000;
-    const a = body.heading + this.chute, s = Math.sin(a), c = Math.cos(a), from = body.at(0, 0, 1.9, this.spot), far = THROW * (0.55 + 0.45 * this.spin);
-    const fx = from.x, fz = from.z;
+    const from = this.aim(snow, body), fx = from.fx, fz = from.fz, far = from.far, s = from.s, c = from.c, wide = 0.7 + far / 40;
     const W = [0.1, 0.24, 0.32, 0.22, 0.12];
     for (let e = 0; e < 5; e++) for (const o of [-1.2, 0, 1.2]) {
-      const d = far + (e - 2) * 2.1, x = fx + s * d + c * o, z = fz + c * d - s * o;
+      const d = far + (e - 2) * 2.1 * wide, x = fx + s * d + c * o * wide, z = fz + c * d - s * o * wide;
       snow.add(snow.index(x, z), kg * W[e] * (o ? 0.27 : 0.46), 360);
     }
-    this.spot.set(fx + s * far, 0, fz + c * far); this.spot.y = snow.height(this.spot.x, this.spot.z);
+  }
+  private readonly line = { fx: 0, fz: 0, s: 0, c: 0, far: 0 };
+  /** Work out where snow would land now, whether or not any is flying. */
+  aim(snow: SnowGrid, body: Body): { fx: number; fz: number; s: number; c: number; far: number } {
+    const a = body.heading + this.chute, L = this.line, from = body.at(0, 0, 1.9 * this.spec.size, this.spot);
+    L.s = Math.sin(a); L.c = Math.cos(a); L.fx = from.x; L.fz = from.z; L.far = this.far * (0.55 + 0.45 * this.spin);
+    this.spot.set(L.fx + L.s * L.far, 0, L.fz + L.c * L.far); this.spot.y = snow.height(this.spot.x, this.spot.z);
+    return L;
   }
 }

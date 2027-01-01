@@ -4,7 +4,7 @@ import { Music } from './music';
 import { Loop, STEP_SLOT, loadLoops, loadSteps, type LoopName } from './loops';
 
 export interface MachineSound {
-  kind: 'cat' | 'truck' | 'sled' | 'blower';
+  kind: 'cat' | 'truck' | 'sled' | 'blower' | 'quad' | 'forklift'; /** A heavier build of the same machine sounds lower. */ big?: number;
   rpm: number; strain: number;
   /** Metres a second over the ground. */
   speed: number;
@@ -33,6 +33,10 @@ const ENGINES = {
   truck: { idle: 46, top: 215, low: [63, 1.15], load: [163, 1.1], high: [126, 1.0], bright: [1000, 4600], level: 1.0 },
   // the loader's smaller diesel: the same family as the snowcat's, quicker and drier, with a whistle from its turbo
   blower: { idle: 56, top: 158, low: [42.6, 0.8], load: [79, 1.1], high: [103, 1.0], bright: [3000, 5200], level: 0.88 },
+  // one big cylinder: a slow, thudding tick-over that turns into a hard, flat bark
+  quad: { idle: 31, top: 148, low: [63, 1.0], load: [163, 1.2], high: [126, 0.85], bright: [1500, 3800], level: 0.86 },
+  // a small industrial diesel held at a steady hum
+  forklift: { idle: 66, top: 112, low: [42.6, 0.62], load: [79, 0.85], high: [103, 0.7], bright: [2000, 3000], level: 0.7 },
   // a small, eager engine: the truck's recordings wound up high, thin and buzzy
   sled: { idle: 98, top: 330, low: [63, 0.55], load: [163, 1.05], high: [126, 1.15], bright: [3200, 6500], level: 0.85 },
 };
@@ -147,11 +151,11 @@ export class Sound {
     if (level > 0) this.to(l.rate!, Math.min(2.2, Math.max(0.4, rate)), time);
   }
   private engine(k: Kind, m: MachineSound | null): void {
-    const E = ENGINES[k === 'truck' && m?.kind === 'sled' ? 'sled' : k === 'cat' && m?.kind === 'blower' ? 'blower' : k];
-    if (!m || (m.kind === 'cat' || m.kind === 'blower') !== (k === 'cat')) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
+    const diesel = m?.kind === 'cat' || m?.kind === 'blower' || m?.kind === 'forklift', E = ENGINES[m && diesel === (k === 'cat') ? m.kind : k], deep = m?.big ?? 1;
+    if (!m || diesel !== (k === 'cat')) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
     // an old engine hunts a little when it has nothing to do
     const r = Math.min(1, Math.max(0, (m.rpm - 0.18) / 0.82)), s = Math.min(1, Math.max(0, m.strain)), idle = 1 - smooth(0.06, 0.42, r);
-    const f = (E.idle + (E.top - E.idle) * r) * (1 + (Math.sin(this.t * 1.7) * 0.014 + Math.sin(this.t * 5.3) * 0.008) * (0.3 + idle));
+    const f = ((E.idle + (E.top - E.idle) * r) / Math.sqrt(deep)) * (1 + (Math.sin(this.t * 1.7) * 0.014 + Math.sin(this.t * 5.3) * 0.008) * (0.3 + idle));
     // three recordings share the engine: ticking over, pulling hard, and spinning fast
     let a = idle, b = (0.30 + 0.70 * s) * smooth(0.03, 0.30, r), c = smooth(0.25, 0.75, r) * (1 - 0.55 * s);
     const even = 1 / Math.max(0.35, Math.hypot(a, b, c)), loud = E.level * (0.50 + 0.22 * r + 0.42 * s) * even;
@@ -172,7 +176,7 @@ export class Sound {
     this.t += dt;
     this.to(this.master.gain, quiet ? 0.28 : 0.9, 0.12);
     this.engine('cat', m); this.engine('truck', m);
-    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck' || m?.kind === 'blower', blower = m?.kind === 'blower', sled = m?.kind === 'sled', slip = m?.slip ?? 0;
+    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck' || m?.kind === 'blower' || m?.kind === 'quad' || m?.kind === 'forklift', lift = m?.kind === 'forklift', blower = m?.kind === 'blower', sled = m?.kind === 'sled', slip = m?.slip ?? 0;
     // steel tracks clank faster with speed; tyres hiss and rumble, and howl when they spin
     this.play('cat-tracks', cat ? Math.min(1, v / 4.5) * 0.62 + slip * 0.2 : 0, 0.55 + v * 0.10);
     this.play('truck-tires', truck ? Math.min(1, v / 11) * 0.75 + slip * 0.45 : 0, 0.7 + v * 0.035 + slip * 0.5);
@@ -183,8 +187,8 @@ export class Sound {
     this.music.level = this.calm; this.music.update();
     // the snowcat's pumps whine all the time it drives, and louder when a cylinder moves; the plow has its own electric pump
     const h = m?.hydraulic ?? 0;
-    this.play('cat-hydraulic', cat ? Math.min(1, v / 5) * 0.09 + h * 0.5 : 0, 0.72 + (m?.rpm ?? 0) * 0.45 + h * 0.08, 0.1);
-    this.play('truck-pump', truck ? h * 0.55 : 0, 1, 0.05);
+    this.play('cat-hydraulic', cat ? Math.min(1, v / 5) * 0.09 + h * 0.5 : lift ? h * 0.55 : 0, 0.72 + (m?.rpm ?? 0) * 0.45 + h * 0.08, 0.1);
+    this.play('truck-pump', truck && !lift ? h * 0.55 : 0, 1, 0.05);
     const w = m ? m.tiller * (0.75 + 0.25 * m.strain) : 0;
     this.play('cat-tiller', cat ? w * 0.36 : blower ? fan * (0.16 + 0.3 * flow) : 0, blower ? 0.95 + fan * 0.55 - flow * 0.3 : 0.55 + w * 0.5, 0.16);
     const push = m?.blade ?? 0;

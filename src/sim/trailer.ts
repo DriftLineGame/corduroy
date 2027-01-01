@@ -18,7 +18,7 @@ export const TRAILER = { eye: 4.75, eyeHigh: 0.48, deck: 0.637, front: 3.05, bac
 /** Where it waits in a new game: beside the garage, tongue to the open yard. */
 export const TRAILER_HOME: [number, number, number] = [9.5, 226, Math.PI];
 /** Metres of deck and weight. A snowcat is far too wide. */
-export const CARGO: Record<string, [number, number]> = { sled: [3.2, 300], gun: [2.45, 420], gun2: [2.95, 700] };
+export const CARGO: Record<string, [number, number]> = { sled: [3.2, 300], quad: [2.75, 320], gun: [2.45, 420], gun2: [2.95, 700] };
 /** Everything else that goes behind a machine, measured from its wheels. Sizes shared with tools/blender/props.py. */
 export const TOWED = {
   gun: { eye: 1.757, eyeHigh: 0.368, front: 0.9, back: -0.72, wide: 0.72, kg: 420, track: 0.644, axles: [0], tyre: 0.06, jack: 1.26 },
@@ -33,7 +33,7 @@ export type Towed = keyof typeof TOWED;
 /** The ball or hook at the back of a machine, in its own space. */
 export function hookOf(m: Machine, out: Vector3): Vector3 {
   const g = m.size;
-  return m.kind === 'truck' ? m.body.at(0, 0.46 * g, -2.92 * g, out) : m.kind === 'sled' ? m.body.at(0, 0.44, -1.72, out) : m.kind === 'blower' ? m.body.at(0, 0.6, -2.5, out) : m.kind === 'mulcher' ? m.body.at(0, 0.62 * g, -2.75 * g, out) : m.body.at(0, 0.48 * g, -4.72 * g, out);
+  return m.kind === 'truck' ? m.body.at(0, 0.46 * g, -2.92 * g, out) : m.kind === 'sled' ? m.body.at(0, 0.44, -1.72, out) : m.kind === 'blower' ? m.body.at(0, 0.6 * g, -2.5 * g, out) : m.kind === 'quad' ? m.body.at(0, 0.4, -1.12, out) : m.kind === 'forklift' ? m.body.at(0, 0.44, -1.3, out) : m.kind === 'mulcher' ? m.body.at(0, 0.62 * g, -2.75 * g, out) : m.body.at(0, 0.48 * g, -4.72 * g, out);
 }
 /** As far as it can fold against the truck. */
 const FOLD = 1.15;

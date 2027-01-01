@@ -116,10 +116,10 @@ export class Haul {
       return null;
     }
     const still = Math.abs(this.truck?.speed ?? 0) < 0.3;
-    if (m?.kind === 'sled') {
+    if (m?.kind === 'sled' || m?.kind === 'quad') {
       if (this.has(m.id)) return still ? { text: 'Ride off the trailer', run: () => { const f = T.world(0, 0, TRAILER.foot - 3.4, new THREE.Vector3()); f.y = g.world.snow.height(f.x, f.z); this.move = { uid: m.id, t: 0, off: true, from: f, yaw: T.yaw }; } } : null;
       const [x, z] = T.local(p.x, p.z);
-      if (still && Math.abs(m.speed) < 3 && Math.abs(x) < 3 && z < TRAILER.back - 0.8 && z > TRAILER.foot - 6) return { text: 'Ride onto the trailer', run: () => { if (!this.put(m.id, 'sled')) return; const f = m.body.at(0, 0, 0, new THREE.Vector3()); this.move = { uid: m.id, t: 0, off: false, from: f, yaw: m.body.heading }; g.mcam.reset(); } };
+      if (still && Math.abs(m.speed) < 3 && Math.abs(x) < 3 && z < TRAILER.back - 0.8 && z > TRAILER.foot - 6) return { text: 'Ride onto the trailer', run: () => { if (!this.put(m.id, m.kind)) return; const f = m.body.at(0, 0, 0, new THREE.Vector3()); this.move = { uid: m.id, t: 0, off: false, from: f, yaw: m.body.heading }; g.mcam.reset(); } };
       return null;
     }
     if (!g.who?.walker || !still) return null;

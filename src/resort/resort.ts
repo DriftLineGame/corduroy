@@ -660,7 +660,7 @@ export class Resort {
   // ------------------------------------------------------------------ crew
   hand(id: string): Hand { return HANDS.find((x) => x.id === id)!; }
   busy(hand: string): Job | undefined { return this.s.jobs.find((j) => j.hand === hand); }
-  needs(task: Task): string[] { return task === 'groom' || task === 'spread' || task === 'park' ? ['cat'] : task === 'plow' ? ['truck'] : task === 'clear' ? ['mulcher'] : []; }
+  needs(task: Task): string[] { return task === 'groom' || task === 'spread' || task === 'park' ? ['cat'] : task === 'plow' ? ['truck', 'quad'] : task === 'clear' ? ['mulcher'] : []; }
   /** How long and how much, before saying yes. */
   quote(task: Task, target: string, hand: string, rig: string): { hours: number; pay: number; parts: number; why: string } {
     const s = this.s, H = this.hand(hand), m = s.rigs.find((x) => x.uid === rig), M = m && MODEL[m.model], no = (why: string) => ({ hours: 0, pay: 0, parts: 0, why });
