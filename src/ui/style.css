@@ -29,13 +29,31 @@ kbd { font: 600 .86em/1 'Barlow Semi Condensed', sans-serif; padding: .32em .5em
 @keyframes rise { 0% { transform: scale(.72) translateY(3vh); opacity: 0; } 35% { opacity: 1; } 100% { transform: none; opacity: 1; } }
 @keyframes word { from { opacity: 0; letter-spacing: .8em; text-indent: .8em; } to { opacity: 1; } }
 
+.loading { position: fixed; inset: 0; z-index: 29; display: grid; place-items: center; --done: 0; background: radial-gradient(120% 90% at 50% 108%, #2b3f66 0, #14203a 42%, #0a1122 78%); transition: opacity .42s; pointer-events: auto; }
+.loading.out { opacity: 0; pointer-events: none; }
+.load-in { display: grid; justify-items: center; gap: 2.2rem; width: min(74vw, 60rem); }
+.load-in .corduroy-logo { width: 100%; }
+.load-say { color: #a9bddc; font-size: 1.1rem; min-height: 1.4em; animation: breathe 2.4s ease-in-out infinite; }
+.corduroy-logo.grow mask path { stroke-dasharray: 1 1.02; stroke-dashoffset: calc(1.01 * (1 - clamp(0, var(--done) * 8 - var(--i), 1))); transition: stroke-dashoffset .6s cubic-bezier(.3, .1, .3, 1); }
+.corduroy-logo { display: block; overflow: visible; }
+
+/* the opening film */
+.film { position: absolute; inset: 0; pointer-events: none; color: #fff; }
+.film::before, .film::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #05070d; transition: transform .8s cubic-bezier(.3, 0, .2, 1); }
+.film::before { top: 0; } .film::after { bottom: 0; }
+.film.out::before { transform: translateY(-100%); } .film.out::after { transform: translateY(100%); }
+.film p { position: absolute; left: 50%; bottom: 18vh; transform: translateX(-50%); font-weight: 600; font-size: 1.5rem; letter-spacing: .34em; text-indent: .34em; white-space: nowrap; opacity: 0; transition: opacity .9s; text-shadow: 0 0 1.4rem rgba(8, 14, 30, .8); }
+.film .corduroy-logo { position: absolute; left: 50%; top: 42%; width: min(70vw, 58rem); transform: translate(-50%, -50%); opacity: 0; transition: opacity 1.1s; filter: drop-shadow(0 .3rem 1.6rem rgba(8, 14, 30, .65)); }
+.film .on { opacity: 1; }
+.film small { position: absolute; right: 3vw; bottom: 2.6vh; z-index: 1; font-size: 1rem; color: #aebcd6; }
+
 /* menus */
 .menus { position: absolute; inset: 0; }
 .menus > * { pointer-events: auto; }
 .screen { position: absolute; inset: 0; display: flex; }
 .title-screen { background: linear-gradient(90deg, rgba(9, 15, 29, .78) 0, rgba(9, 15, 29, .42) 32%, rgba(9, 15, 29, 0) 58%); flex-direction: column; justify-content: space-between; padding: 7vh 5vw 4.5vh; }
 .wordmark { font-weight: 700; font-size: clamp(3.6rem, 10.5vw, 11rem); line-height: .86; letter-spacing: -.025em; margin-left: -.05em; padding-bottom: .12em; color: #fff;
-  background: repeating-linear-gradient(97deg, #ffffff 0 .045em, #dfe8f5 .045em .06em, #aebfd8 .06em .075em); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  width: min(52vw, 46rem); filter: drop-shadow(0 .25rem 1.3rem rgba(8, 14, 30, .55)); }
 .place { font-size: 1.35rem; color: #d3dfef; margin-top: .3rem; }
 .list { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
 .foot { display: flex; justify-content: space-between; align-items: center; color: var(--mist); font-size: 1rem; }

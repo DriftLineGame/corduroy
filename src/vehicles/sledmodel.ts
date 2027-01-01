@@ -17,6 +17,7 @@ export class SledModel implements MachineView {
   readonly lean: [number, number] = [0, 0];
   readonly chase = { dist: 5.6, up: 1.35 };
   readonly rough = 0.7;
+  readonly stack: [number, number, number] = [-0.3, 0.28, 0.75];
   wipers = false;
   /** Someone sits on it while it is in use. */
   manned = false;

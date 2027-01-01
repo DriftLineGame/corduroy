@@ -74,7 +74,7 @@ export class World {
     this.sky.mesh.renderOrder = 6; this.ground.outer.renderOrder = this.ground.ocean.renderOrder = 5;
     await this.base.build();
     for (let i = 0; i < (q.preset === 'low' ? 2 : 3); i++) this.yard.push(new THREE.PointLight(0xffd9a0, 0, 60, 1.6));
-    this.scene.add(this.base.group, ...this.yard, sun, sun.target, this.sky.mesh, this.ground.mesh, this.ground.outer, this.ground.ocean, this.trees.group, this.flakes.mesh);
+    this.scene.add(this.base.group, ...this.yard, sun, sun.target, this.sky.mesh, this.sky.stars, this.ground.mesh, this.ground.outer, this.ground.ocean, this.trees.group, this.flakes.mesh);
     this.scene.fogNode = this.sky.fogNode();
     this.setTime(this.hour, this.day);
     this.tex.update(renderer);
@@ -141,7 +141,7 @@ export class World {
     const g = this.air.gust = 0.5 + 0.3 * Math.sin(this.gustT * 0.41) + 0.2 * Math.sin(this.gustT * 1.13 + 1);
     this.flakes.update(dt, this.air.snow, this.air.rain, this.air.wind * 14, g);
     this.sky.drift.value += dt * (0.0006 + this.air.wind * 0.004);
-    this.sky.mesh.position.copy(camera.position);
+    this.sky.follow(camera, renderer.domElement.height);
     this.tex.update(renderer);
     this.tex.updateShadow(this.sky.lightDir.value);
     this.fine.update(renderer, focus.x, focus.z);

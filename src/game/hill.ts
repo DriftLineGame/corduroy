@@ -1,3 +1,4 @@
+import { shovelRound } from '../world/shovel';
 import { FEATURE, isJump, placeFor, shapeOf, type FeatureKind } from '../resort/park';
 import { slidesOf, type Slide } from '../sim/slide';
 import * as THREE from 'three/webgpu';
@@ -126,7 +127,7 @@ export class Hill {
   until(t: number, skipping = false): void {
     if (!this.live) return;
     this.resort.until(t, skipping);
-    if (skipping) this.pads(true);
+    if (skipping) { this.pads(true); shovelRound(this.g.world.snow, 0, 0, true); }
     if (skipping) { this.resort.sky.flush(); this.life.clear(); this.stale = true; }
   }
   private weather(now = false): void { this.g.world.setWeather(this.sky ?? this.resort.now, now); this.tick = 0; }
@@ -278,7 +279,7 @@ export class Hill {
   }
   update(dt: number): void {
     const g = this.g, w = g.world, R = this.resort, s = R.s, eye = g.camera.position;
-    if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); if (this.live) this.pads(); this.tick = 0.5; }
+    if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); if (this.live) { this.pads(); shovelRound(w.snow, eye.x, eye.z, false); } this.tick = 0.5; }
     if (this.live) { R.sky.step(g.q.preset === 'low' ? 24 : 40); this.work(dt); this.home(); }
     // ---- the lift
     const L = LIFTMODEL[s.lift.model], h = R.hour, near = this.live && g.who && (this.ride || Math.hypot(g.who.sim.p.x - LIFT.bottom[0], g.who.sim.p.z - LIFT.bottom[1]) < 45), shift = s.phase === 'season' && ((h > 8.6 && h < 15.75) || R.lit(h));

@@ -254,7 +254,10 @@ for x in (-.78, .78):
     box((.03, .08, .10), (x, -.02, ZT + .15), frame, 'body', bevel=.006)
 lathe([(0, 0), (.075, 0), (.08, .03), (.07, .035)], (0, .42, ZT + .15), (0, 0, 1), frame, 'body', 20)
 lathe([(.066, .03), (.066, .11), (.05, .14), (0, .15)], (0, .42, ZT + .15), (0, 0, 1), amber, 'body', 20)
-tube([(.72, .2, ZT + .12), (.74, .16, ZT + .95)], .006, plastic, 'body', 6, 0)
+PARTS['whip'] = ((.722, .195, ZT + .20), 'body')
+tube([(.722, .195, ZT + .18), (.732, .17, ZT + .7), (.742, .13, ZT + 1.28)], .006, plastic, 'whip', 6, 0)
+lathe([(0, 0), (.012, .003), (.012, .03), (0, .034)], (.742, .13, ZT + 1.27), (0, 0, 1), tail, 'whip', 8)
+lathe([(.014, 0), (.014, .09), (.007, .10)], (.722, .195, ZT + .2), (0, 0, 1), steel, 'whip', 10)
 cyl(.018, (.72, .2, ZT + .12), (.722, .195, ZT + .2), plastic, 'body', 10)
 
 # headlights in the nose, marker lamps
@@ -414,12 +417,17 @@ plate([(-1.0, -1.55, 1.71), (-.76, -1.55, 1.71), (-.78, -1.90, 1.69), (-.98, -1.
 # ---------------------------------------------------------------- blade
 ba = 'blade_arm'
 for sx in (-1, 1):
-    prism([(1.70, .54), (1.86, .52), (2.92, .40), (2.98, .50), (2.92, .60), (1.90, .72), (1.70, .70)], sx * .50, sx * .60, paint, ba, .015)
+    prism([(1.70, .54), (1.86, .52), (2.54, .42), (2.64, .51), (2.54, .60), (1.90, .72), (1.70, .70)], sx * .50, sx * .60, paint, ba, .015)
     cyl(.05, (sx * .44, 1.77, .62), (sx * .66, 1.77, .62), steel, ba, 16)
 box((1.1, .14, .16), (0, 2.55, .52), paint, ba, bevel=.02)
-box((.95, .12, .42), (0, 2.90, .60), paint, ba, bevel=.02)
-ram((.30, 2.03, .92), (.34, 2.74, .60), .045, frame, chrome, ba)
-ram((-.30, 2.03, .92), (-.34, 2.74, .60), .045, frame, chrome, ba)
+# one tongue in the middle carries the blade, so nothing meets it when it is turned
+# it slides forward as the blade turns, so the blade's end clears the track
+PARTS['tongue'] = ((0, 2.5, .54), ba)
+box((.38, .30, .28), (0, 2.58, .54), paint, ba, bevel=.02)
+box((.28, .74, .18), (0, 2.55, .54), worn, 'tongue', bevel=.015)
+cyl(.075, (0, 2.92, .40), (0, 2.92, .74), steel, 'tongue', 18)
+hyd(PARTS, 'hyd0', (.30, 2.03, .92), (.34, 2.55, .63), .045, frame, chrome, 'body', ba)
+hyd(PARTS, 'hyd1', (-.30, 2.03, .92), (-.34, 2.55, .63), .045, frame, chrome, 'body', ba)
 
 b = 'blade'
 BW, BH = 2.15, 1.12
@@ -466,8 +474,8 @@ box((4.2, .10, .10), (0, 2.985, .36), frame, b, bevel=.015)
 box((4.2, .09, .09), (0, 3.01, .84), frame, b, bevel=.015)
 box((.80, .16, .46), (0, 2.985, .60), frame, b, bevel=.02)
 lathe([(.0, 0), (.16, 0), (.16, .10), (0, .10)], (0, 2.90, .56), (0, 0, 1), steel, b, 24)
-ram((.78, 2.62, .52), (1.32, 2.96, .60), .040, frame, chrome, b)
-ram((-.78, 2.62, .52), (-1.32, 2.96, .60), .040, frame, chrome, b)
+hyd(PARTS, 'hyd2', (.56, 2.36, .55), (1.32, 2.96, .60), .040, frame, chrome, ba, b)
+hyd(PARTS, 'hyd3', (-.56, 2.36, .55), (-1.32, 2.96, .60), .040, frame, chrome, ba, b)
 # snow lip: perforated top guard
 for k in range(26):
     x = -2.08 + k * .1664
@@ -484,7 +492,7 @@ ta = 'tiller_arm'
 for sx in (-1, 1):
     prism([(-2.0, .62), (-2.0, .80), (-2.6, .98), (-3.10, .78), (-3.10, .62), (-2.62, .82)], sx * .42, sx * .52, paint, ta, .014)
     cyl(.05, (sx * .36, -2.06, .72), (sx * .58, -2.06, .72), steel, ta, 16)
-    ram((sx * .22, -2.30, 1.14), (sx * .30, -2.98, .82), .045, frame, chrome, ta)
+    hyd(PARTS, 'hyd4' if sx > 0 else 'hyd5', (sx * .22, -2.30, 1.14), (sx * .30, -2.98, .82), .045, frame, chrome, 'body', ta)
 box((.95, .14, .14), (0, -2.62, .90), paint, ta, bevel=.02)
 
 t = 'tiller'
@@ -565,8 +573,8 @@ bolts([(-WX + .1 + k * .27, -3.77, .472) for k in range(30)], (0, 0, 1), .014, s
 
 # hoses from the chassis to both tools
 for sx in (-1, 1):
-    hose((sx * .25, 2.05, .95), (sx * .55, 2.95, .72), .22, .017, rubber, 'body')
-    hose((sx * .18, 2.05, .98), (sx * .75, 2.95, .66), .26, .017, rubber, 'body')
+    hose((sx * .25, 2.02, .95), (sx * .50, 2.56, .60), .16, .017, rubber, ba)
+    hose((sx * .18, 2.02, .98), (sx * .42, 2.56, .60), .20, .017, rubber, ba)
     hose((sx * .12, -2.38, .95), (sx * .60, -3.05, .84), .16, .017, rubber, 'body')
     hose((sx * .20, -2.38, .92), (sx * .85, -3.05, .82), .22, .017, rubber, 'body')
 

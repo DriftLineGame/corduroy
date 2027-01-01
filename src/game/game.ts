@@ -21,7 +21,7 @@ import { snowKind } from '../sim/tools';
 import { SLOTS, VERSION, decode, store, type SaveData, type SlotId, type SlotInfo } from './save';
 import { saveSettings, type Settings } from './settings';
 import { World } from './world';
-import { titleSet, titleView } from './titlescene';
+import { Film, titleSet, titleView } from './titlescene';
 import { DebugBar } from '../ui/debug';
 import { Hud } from '../ui/hud';
 import { HillMap, type Pin } from '../ui/map';
@@ -76,7 +76,7 @@ export class Game {
   name = 'Tideline';
   playSeconds = 0;
   sound: Sound | null = null;
-  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0 };
+  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0, reverse: false };
   private readonly rush: RiderSound = { speed: 0, soft: 0, ice: 0, groomed: 0, rough: 0, cut: 0, skid: 0, air: 0, brake: 0, board: false, foot: false };
   /** A run in progress from its top, for a time at the bottom. */
   private lap = { run: '', t: 0, top: 0 };
@@ -132,16 +132,19 @@ export class Game {
     this.apply();
   }
 
-  async build(say: (s: string) => void): Promise<void> {
-    say('Loading the mountain');
+  /** say: how much of the loading is done, 0 to 1, and what is going on. */
+  async build(say: (part: number, s?: string) => void): Promise<void> {
+    say(0.06, 'Loading the mountain');
     await this.world.build(this.renderer, this.camera, this.q);
+    say(0.34, 'Rolling out the machines');
     this.map = new HillMap(this.world, this.hill.resort);
     await this.addMachines();
+    say(0.46, 'Opening the lodge');
     await this.hill.build(this.q.preset === 'low' ? 40 : this.q.preset === 'medium' ? 80 : 140);
     this.pipe = new Pipeline(this.renderer, this.world.scene, this.camera, this.q);
     this.resize();
     if (this.perf.pin < 0) return;
-    say('Warming up');
+    say(0.54, 'Warming up');
     // draw a few very different views now, so the first look around in play does not stutter
     for (const [p, l] of [[[56, 6, 196], [28, 2, 236]], [[-6, 14, 150], [-20, 60, -80]], [[190, 120, 430], [-30, 80, -90]]] as [number[], number[]][]) {
       this.camera.position.fromArray(p);
@@ -149,15 +152,15 @@ export class Game {
       this.draw(0.016);
       await this.gpu();
     }
-    await this.showAll();
+    await this.showAll((k) => say(0.6 + 0.37 * k));
   }
   /**
    * Draw everything in the scene once, a few things at a time, also what is hidden now: every gun, guest, hat, trailer and lamp.
    * Their shaders are then ready before play, so nothing makes the picture hitch the first time it turns up.
    */
   private warming = false;
-  async showAll(): Promise<void> {
-    this.warming = true;
+  async showAll(say: (part: number) => void = () => {}): Promise<void> {
+    this.warming = this.world.sky.warming = true;
     type Any = THREE.Object3D & { isMesh?: boolean; isLine?: boolean; isSprite?: boolean; isInstancedMesh?: boolean; count: number; geometry?: THREE.InstancedBufferGeometry };
     const was: [Any, boolean, boolean, number, number][] = [], drawn: Any[] = [];
     this.world.scene.traverse((q) => {
@@ -176,6 +179,8 @@ export class Game {
       this.draw(0);
       await this.gpu();
       for (const o of now) o.layers.mask = 0;
+      say(1 - todo.length / Math.max(1, drawn.length));
+      await new Promise((r) => setTimeout(r)); // let the loading screen move
     }
     drawn.forEach((o, i) => { o.layers.mask = layers[i]; });
     for (const [o, v, f, n, k] of was) { o.visible = v; o.frustumCulled = f; if (n >= 0) o.count = n; if (k >= 0) o.geometry!.instanceCount = k; }
@@ -185,7 +190,7 @@ export class Game {
     for (const v of this.views) { this.shells.get(v)!.show(false); v.root.traverse((o) => { o.frustumCulled = true; }); }
     for (const [o, , f] of was) o.frustumCulled = f;
     this.world.shadows?.all();
-    this.warming = false;
+    this.warming = this.world.sky.warming = false;
   }
 
   private async addMachines(): Promise<void> {
@@ -196,6 +201,7 @@ export class Game {
     this.rig = new LampRig(this.q);
     w.scene.add(this.rig.group);
     this.spray = new Spray(w.sky);
+    this.smoke = new Spray(w.sky, this.q.preset === 'low' ? 90 : 220, 0.5, -0.32, 1.15, 14); w.scene.add(this.smoke.mesh);
     this.rolls = [0, 1].map(() => new SnowRoll(w.sky, w.detail));
     w.scene.add(...this.rolls.map((r) => r.mesh), this.spray.mesh);
     this.parkAll();
@@ -267,26 +273,34 @@ export class Game {
     this.camera.updateMatrixWorld();
     this.envWait -= dt;
     if (this.envWait <= 0 || Math.abs(w.hour - this.clock.hour) > 0.2 || w.day !== this.clock.day) { this.envWait = 0.25; w.setTime(this.clock.hour, this.clock.day); }
-    w.calmFlash = this.settings.reduceMotion;
+    w.calmFlash = this.settings.reduceMotion; w.sky.year = this.hill.resort.s.year;
     this.renderer.toneMappingExposure = w.sky.exposure * (1 - w.gloom * Math.min(1, Math.max(0, (w.sky.elevation + 2) / 8))) * (1 + w.flash);
     w.update(this.renderer, this.camera, this.focus, dt);
     this.pipe.render();
   }
 
+  private film: Film | null = null;
+  /** Come up from black. */
+  private cutTo(): void { (this.pipe.fade as any).value = 1; }
   private titleCam(dt: number): void {
     this.titleT += dt;
-    titleView(this.world, this.camera, this.titleT);
+    if (this.film) { if (this.film.view(this.camera, this.clock, dt)) this.cutTo(); }
+    else titleView(this.world, this.camera, this.titleT);
     this.focus.copy(this.camera.position);
     if (this.views.length) this.sync(0);
   }
 
   // ------------------------------------------------------------------ flow
-  async start(): Promise<void> {
+  async start(ready: () => void = () => {}): Promise<void> {
     this.last = performance.now();
-    requestAnimationFrame(this.frame);
-    this.stage();
     const again = sessionStorage.getItem(RELOAD);
     sessionStorage.removeItem(RELOAD);
+    this.stage();
+    const film = (again === null || again === 'press') && this.settings.intro && !this.settings.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches && this.perf.pin >= 0;
+    if (film) this.film = new Film(this.world);
+    requestAnimationFrame(this.frame);
+    requestAnimationFrame(() => requestAnimationFrame(ready));
+    if (film) { this.menus.root.append(this.film!.el); this.input.takeAny(); const skipped = await this.film!.over(() => this.input.takeAny()); this.film = null; this.cutTo(); this.stage(); if (skipped) { this.wakeSound(); await this.title(); return; } }
     if (again === 'game') { await this.loadSlot('auto'); if (this.playing) return; }
     if (again !== 'title') {
       const p = pressScreen();
@@ -1002,7 +1016,16 @@ export class Game {
     });
     if (this.me) this.throwSnow(this.me, dt);
     this.people(n, h);
-    this.spray.update(dt);
+    this.spray.update(dt); this.machines.forEach((m, k) => { if (k === this.at || this.hill.taken(k)) this.exhaust(m, this.views[k].stack, dt); }); this.smoke.update(dt);
+  }
+  private smoke!: Spray;
+  /** Breath of a cold engine: white steam that hangs in hard frost and hardly shows in a thaw, in puffs as it idles and a plume as it pulls. */
+  private exhaust(m: Machine, at: [number, number, number], dt: number): void {
+    const P = this.tmp; m.body.at(at[0], at[1], at[2], P);
+    if (P.distanceToSquared(this.camera.position) > 70 * 70) return;
+    const cold = Math.min(1, Math.max(0.12, (5 - this.temp) / 15)), pull = Math.min(1, m.rpm * 0.6 + m.strain * 0.5), f = m.body.forward, A = this.world.air, up = at[1] > 1.5 ? 1 : 0.15;
+    let k = (7 + 20 * pull) * dt * (m.kind === 'sled' ? 0.6 : 1);
+    while (Math.random() < k--) this.smoke.emit(P, -f.x * (1 - up) * 1.2 + A.wind * 1.6, (0.55 + 1.7 * pull) * up + 0.25, -f.z * (1 - up) * 1.2 + A.wind * 0.9, 0.07 + 0.06 * pull, (0.10 + 0.15 * pull) * (0.25 + 0.75 * cold), 0.9 + 1.5 * cold, 0.06);
   }
   private chewT = 0;
   /** The drum meets wood: chips fly and it all shakes. */
@@ -1166,6 +1189,7 @@ export class Game {
     }
     this.folk.sync(dt, p, this.here, this.camera.position, this.rcam.inside, this.rcam.hidden, this.playing);
     this.rig.set(on, !!p);
+    this.rig.inside = !!this.me && this.views[this.at].views[this.me.view]?.kind === 'cab';
     if (on) this.rig.follow();
     (this.spray.lamp as any).value = on && dark < 2 ? 1 : 0;
   }
@@ -1213,6 +1237,7 @@ export class Game {
       for (const s of m.body.slip) slip = Math.max(slip, Math.abs(s));
       n.slip = Math.min(1, Math.max(0, slip - 0.6) / 3);
       n.inside = this.views[this.at].views[m.view].kind === 'cab' ? 1 : 0;
+      n.reverse = this.settings.beeper && m.kind !== 'sled' && m.speed < -0.25;
     }
     const p = this.playing ? this.who : null, r = this.rush;
     if (p) {

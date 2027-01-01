@@ -54,11 +54,11 @@ export class Spray {
     this.mesh.visible = false;
   }
 
-  emit(p: THREE.Vector3, vx: number, vy: number, vz: number, size: number, opacity: number, life: number): void {
+  emit(p: THREE.Vector3, vx: number, vy: number, vz: number, size: number, opacity: number, life: number, spread = 0.4): void {
     const i = this.next, r = Math.random;
     this.next = (i + 1) % this.max;
-    this.a[i * 4] = p.x + (r() - 0.5) * 0.4; this.a[i * 4 + 1] = p.y + r() * 0.1; this.a[i * 4 + 2] = p.z + (r() - 0.5) * 0.4; this.a[i * 4 + 3] = size * (0.6 + r() * 0.8);
-    this.v[i * 3] = vx + (r() - 0.5) * 0.8; this.v[i * 3 + 1] = vy * (0.6 + r() * 0.8); this.v[i * 3 + 2] = vz + (r() - 0.5) * 0.8;
+    this.a[i * 4] = p.x + (r() - 0.5) * spread; this.a[i * 4 + 1] = p.y + r() * 0.1; this.a[i * 4 + 2] = p.z + (r() - 0.5) * spread; this.a[i * 4 + 3] = size * (0.6 + r() * 0.8);
+    this.v[i * 3] = vx + (r() - 0.5) * 2 * spread; this.v[i * 3 + 1] = vy * (0.6 + r() * 0.8); this.v[i * 3 + 2] = vz + (r() - 0.5) * 2 * spread;
     this.life[i * 2] = this.life[i * 2 + 1] = life * (0.7 + r() * 0.6);
     this.b[i * 2 + 1] = opacity;
   }

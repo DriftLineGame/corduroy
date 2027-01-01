@@ -1,3 +1,4 @@
+import { wordmark } from './logo';
 import type { Game } from '../game/game';
 import { SLOTS, store, type SlotId, type SlotInfo } from '../game/save';
 import { dateText, timeText } from '../game/clock';
@@ -28,7 +29,7 @@ export function titleScreen(g: Game, saves: SlotInfo[]): Screen {
     button('Controls', () => g.menus.push(sheet(g, ['Controls']))));
   return {
     el: h('div.screen.title-screen', null,
-      h('div', null, h('h1.wordmark', null, 'Corduroy'), h('p.place', null, 'Tideline Mountain, British Columbia')),
+      h('div', null, h('h1.wordmark', null, wordmark()), h('p.place', null, 'Tideline Mountain, British Columbia')),
       list,
       h('div.foot', null, by(), h('span', null, `Version ${__VERSION__}`))),
   };
@@ -36,7 +37,7 @@ export function titleScreen(g: Game, saves: SlotInfo[]): Screen {
 
 export function pressScreen(): HTMLElement {
   return h('div.screen.title-screen', null,
-    h('div', null, h('h1.wordmark', null, 'Corduroy'), h('p.place', null, 'Tideline Mountain, British Columbia')),
+    h('div', null, h('h1.wordmark', null, wordmark()), h('p.place', null, 'Tideline Mountain, British Columbia')),
     h('p.pressany', null, 'Press any button'),
     h('div.foot', null, by(), h('span', null, `Version ${__VERSION__}`)));
 }
@@ -117,6 +118,7 @@ function settingsPage(g: Game): HTMLElement {
     h('div.list.inset', null, button('Test this device again', () => g.retest(), { note: 'Picks the graphics level for you' })),
     h('h3', null, 'Sound'),
     slider('Machines', s.machines, 0, 1, 0.05, pct, on('machines')),
+    toggle('Reversing beeper', s.beeper, on('beeper'), 'Warning beeps when a machine backs up'),
     slider('Wind and snow', s.ambience, 0, 1, 0.05, pct, on('ambience')),
     slider('Music', s.music, 0, 1, 0.05, pct, on('music')),
     slider('Menus and chimes', s.interface, 0, 1, 0.05, pct, on('interface')),

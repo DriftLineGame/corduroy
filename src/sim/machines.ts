@@ -286,7 +286,7 @@ export abstract class Machine {
   /** The bar along a blade, wherever it is swung to. */
   protected bladeBar(o: Bar): void {
     const s = this.blade.spec, c = Math.cos(this.blade.yaw), n = Math.sin(this.blade.yaw), h = s.half - o.r;
-    o.x0 = -h * c; o.z0 = s.z + h * n; o.x1 = h * c; o.z1 = s.z - h * n;
+    const z = this.blade.ahead; o.x0 = -h * c; o.z0 = z + h * n; o.x1 = h * c; o.z1 = z - h * n;
   }
 
   private readonly boxes: Wall[] = [];
@@ -401,7 +401,7 @@ export class Snowcat extends Machine {
       mass: M.mass, com: [0, 0.82 * g, -0.05], inertia: box(M.mass, 2.6 * g, 1.9 * g, 4.8 * g), contacts: c, squash: SQUASH_CAT, damping: 0.5,
       units: 2, unitMass: (1300 * M.mass) / 6800, gripLong: M.long, gripSide: M.side, sinkDrag: 0.45, roll: 0.045, level: 1.9 * g,
     }, 0.34, 470,
-    new Blade({ half: M.blade, z: 3.16 * g, height: 1.12 * g, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: M.kind === 'mulcher' ? 0 : 0.42, scrape: false, tilt: M.kind === 'mulcher' ? 0 : 0.2 }),
+    new Blade({ half: M.blade, z: 3.16 * g, height: 1.12 * g, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: M.kind === 'mulcher' ? 0 : 0.42, swing: M.kind === 'mulcher' ? 0 : 0.7 * g, scrape: false, tilt: M.kind === 'mulcher' ? 0 : 0.2 }),
     M.tiller ? new Tiller(M.tiller, -3.6 * g, M.best) : undefined);
     this.id = id; this.model = model; this.make = M; this.name = M.name; this.kind = M.kind; this.size = g;
     for (const b of this.bars) { b.x0 *= g; b.x1 *= g; b.z0 *= g; b.z1 *= g; b.r *= g; }

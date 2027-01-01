@@ -4,7 +4,8 @@ import { model } from '../render/assets';
 import { glassLook, type MachineLook } from '../render/materials';
 import { shadowStandIns } from '../render/casters';
 import { SQUASH_TRUCK, TRUCKS, type Machine, type Truck } from '../sim/machines';
-import { Weathering, dress, lamps, turnWiper } from './snowcatmodel';
+import { Rams, Whip } from './rams';
+import { Weathering, dress, lamps, turnBeacon, turnWiper } from './snowcatmodel';
 import type { CamView, MachineView } from './view';
 
 /** Numbers shared with tools/blender/truck.py. */
@@ -29,6 +30,9 @@ export class TruckModel implements MachineView {
   private readonly column: THREE.Vector3;
   private readonly wheel0: THREE.Quaternion;
   private readonly tmp = new THREE.Quaternion();
+  private readonly rams: Rams;
+  private readonly whip: Whip;
+  readonly stack: [number, number, number];
 
   private constructor(scene: THREE.Object3D, id: string) {
     const make = TRUCKS[id], g = (this.size = make.size);
@@ -48,6 +52,8 @@ export class TruckModel implements MachineView {
       { name: 'Plow', kind: 'tool', at: at('cam_blade'), yaw: 0, pitch: -0.55, fov: 72 },
       { name: 'Orbit', kind: 'orbit' },
     ];
+    this.stack = [-0.84 * g, 0.42 * g, -2.62 * g];
+    this.rams = new Rams(this.find('body'), this.node); this.whip = new Whip(this.node.get('whip'), this.root, 1.3);
     this.root.scale.setScalar(g);
     this.find('plow').scale.x = make.blade / (1.18 * g);
   }
@@ -80,6 +86,10 @@ export class TruckModel implements MachineView {
     const lift = Math.asin(Math.max(-0.45, Math.min(0.6, (Math.max(m.blade.set, ground) + 0.01) / (ARM * this.size))));
     this.find('plow_arm').rotation.x = -lift;
     this.find('plow').rotation.set(lift, m.blade.yaw, m.blade.tilt, 'YXZ');
+    // the ram lifts a lever, and the lever lifts the plow by its chain
+    const lever = this.node.get('lever'), chain = this.node.get('chain');
+    if (lever && chain) { const up = Math.max(-0.5, Math.min(0.95, Math.asin(Math.max(-0.99, Math.min(0.99, (0.8 * Math.sin(lift)) / 0.29))))); lever.rotation.x = -up; chain.rotation.x = up; }
+    this.rams.update(); this.whip.update(dt, m.rpm * 0.05); turnBeacon(this.lamps, dt);
     const needle = (n: string, v: number) => this.find(n).quaternion.setFromAxisAngle(this.dial, 2.09 - 4.18 * Math.min(1, Math.max(0, v)));
     needle('needle_rpm', m.rpm);
     needle('needle_temp', 0.48 + m.strain * 0.08);

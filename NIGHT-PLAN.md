@@ -18,9 +18,9 @@ The terrain park and the second mountain already exist from v12.0. They are left
 ## 3. Visuals
 - [x] New lodge: timber, stone, lit interiors, signs, deck, railings, snow, icicles
 - [x] Other plain buildings (the garage: cedar gable, timber belt, bay numbers, deeper roof snow)
-- [ ] Machine details: exhaust, snow and ice build-up, dirty glass, hydraulics, antennas, gauges, beepers, cab lights
-- [ ] Sunrise, sunset and first light on corduroy
-- [ ] Real night sky for Vancouver Island: constellations, Milky Way, moon phases
+- [x] Machine details: exhaust, snow and ice build-up, dirty glass, hydraulics, antennas, gauges, beepers, cab lights
+- [x] Sunrise, sunset and first light on corduroy
+- [x] Real night sky for Vancouver Island: constellations, Milky Way, moon phases
 - [ ] Weakest models, materials and animations
 
 ## 4. Opening and loading

@@ -35,7 +35,7 @@ class Trail {
   }
 }
 
-export interface BladeSpec { half: number; z: number; height: number; lo: number; hi: number; down: number; up: number; yaw: number; scrape: boolean; /** How far it can tilt sideways, radians. */ tilt?: number }
+export interface BladeSpec { half: number; z: number; height: number; lo: number; hi: number; down: number; up: number; yaw: number; scrape: boolean; /** How far it can tilt sideways, radians. */ tilt?: number; /** How far it slides forward as it turns, metres a radian, so its end clears the tracks. */ swing?: number }
 
 /** Below this setting the snowcat's blade is working and levels itself. */
 const LEVEL = 0.4;
@@ -65,6 +65,8 @@ export const SLICES = 24;
  * front of the blade, where it heaps up, slumps to its own angle, fills hollows, and runs off the ends in rows.
  */
 export class Blade {
+  /** How far ahead of the machine its middle is now. */
+  get ahead(): number { return this.spec.z + (this.spec.swing ?? 0) * Math.abs(this.yaw); }
   /** Height of the edge against the machine's own ground plane, metres. */
   set: number;
   goal: number;
@@ -128,7 +130,7 @@ export class Blade {
   /** Model-space point along the edge, u from -1 (right, -x) to 1 (left, +x). */
   edge(body: Body, u: number, ahead: number, out: Vector3): Vector3 {
     const x = u * this.spec.half, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    return body.at(x * c + ahead * s, this.set + x * Math.tan(this.tilt), this.spec.z - x * s + ahead * c, out);
+    return body.at(x * c + ahead * s, this.set + x * Math.tan(this.tilt), this.ahead - x * s + ahead * c, out);
   }
 
   /**

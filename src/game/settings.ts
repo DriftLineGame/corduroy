@@ -8,10 +8,14 @@ export interface Settings {
   slowClock: boolean; textScale: number; reduceMotion: boolean;
   debug: boolean; shapes: boolean;
   music: number; steady: boolean;
+  /** The warning beeps when a machine backs up. */
+  beeper: boolean;
+  /** The short film of the mountain before the title. */
+  intro: boolean;
 }
 export const DEFAULTS: Settings = {
   preset: null, dynamicRes: true, machines: 0.8, ambience: 0.7, interface: 0.7, look: 1, invertY: false, rumble: true,
-  slowClock: true, textScale: 1, reduceMotion: false, debug: false, shapes: false, music: 0.5, steady: true,
+  slowClock: true, textScale: 1, reduceMotion: false, debug: false, shapes: false, music: 0.5, steady: true, beeper: true, intro: true,
 };
 const KEY = 'corduroy.settings';
 

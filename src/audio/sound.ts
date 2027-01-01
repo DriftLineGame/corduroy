@@ -14,6 +14,8 @@ export interface MachineSound {
   hydraulic: number;
   /** 1 inside the cab. */
   inside: number;
+  /** Backing up, with the reversing beeper on. */
+  reverse: boolean;
 }
 /** Someone on skis, a board or in boots. All 0 to 1 except speed. */
 export interface RiderSound { speed: number; soft: number; ice: number; groomed: number; rough: number; cut: number; skid: number; air: number; brake: number; board: boolean; foot: boolean }
@@ -180,6 +182,8 @@ export class Sound {
     const w = m ? m.tiller * (0.75 + 0.25 * m.strain) : 0;
     this.play('cat-tiller', cat ? w * 0.36 : 0, 0.55 + w * 0.5, 0.16);
     const push = m?.blade ?? 0;
+    // the reversing beeper, one a second; after a while it drops back, as the good ones do
+    if (m?.reverse && !quiet) { this.backT -= dt; if (this.backT <= 0) { this.backT = 1; this.backN++; this.beep(m.kind === 'truck' ? 1320 : 1130, this.backN > 5 ? 0.035 : 0.07); } } else { this.backT = 0.15; this.backN = Math.max(0, this.backN - dt * 2); }
     // skis: a soft hiss while gliding, a tearing edge in a hard turn, a rattle on ice, and a hush in powder
     const s = p && !p.foot ? p : null, go = s ? Math.min(1, s.speed / 16) * (1 - s.air) : 0, firm = s ? 1 - s.soft : 0, edge = s ? Math.max(s.cut, s.brake * Math.min(1, s.speed / 6)) * go : 0;
     if (!sled) this.play('ski-glide', s ? go * (0.20 + 0.30 * go) * (0.35 + 0.65 * firm) * (1 + s.rough * 0.6) : 0, 0.70 + (s?.speed ?? 0) * 0.018 - (s?.board ? 0.1 : 0), 0.08);
@@ -200,6 +204,13 @@ export class Sound {
     this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900 + this.storm * 260, 0.3);
   }
 
+  private backT = 0; private backN = 0;
+  private beep(f: number, level: number): void {
+    const c = this.ctx, o = c.createOscillator(), q = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    o.type = 'square'; o.frequency.value = f; q.type = 'bandpass'; q.frequency.value = f * 1.4; q.Q.value = 0.8;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.01); g.gain.setValueAtTime(level, t + 0.42); g.gain.linearRampToValueAtTime(0, t + 0.45);
+    o.connect(q).connect(g).connect(this.machines); o.start(t); o.stop(t + 0.5);
+  }
   private note(freq: number, at: number, len: number, level: number, type: OscillatorType = 'sine'): void {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
     o.type = type; o.frequency.value = freq;

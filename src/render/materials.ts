@@ -31,8 +31,11 @@ export function machineMaterial(src: THREE.MeshStandardMaterial, look: MachineLo
   const n2 = texture(grit, positionLocal.xz.mul(1.9 * k).add(positionLocal.y.mul(0.9))).b;
   const up = normalWorldGeometry.y;
   const lie = smoothstep(float(1.02).sub(look.snow as any), float(1.16).sub(look.snow as any), up.mul(0.62).add(n1.mul(0.42)).add(n2.mul(0.16))).mul(smoothstep(0.05, 0.35, up));
-  m.colorNode = mix(base, vec3(0.88, 0.91, 0.96).mul(n2.mul(0.2).add(0.86)), lie);
-  m.roughnessNode = mix(orm ? orm.g : float(src.roughness), 0.85, lie);
+  // wind-packed frost clings to the sides in patches once the decks are well covered
+  const rime = smoothstep(0.62, 0.86, n2.mul(0.45).add(n1.mul(0.35)).add((look.snow as any).mul(0.42))).mul(float(1).sub(up.abs())).mul(smoothstep(0.12, 0.5, look.snow as any)).mul(0.75);
+  const white = lie.max(rime);
+  m.colorNode = mix(base, vec3(0.88, 0.91, 0.96).mul(n2.mul(0.2).add(0.86)), white);
+  m.roughnessNode = mix(orm ? orm.g : float(src.roughness), 0.85, white);
   if (opts.paint) { const own = (TSL as any).varyingProperty('vec3', 'vInstanceColor'), low = base.r.min(base.g).min(base.b), body = smoothstep(0.22, 0.42, low).mul(orm ? float(1).sub(smoothstep(0.2, 0.5, orm.b)) : float(1)).mul(float(1).sub(lie)); m.colorNode = (m.colorNode as any).mul(mix(vec3(1, 1, 1).div(own.max(0.02)), vec3(1, 1, 1), body)); }
   m.metalnessNode = mix(orm ? orm.b : float(src.metalness), 0, lie);
   if (orm) m.aoNode = orm.r;
@@ -86,7 +89,9 @@ export function glassMaterial(look?: GlassLook, tint = 0x9fb4b8, opacity = 0.13)
     cake = cake.mul(float(1).sub(swept.mul(0.97)));
     m.colorNode = mix(vec3(...new THREE.Color(tint).toArray() as [number, number, number]), vec3(0.88, 0.92, 0.98), cake);
     m.roughnessNode = mix(float(0.04), float(0.85), cake);
-    m.opacityNode = mix(clear, float(0.93), cake.mul(0.95));
+    // a winter of road salt and diesel: a grey film the wipers keep off
+    const film = smoothstep(0.35, 0.75, n).mul(0.10).add(0.035).mul(float(1).sub(swept.mul(0.8)));
+    m.opacityNode = mix(clear.add(film), float(0.93), cake.mul(0.95));
   } else m.opacityNode = clear;
   m.side = THREE.DoubleSide;
   m.mrtNode = keepNormals();

@@ -12,7 +12,7 @@ const SPOTS = [['light_head', 1, 38, 0.62, 0.07], ['light_rear', -1, 17, 1.0, 0.
  */
 export class LampRig {
   private readonly spots: THREE.SpotLight[] = [];
-  private readonly dome = new THREE.PointLight(0xffb870, 0, 4, 2);
+  private readonly dome = new THREE.PointLight(0xffb870, 0, 2.5, 2);
   private on = false;
   private worn = false;
   /**
@@ -24,6 +24,8 @@ export class LampRig {
   private readonly home: THREE.Vector3[] = [];
   private readonly aim: THREE.Vector3[] = [];
   private cab: THREE.Object3D | null = null;
+  /** Looking out from the driver's seat. */
+  inside = false;
   private readonly seat = new THREE.Vector3();
 
   constructor(q: Quality) {
@@ -62,6 +64,8 @@ export class LampRig {
       h.updateWorldMatrix(true, false);
       l.position.copy(this.home[i]).applyMatrix4(h.matrixWorld); l.target.position.copy(this.aim[i]).applyMatrix4(h.matrixWorld);
     });
+    // from outside the cab is a warm box of light; the driver keeps it low to see out
+    this.dome.intensity += ((this.on ? (this.inside ? 0.9 : 4.8) : 0) - this.dome.intensity) * 0.15;
     if (this.cab) this.dome.position.copy(this.seat).applyMatrix4(this.cab.matrixWorld);
   }
 
@@ -82,10 +86,10 @@ export class LampRig {
       l.shadow.autoUpdate = on;
       l.shadow.needsUpdate = true;
     });
-    this.dome.intensity = on ? 1.1 : 0;
+    if (!on || worn) this.dome.intensity = 0;
   }
 }
 
 export function glow(v: MachineView, on: boolean): void {
-  for (const k of ['head', 'work', 'tail', 'beacon', 'dash'] as const) v.lamps[k].on.value = on ? 1 : 0;
+  for (const k of ['head', 'work', 'tail', 'beacon', 'dash'] as const) { const u = v.lamps[k].on; if (on ? u.value === 0 || k !== 'beacon' : true) u.value = on ? 1 : 0; }
 }

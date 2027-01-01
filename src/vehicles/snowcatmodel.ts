@@ -4,6 +4,7 @@ import { model } from '../render/assets';
 import { type Paint, glassLook, glassMaterial, lampMaterial, machineMaterial, type GlassLook, type MachineLook } from '../render/materials';
 import { shadowStandIns } from '../render/casters';
 import { TrackBelts } from './tracks';
+import { Rams, Whip } from './rams';
 import type { CamView, MachineView } from './view';
 import { CATS, SQUASH_CAT, type Machine, type Snowcat } from '../sim/machines';
 
@@ -26,7 +27,7 @@ export function lamps(): Lamps {
 }
 
 /** Too small, or too well hidden, to be worth a shadow. */
-const NO_SHADOW = /needle|wiper|stick|steer|idler|sprocket|wheel_[LR]\d/;
+const NO_SHADOW = /^hyd|whip|chain|needle|wiper|stick|steer|idler|sprocket|wheel_[LR]\d/;
 
 /** Clone a glTF scene, swapping in live materials. Returns nodes by name. */
 export function dress(scene: THREE.Object3D, look: MachineLook, L: Lamps, glass?: GlassLook): { root: THREE.Group; node: Map<string, THREE.Object3D> } {
@@ -69,7 +70,8 @@ export class Weathering {
     const throwUp = Math.min(1, Math.abs(m.speed) / 6) * (0.2 + (m.blade.working ? 0.8 : 0) + Math.min(0.6, m.surface.sink(m.body.p.x, m.body.p.z) * 5));
     const s = this.glass.snow as { value: number }, w = this.glass.wiped as { value: number };
     const roof = Math.abs(m.body.p.x - 33.7) < 3 && Math.abs(m.body.p.z - 236) < 7 ? 0 : 1, fall = Weathering.falling * roof;
-    this.cover = Math.min(0.85, Math.max(0, this.cover + dt * (fall * 0.006 - Math.abs(m.speed) * 0.0012 * this.cover - (roof ? 0 : 0.01))));
+    // work cakes the machine too: thrown powder settles on the decks, freezes on the sides, and shakes off at speed
+    this.cover = Math.min(0.85, Math.max(0, this.cover + dt * (fall * 0.006 + throwUp * roof * 0.0022 * (1 - this.cover) - Math.abs(m.speed) * 0.0012 * this.cover - (roof ? 0 : 0.01))));
     (this.look.snow as { value: number }).value = this.cover;
     s.value = Math.min(0.62 + this.cover * 0.3, Math.max(0.16, s.value + dt * (throwUp * 0.012 + fall * 0.010 - 0.0016)));
     if (wipers) { this.wipe += dt * 3.4; w.value = Math.min(1, w.value + dt * 0.9); } else {
@@ -81,6 +83,10 @@ export class Weathering {
     this.glass.inv.value.copy(root.matrixWorld).invert();
   }
 }
+const at3 = (x: number, y: number, z: number, g: number): [number, number, number] => [x * g, y * g, z * g];
+let spun = 0;
+/** The amber lamp turns: a bright sweep past you about once every two seconds, and a dim glow between. */
+export function turnBeacon(L: Lamps, dt: number): void { if (L.beacon.on.value <= 0) return; spun = (spun + dt * 3.1) % (Math.PI * 2); L.beacon.on.value = 0.25 + 1.9 * Math.max(0, Math.sin(spun)) ** 6; }
 const AXIS = new THREE.Vector3();
 /** Turn a wiper about the line that sticks straight out of its windscreen. */
 export const turnWiper = (o: THREE.Object3D, up: number, fwd: number, a: number) => o.quaternion.setFromAxisAngle(AXIS.set(0, up, fwd).normalize(), a);
@@ -109,6 +115,9 @@ export class SnowcatModel implements MachineView {
   private readonly node: Map<string, THREE.Object3D>;
   private readonly belts: TrackBelts;
   private readonly spin: [THREE.Object3D, number, number][] = [];
+  private readonly rams: Rams;
+  private readonly whip: Whip;
+  readonly stack: [number, number, number];
 
   private constructor(scene: THREE.Object3D, id: string, parts?: THREE.Object3D) {
     const make = CATS[id], g = (this.size = make.size), D = DRESS[id];
@@ -139,11 +148,13 @@ export class SnowcatModel implements MachineView {
       ...(make.tiller ? [{ name: 'Tiller', kind: 'tool' as const, at: at('cam_tiller'), yaw: Math.PI, pitch: -0.56, fov: 74 }] : []),
       { name: 'Orbit', kind: 'orbit' },
     ];
+    this.stack = at3(0.74, 2.74, -0.66, g);
+    this.rams = new Rams(this.find('body'), this.node); this.whip = new Whip(this.node.get('whip'), this.root);
     this.root.scale.setScalar(g);
     if (make.tiller) { // wider tools on the bigger machines
       this.find('blade').scale.x = make.blade / (2.78 * g);
       this.find('tiller').scale.x = make.tiller / (4.08 * g);
-    } else for (const n of ['blade_arm', 'tiller_arm']) this.find(n).visible = false;
+    } else { for (const n of ['blade_arm', 'tiller_arm']) this.find(n).visible = false; this.rams.hide(); }
     if (D.part && parts) {
       const p = dress(parts, this.look, this.lamps).node, o = p.get(D.part)!;
       if (D.part === 'drum') {
@@ -178,6 +189,9 @@ export class SnowcatModel implements MachineView {
     const arm = this.find('blade_arm'), blade = this.find('blade');
     arm.rotation.x = -p.bladeLift;
     blade.rotation.set(p.bladeLift + p.bladePitch, p.bladeYaw, p.bladeTilt, 'YXZ');
+    // the tongue slides out as the blade turns, as the physics does
+    const tongue = this.node.get('tongue'), out = 0.7 * Math.abs(p.bladeYaw);
+    for (const o of [blade, tongue]) if (o) o.position.z = (o.userData.z0 ??= o.position.z) + out;
     this.find('tiller_arm').rotation.x = p.tillerLift;
     this.find('tiller').rotation.set(p.tillerTip, 0, p.tillerRoll);
     this.find('flap').rotation.x = Math.max(0, p.tillerLift) * 0.4;
@@ -225,6 +239,8 @@ export class SnowcatModel implements MachineView {
       left: m.travel[1] / g, right: m.travel[0] / g, bladeLift: Math.asin(Math.max(-0.5, Math.min(0.85, (lift / g + 0.02) / 1.2))), bladeYaw: b.yaw, bladePitch: 0, bladeTilt: b.tilt,
       tillerLift: arm, tillerTip: tip - arm * (0.55 + 0.45 * drop), tillerRoll: (t?.roll ?? 0) * drop, rotor: this.rotor, steer: -c.steer, throttle: c.throttle - c.brake, rpm: m.rpm, temp: 0.46 + m.strain * 0.12, fuel: m.fuel, wipers: this.weather.sweep, dt,
     });
+    if (!this.drum) this.rams.update();
+    this.whip.update(dt, m.rpm * 0.05); turnBeacon(this.lamps, dt);
   }
 }
 
