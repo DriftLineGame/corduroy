@@ -79,7 +79,7 @@ export class TruckModel implements MachineView {
     this.find('steer_wheel').quaternion.copy(this.wheel0).premultiply(this.tmp.setFromAxisAngle(this.column, -steer * 6));
     const lift = Math.asin(Math.max(-0.45, Math.min(0.6, (Math.max(m.blade.set, ground) + 0.01) / (ARM * this.size))));
     this.find('plow_arm').rotation.x = -lift;
-    this.find('plow').rotation.set(lift, m.blade.yaw, 0, 'YXZ');
+    this.find('plow').rotation.set(lift, m.blade.yaw, m.blade.tilt, 'YXZ');
     const needle = (n: string, v: number) => this.find(n).quaternion.setFromAxisAngle(this.dial, 2.09 - 4.18 * Math.min(1, Math.max(0, v)));
     needle('needle_rpm', m.rpm);
     needle('needle_temp', 0.48 + m.strain * 0.08);

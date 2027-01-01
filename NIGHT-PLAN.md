@@ -4,7 +4,7 @@ Branch `claude/night-build`. Work in this order, finish and test each item befor
 The terrain park and the second mountain already exist from v12.0. They are left as they are.
 
 ## 1. Bugs and physics
-- [ ] Snowcat on slopes: tracks, body, blade and tiller follow the visible snow; weight, tilt, suspension, grip, sliding
+- [x] Snowcat on slopes: tracks, body, blade and tiller follow the visible snow; weight, tilt, suspension, grip, sliding
 - [ ] Collision shapes match what is drawn, for every object and machine, with a debug view
 - [ ] Unstuck option that always works
 - [ ] Bug scan of every system, worst first

@@ -6,6 +6,8 @@ export interface Contact { x: number; y: number; z: number; unit: number; steer?
   wheel?: number;
   /** Half the length of stiff track this spot stands for: it bridges hollows and rides on the highest snow under it. */
   belt?: number;
+  /** Half the width of the track: its whole width carries it, not just the middle. */
+  broad?: number;
   /** Part of the roof or upper sides: only felt once the machine leans. */
   top?: boolean }
 
@@ -193,6 +195,11 @@ export class Body {
         for (let e = -2; e <= 2; e++) if (e) {
           const d = (e * ct.belt) / 2, y = s.height(P.x + f.x * d, P.z + f.z * d) - slope * d;
           if (y > h) h = y;
+        }
+        if (ct.broad) {
+          // the high side of a cross slope or a ridge under one edge of the belt
+          const L = this.s.crossVectors(this.up, f), tilt = L.y / Math.max(0.2, Math.hypot(L.x, L.z));
+          for (const d of [-ct.broad, ct.broad]) { const y = s.height(P.x + L.x * d, P.z + L.z * d) - tilt * d; if (y > h) h += (y - h) * 0.7; }
         }
       }
       s.normal(P.x, P.z, this.n);

@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { CELL, GARAGE, HALF, LIFT, N, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import type { SnowGrid } from '../world/snow';
 import { BARE, FineSnow, WORKED } from '../world/finesnow';
@@ -38,7 +38,11 @@ export class SnowSurface implements Surface {
     const s = this.snow.fine.state(x, z);
     if (s === BARE) return 0;
     if (s > 0) return Math.min(0.3, s * 0.5);
-    return Math.max(0, this.soak(x, z) + s);
+    const g = this.soak(x, z) + s;
+    if (g <= 0) return 0;
+    // never further than the snow can be pressed, so the machine stands in the rut that is drawn
+    const d = this.snow.sample(this.snow.depth, x, z), now = d + this.snow.fine.height(x, z);
+    return Math.max(0, Math.min(g, now - Math.max(0.012, (d * this.snow.sample(this.snow.density, x, z)) / PACKED)));
   }
   height(x: number, z: number): number {
     return this.snow.height(x, z) - this.give(x, z);
@@ -70,6 +74,7 @@ export class SnowSurface implements Surface {
   }
 }
 
+const NOTHING: Marks = { add() {} };
 /** A rounded bar: two ends in model space and a thickness. */
 export interface Bar { x0: number; z0: number; x1: number; z1: number; r: number }
 
@@ -130,7 +135,11 @@ export abstract class Machine {
   protected abstract control(dt: number): void;
   protected abstract tracks(marks: Marks, ds: number): void;
 
+  /** Forget what the driver was asking for. */
+  protected rest(): void {}
+
   place(x: number, z: number, heading: number): void {
+    this.rest(); this.blade.idle();
     this.body.place(x, z, heading, this.surface);
     this.lastP.copy(this.body.p);
     this.acc = 0;
@@ -151,17 +160,20 @@ export abstract class Machine {
     // just stopped: this is the snow it stands on
     if (!here || Number.isNaN(up)) return false;
     p.y += up; this.lastP.y += up;
+    this.tracks(NOTHING, 0); // new snow is pressed down under it
     return true;
   }
 
   /** Put down gently: let it sink onto its suspension, so nothing hovers or drops when it is first seen. */
   settle(): void {
     const { x, z } = this.body.p, was = this.hand;
-    this.hand = true; this.controls.throttle = this.controls.brake = this.controls.steer = 0;
+    this.rest(); this.hand = true; this.controls.throttle = this.controls.brake = this.controls.steer = 0;
     for (let i = 0; i < 150; i++) this.step(1 / 120);
     // the parking brake holds, so any slide here is only settling
+    this.body.p.y += this.snow.height(x, z) - this.snow.height(this.body.p.x, this.body.p.z);
     this.body.p.x = x; this.body.p.z = z; this.hand = was; this.body.v.set(0, 0, 0); this.body.w.set(0, 0, 0);
     this.lastP.copy(this.body.p); this.acc = 0;
+    this.tracks(NOTHING, 0); // the snow it stands on gives way under it
   }
 
   get speed(): number { return this.body.speed; }
@@ -171,7 +183,7 @@ export abstract class Machine {
     this.bed = NaN;
     this.control(dt);
     this.blade.move(dt, this.controls.lift, this.controls.angle, this.body, this.snow);
-    this.tiller?.move(dt);
+    this.tiller?.move(dt, this.body, this.snow);
     if (this.blade.drag > 0 && this.body.speed > 0.05) {
       const at = this.body.at(0, 0.35, this.blade.spec.z, this.a);
       this.body.axes();
@@ -181,6 +193,24 @@ export abstract class Machine {
     this.body.step(dt, this.surface, (u, v) => this.drive(u, v));
     for (let u = 0; u < this.travel.length; u++) this.travel[u] += this.body.unitV[u] * dt;
     this.bump *= Math.exp(-6 * dt);
+    this.rescue();
+  }
+
+  private readonly goodP = new Vector3(); private readonly goodQ = new Quaternion(); private good = false;
+  /** How many times the net below has caught it. For tests and the crash notes. */
+  rescued = 0;
+  /** A net under everything: whatever goes wrong, a machine is never left inside the ground or thrown off the map. */
+  private rescue(): void {
+    const b = this.body, p = b.p;
+    if (!Number.isFinite(p.x + p.y + p.z + b.q.w + b.v.x + b.v.y + b.v.z + b.w.x) || Math.abs(p.x) > HALF - 4 || Math.abs(p.z) > HALF - 4) {
+      this.rescued++;
+      if (this.good) b.pose(b.at(0, 0, 0, this.a).copy(this.goodP), this.goodQ); else this.place(33, 200, Math.PI);
+      this.lastP.copy(p);
+      return;
+    }
+    const o = b.at(0, 0, 0, this.a), deep = this.snow.height(o.x, o.z) - o.y;
+    if (b.up.y > 0.5 && deep > 0.75) { this.rescued++; p.y += deep; if (b.v.y < 0) b.v.y = 0; this.lastP.y += deep; }
+    else if (b.up.y > 0.7 && deep > -0.5) { this.goodP.copy(o); this.goodQ.copy(b.q); this.good = true; }
   }
 
   /** Snow work, done in short steps of distance so it does not depend on the frame rate. */
@@ -317,7 +347,7 @@ const box = (m: number, w: number, h: number, l: number): [number, number, numbe
 const hull = (g: number, pts: [number, number, number][]): BodySpec['contacts'] => pts.flatMap(([x, y, z]) => [x, -x].map((q) => ({ x: q * g, y: y * g, z: z * g, unit: -1, mu: 0.35, top: true })));
 
 /** How far the springs sit down under the machine's own weight. Contacts start this much lower, so at rest the tracks and tyres touch the snow instead of sinking into it. */
-const SQUASH_CAT = 0.045;
+export const SQUASH_CAT = 0.045;
 export const SQUASH_TRUCK = 0.10;
 
 interface CatMake { name: string; kind: Kind; size: number; mass: number; top: number; power: number; force: number; long: number; side: number; blade: number; tiller: number; best: number }
@@ -345,13 +375,14 @@ export class Snowcat extends Machine {
   private get heft(): number { return this.body.spec.mass / 6800; }
   private cmd = 0;
   private turn = 0;
+  protected override rest(): void { this.cmd = this.turn = 0; this.body?.unitV.fill(0); }
   private readonly tl = new Trail(0.7); private readonly tr = new Trail(0.7);
 
   constructor(snow: SnowGrid, id: MachineId = 'cat', model = 'cat') {
     const M = CATS[model], g = M.size, c: BodySpec['contacts'] = [];
     for (const u of [0, 1]) {
       const x = (u ? -1.36 : 1.36) * g;
-      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z: z * g, unit: u, belt: 0.35 * g });
+      for (const z of [-1.42, -0.72, -0.02, 0.68, 1.36]) c.push({ x, y: -SQUASH_CAT, z: z * g, unit: u, belt: 0.35 * g, broad: 0.5 * g });
       c.push({ x, y: 0.31 * g, z: 2.1 * g, unit: u }, { x, y: 0.33 * g, z: -2.15 * g, unit: u });
     }
     c.push(...hull(g, [[1.6, 1.0, 1.7], [1.6, 1.0, -1.9], [0.95, 2.5, 1.2], [0.95, 2.4, -0.2]]));
@@ -359,7 +390,7 @@ export class Snowcat extends Machine {
       mass: M.mass, com: [0, 0.82 * g, -0.05], inertia: box(M.mass, 2.6 * g, 1.9 * g, 4.8 * g), contacts: c, squash: SQUASH_CAT, damping: 0.5,
       units: 2, unitMass: (1300 * M.mass) / 6800, gripLong: M.long, gripSide: M.side, sinkDrag: 0.45, roll: 0.045, level: 1.9 * g,
     }, 0.34, 470,
-    new Blade({ half: M.blade, z: 3.16 * g, height: 1.12 * g, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: M.kind === 'mulcher' ? 0 : 0.42, scrape: false }),
+    new Blade({ half: M.blade, z: 3.16 * g, height: 1.12 * g, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: M.kind === 'mulcher' ? 0 : 0.42, scrape: false, tilt: M.kind === 'mulcher' ? 0 : 0.2 }),
     M.tiller ? new Tiller(M.tiller, -3.6 * g, M.best) : undefined);
     this.id = id; this.model = model; this.make = M; this.name = M.name; this.kind = M.kind; this.size = g;
     for (const b of this.bars) { b.x0 *= g; b.x1 *= g; b.z0 *= g; b.z1 *= g; b.r *= g; }
@@ -457,7 +488,7 @@ export class Truck extends Machine {
       ],
       squash: SQUASH_TRUCK, damping: 0.42, units: 4, unitMass: (170 * M.mass) / 2700, gripLong: 0.46, gripSide: 0.52, sinkDrag: 0.75, roll: 0.022, level: 2.4 * g,
     }, 0.62, 480,
-    new Blade({ half: M.blade, z: 3.0 * g, height: M.height, lo: -0.5, hi: 0.4, down: -0.5, up: 0.3, yaw: 0.5, scrape: true }));
+    new Blade({ half: M.blade, z: 3.0 * g, height: M.height, lo: -0.5, hi: 0.4, down: -0.5, up: 0.3, yaw: 0.5, scrape: true, tilt: 0.12 }));
     this.id = id; this.model = model; this.make = M; this.name = M.name; this.size = g;
     for (const b of this.bars) { b.x0 *= g; b.x1 *= g; b.z0 *= g; b.z1 *= g; b.r *= g; }
   }
@@ -537,7 +568,7 @@ export class Sled extends Machine {
         { x: 0.4, y: 0.35, z: 1.5, unit: -1, mu: 0.3 }, { x: -0.4, y: 0.35, z: 1.5, unit: -1, mu: 0.3 }, { x: 0, y: 0.45, z: -1.5, unit: -1, mu: 0.3 },
         ...hull(1, [[0.45, 0.4, 0.8], [0.4, 0.75, 0.5], [0.3, 0.75, -0.9]]),
       ],
-      squash: SQUASH_SLED, damping: 0.55, units: 2, unitMass: 26, gripLong: 1.15, gripSide: 0.95, sinkDrag: 0.30, roll: 0.03, level: 0.9,
+      squash: SQUASH_SLED, damping: 0.55, units: 2, unitMass: 26, gripLong: 1.15, gripSide: 0.95, sinkDrag: 0.30, roll: 0.03, level: 1.1,
     }, 0.45, 460, new Blade({ half: 0.2, z: 1.2, height: 0.1, lo: 0.5, hi: 0.5, down: 0.5, up: 0.5, yaw: 0, scrape: false }));
     this.id = id; this.model = 'sled';
   }

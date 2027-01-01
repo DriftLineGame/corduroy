@@ -112,6 +112,8 @@ export class SnowGrid {
   height(x: number, z: number): number {
     return this.sample(this.surface, x, z) + this.fine.height(x, z);
   }
+  /** Height of the ground under the snow. */
+  floor(x: number, z: number): number { return this.sample(this.surface, x, z) - this.sample(this.depth, x, z); }
   /** Snow depth at a point, piles and ruts included. */
   depthAt(x: number, z: number): number {
     return Math.max(0, this.sample(this.depth, x, z) + this.fine.height(x, z));

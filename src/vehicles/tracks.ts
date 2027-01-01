@@ -56,7 +56,7 @@ export class TrackBelts {
   }
 
   /** Distances the left and right belts have run, metres. */
-  update(left: number, right: number): void {
+  update(left: number, right: number, sag?: (side: number, f: number) => number): void {
     const p = this.path, step = p.len / this.links;
     for (let side = 0; side < 2; side++) {
       const travel = side ? right : left;
@@ -66,8 +66,10 @@ export class TrackBelts {
       for (let i = 0; i < this.links; i++, d += step) {
         while (k < p.n - 2 && p.s[k + 1] < d) k++;
         const t = (d - p.s[k]) / (p.s[k + 1] - p.s[k] || 1);
-        const f = p.f[k] + (p.f[k + 1] - p.f[k]) * t, z = p.z[k] + (p.z[k + 1] - p.z[k]) * t;
-        const a = Math.atan2(p.z[k + 1] - p.z[k], p.f[k + 1] - p.f[k]);
+        const f = p.f[k] + (p.f[k + 1] - p.f[k]) * t, z0 = p.z[k] + (p.z[k + 1] - p.z[k]) * t;
+        // the run on the snow bends with the wheels that press it down
+        const low = sag ? Math.max(0, Math.min(1, (0.42 - z0) / 0.3)) : 0, z = low ? z0 + sag!(side, f) * low : z0;
+        const a = Math.atan2(p.z[k + 1] - p.z[k] + (low ? (sag!(side, p.f[k + 1]) - sag!(side, p.f[k])) * low : 0), p.f[k + 1] - p.f[k]);
         // link +Y must point away from the wheels; hull runs counter-clockwise seen from +X... outward is down on the ground run
         this.q.setFromAxisAngle(this.X, -(a + Math.PI));
         this.m.compose(this.pos.set(side ? this.trackX : -this.trackX, z, f), this.q, this.one);

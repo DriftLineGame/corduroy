@@ -5,7 +5,7 @@ import { type Paint, glassLook, glassMaterial, lampMaterial, machineMaterial, ty
 import { shadowStandIns } from '../render/casters';
 import { TrackBelts } from './tracks';
 import type { CamView, MachineView } from './view';
-import { CATS, type Machine, type Snowcat } from '../sim/machines';
+import { CATS, SQUASH_CAT, type Machine, type Snowcat } from '../sim/machines';
 
 /** Numbers shared with tools/blender/snowcat.py. */
 export const CAT = {
@@ -130,6 +130,7 @@ export class SnowcatModel implements MachineView {
       for (let i = 0; i < 5; i++) this.spin.push([this.find(`wheel_${s}${i}`), side, CAT.wheels[i][2]]);
       this.spin.push([this.find(`idler_${s}`), side, CAT.idler[2]], [this.find(`sprocket_${s}`), side, CAT.sprocket[2]]);
     }
+    for (const s of ['L', 'R']) for (let i = 0; i < 5; i++) this.road.push(this.find(`wheel_${s}${i}`));
     const at = (n: string) => this.find(n).position.toArray().map((v) => v * g) as [number, number, number];
     this.views = [
       { name: 'Chase', kind: 'chase' },
@@ -168,17 +169,18 @@ export class SnowcatModel implements MachineView {
 
   /** Everything that moves, set from the simulation each frame. */
   pose(p: {
-    left: number; right: number; bladeLift: number; bladeYaw: number; bladePitch: number; tillerLift: number; rotor: number;
+    left: number; right: number; bladeLift: number; bladeYaw: number; bladePitch: number; bladeTilt: number; tillerLift: number; tillerTip: number; tillerRoll: number; rotor: number;
     steer: number; throttle: number; rpm: number; temp: number; fuel: number; wipers: number; dt: number;
   }): void {
-    this.belts.update(p.left, p.right);
+    this.belts.update(p.left, p.right, this.sag);
     for (const [o, side, r] of this.spin) o.rotation.x = (side ? p.right : p.left) / r;
+    for (let i = 0; i < 10; i++) { const o = this.road[i]; o.position.y = (o.userData.y0 ??= o.position.y) + this.ride[i]; }
     const arm = this.find('blade_arm'), blade = this.find('blade');
     arm.rotation.x = -p.bladeLift;
-    blade.rotation.set(p.bladeLift + p.bladePitch, p.bladeYaw, 0, 'YXZ');
+    blade.rotation.set(p.bladeLift + p.bladePitch, p.bladeYaw, p.bladeTilt, 'YXZ');
     this.find('tiller_arm').rotation.x = p.tillerLift;
-    this.find('tiller').rotation.x = -p.tillerLift * 0.55;
-    this.find('flap').rotation.x = p.tillerLift * 0.4;
+    this.find('tiller').rotation.set(p.tillerTip, 0, p.tillerRoll);
+    this.find('flap').rotation.x = Math.max(0, p.tillerLift) * 0.4;
     this.find('rotor').rotation.x = p.rotor;
     this.find('stick_L').rotation.x = 0.16 * (p.throttle + p.steer);
     this.find('stick_R').rotation.x = 0.16 * (p.throttle - p.steer);
@@ -192,18 +194,36 @@ export class SnowcatModel implements MachineView {
     turnWiper(this.find('wiper_R'), 0.404, 0.915, w);
   }
 
+  /** Road wheels, model left first, and how far each has swung up on its arm, metres. */
+  private readonly road: THREE.Object3D[] = [];
+  private readonly ride = new Float32Array(10);
+  private readonly sag = (side: number, f: number): number => {
+    const W = CAT.wheels, r = this.ride, o = side * 5;
+    if (f <= W[0][0]) return r[o] * Math.max(0, 1 - (W[0][0] - f) / 0.6);
+    for (let i = 1; i < 5; i++) if (f <= W[i][0]) { const t = (f - W[i - 1][0]) / (W[i][0] - W[i - 1][0]), s = t * t * (3 - 2 * t); return r[o + i - 1] * (1 - s) + r[o + i] * s; }
+    return r[o + 4] * Math.max(0, 1 - (f - W[4][0]) / 0.6);
+  };
+
   sync(m: Machine, dt: number, ground: number): void {
     const c = m.controls, b = m.blade, t = m.tiller, g = this.size;
     m.body.at(0, 0, 0, this.root.position);
     this.root.quaternion.copy(m.body.q);
     this.weather.update(this.root, m, this.wipers, dt);
+    // every road wheel hangs on its own sprung arm, so the belt lies in the hollows and over the humps
+    const k = dt ? Math.min(1, dt * 22) : 1;
+    for (let i = 0; i < 10; i++) {
+      const pen = m.body.pen[(i < 5 ? 7 : 0) + (i % 5)], up = pen > 0 ? Math.max(-0.09, Math.min(0.1, pen - SQUASH_CAT)) : -0.09;
+      this.ride[i] += (up / g - this.ride[i]) * k;
+    }
     this.rotor -= dt * (t?.drop ?? 0) * 26 * (0.35 + m.rpm);
     if (this.drum) { this.drum.position.y = Math.max(b.set, ground) / g + 0.02; this.drumRotor!.rotation.x += dt * (m as Snowcat).spin * 38; }
-    const lift = Math.max(b.set, ground);
+    const lift = Math.max(b.set, ground), drop = t?.drop ?? 0, tip = (t?.pitch ?? 0) * -drop;
+    // the arm swings until the bar sits at the height it floats at; the bar then turns on the hitch to lie on the snow
+    const arm = (1 - drop) * 0.42 + Math.asin(Math.max(-0.75, Math.min(0.85, ((t?.ride ?? 0) * drop) / g - 0.55 * Math.sin(tip))));
     // -x is the machine's right, so the right track drives the belt the model calls left
     this.pose({
-      left: m.travel[1] / g, right: m.travel[0] / g, bladeLift: Math.asin(Math.max(-0.5, Math.min(0.85, (lift / g + 0.02) / 1.2))), bladeYaw: b.yaw, bladePitch: 0,
-      tillerLift: (1 - (t?.drop ?? 0)) * 0.42, rotor: this.rotor, steer: -c.steer, throttle: c.throttle - c.brake, rpm: m.rpm, temp: 0.46 + m.strain * 0.12, fuel: m.fuel, wipers: this.weather.sweep, dt,
+      left: m.travel[1] / g, right: m.travel[0] / g, bladeLift: Math.asin(Math.max(-0.5, Math.min(0.85, (lift / g + 0.02) / 1.2))), bladeYaw: b.yaw, bladePitch: 0, bladeTilt: b.tilt,
+      tillerLift: arm, tillerTip: tip - arm * (0.55 + 0.45 * drop), tillerRoll: (t?.roll ?? 0) * drop, rotor: this.rotor, steer: -c.steer, throttle: c.throttle - c.brake, rpm: m.rpm, temp: 0.46 + m.strain * 0.12, fuel: m.fuel, wipers: this.weather.sweep, dt,
     });
   }
 }
