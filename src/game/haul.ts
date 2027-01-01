@@ -63,7 +63,7 @@ export class Haul {
       if (this.move?.uid === d.uid) continue;
       const m = g.machines.find((o) => o.id === d.uid);
       T.world(0, TRAILER.deck, this.mid(d), this.v);
-      if (m) this.pin(m, this.v, T.q); else { const o = R.guns.find((q) => q.uid === d.uid); if (o) { o.x = this.v.x; o.z = this.v.z; o.yaw = T.yaw; } }
+      if (m) this.pin(m, this.v, T.q); else { const o = R.guns.find((q) => q.uid === d.uid); if (o) { o.x = this.v.x; o.z = this.v.z; o.yaw = o.at = T.yaw; } }
     }
     const v = this.view;
     for (const k of g.views.keys()) if (g.machines[k]?.kind === 'truck') v.fit(g.views[k].root);

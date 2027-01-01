@@ -10,6 +10,7 @@ import type { RiderKind } from './rider';
 import type { World } from './world';
 import type { Resort } from '../resort/resort';
 import type { Chair } from './base';
+import { rest } from './tow';
 
 type State = 'path' | 'tickets' | 'line' | 'load' | 'wait' | 'chair' | 'ski' | 'stand' | 'gone';
 interface One {
@@ -280,8 +281,8 @@ export class Life {
 
   // ------------------------------------------------------------------ drawing
   /** One person, posed from what they are doing. */
-  figure(kind: RiderKind, x: number, y: number, z: number, yaw: number, pose: string, seed: number, close: boolean): void {
-    const f = this.fig; f.kind = kind; f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.a = f.b = row[kind][pose] ?? 0; f.t = 0; f.seed = seed; f.gx = f.gz = 0;
+  figure(kind: RiderKind, x: number, y: number, z: number, yaw: number, pose: string, seed: number, close: boolean, gx = 0, gz = 0): void {
+    const f = this.fig; f.kind = kind; f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.a = f.b = row[kind][pose] ?? 0; f.t = 0; f.seed = seed; f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8);
     this.crowd.put(f, close);
   }
   /** Riders slide along boxes and rails, and fly a little off jumps that are in shape. */
@@ -333,8 +334,9 @@ export class Life {
       this.crowd.put(f, d2 < 30 * 30);
     }
     this.staff(eye);
-    for (const c of this.cars) this.gear.put(c.kind, c.x, g.height(c.x, c.z), c.z, c.yaw, (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2 < 42 * 42, 0, c.color);
+    for (const c of this.cars) { rest(g, c.x, c.z, c.yaw, 0.74, 1.3, 0, this.at, this.q); this.at.y += 0.005; this.gear.set(c.kind, this.at, this.q, c.color); }
   }
+  private readonly at = new THREE.Vector3(); private readonly q = new THREE.Quaternion();
   /** Height of the rope at a chair, for sound and signs. */
   rope(d: number): number { return ropeAt(this.w.base.line, d).y; }
 }

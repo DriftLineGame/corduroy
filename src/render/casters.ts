@@ -23,6 +23,20 @@ export async function rough(src: THREE.BufferGeometry, keep: number, error = 0.0
   return g;
 }
 
+/** A lighter copy whose surface is nowhere more than 'off' metres from the real one. Past the distance where that is under a pixel, the change cannot be seen. */
+export async function lean(src: THREE.BufferGeometry, off: number): Promise<THREE.BufferGeometry> {
+  await MeshoptSimplifier.ready;
+  const p = src.getAttribute('position') as THREE.BufferAttribute, nn = src.getAttribute('normal') as THREE.BufferAttribute, xyz = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { xyz.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3); nor.set([nn.getX(i), nn.getY(i), nn.getZ(i)], i * 3); }
+  const idx = src.index ? Uint32Array.from(src.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
+  let out = MeshoptSimplifier.simplifyWithAttributes(idx, xyz, 3, nor, 3, [0.01, 0.01, 0.01], null, 36, off, ['ErrorAbsolute', 'Prune'])[0];
+  if (out.length < 12) out = idx;
+  const g = new THREE.BufferGeometry();
+  for (const k in src.attributes) g.setAttribute(k, src.getAttribute(k));
+  g.setIndex(new THREE.BufferAttribute(out, 1)); g.boundingSphere = src.boundingSphere; g.boundingBox = src.boundingBox;
+  return g;
+}
+
 /**
  * Shadows do not need every bolt. Give each solid mesh under root a rough copy that only the
  * shadow cameras see (layers 1 and 2), and stop the full mesh from casting.

@@ -1,0 +1,38 @@
+// Tows the light tower, a snow gun and the stuck car behind each machine, and pushes the tower by hand. node tools/play/tow.cjs OUTDIR truck|cat|sled|foot|car|hurt|skis
+(async () => {
+  const [out, who = 'truck'] = process.argv.slice(2), g = await require('./pad.cjs')({ size: process.env.SIZE || '1000x600', preset: process.env.PRESET || 'medium' }), bad = [];
+  const ok = (v, ...m) => { console.log(v ? 'ok  ' : 'FAIL', ...m); if (!v) bad.push(m.join(' ')); };
+  const wait = (ms) => g.p.waitForTimeout(ms), act = () => g.ev('game.hill.act?.text ?? ""');
+  // a picture from beside what is being towed, without leaving the machine
+  const shot = async (name, a, d, h, pitch = -0.1, f = 1.2) => { await g.ev(([a, d, h, pitch, f]) => { const L = game.hill.load ?? game.hill.resort.s.towers[0], y = L.yaw ?? L.at ?? 0, x = L.x + Math.sin(y) * f, z = L.z + Math.cos(y) * f, k = y + a, c = game.camera; game.peek = () => { c.position.set(x + Math.sin(k) * d, game.world.snow.height(L.x, L.z) + h, z + Math.cos(k) * d); c.rotation.set(pitch, k, 0, 'YXZ'); c.updateMatrixWorld(true); }; }, [a, d, h, pitch, f]); await wait(250); await g.shot(`${out}/${name}.jpg`); await g.ev(() => { game.peek = null; }); };
+  await g.toTitle(); await g.ev(() => { const P = game.place; game.place = function (dt) { P.call(this, dt); game.peek?.(); }; });
+  await g.ev(async () => { game.menus.clear(); await game.found('1', 'normal', {}, false, 7); game.clock.hour = 10; game.timeJumped(); game.hill.resort.s.towers.push({ uid: 't1', x: 96, z: 244 }); game.hill.stale = true;
+    const s = game.world.snow; for (let j = 0; j < 90; j++) for (let i = 0; i < 90; i++) { const x = -50 + i * 2, z = 180 + j * 1, k = Math.round((z + 1152) / 2) * 1153 + Math.round((x + 1152) / 2); if (s.depth[k] !== undefined) { s.depth[k] = 0.25; s.density[k] = 420; s.surface[k] = s.terrain.h[k] + 0.25; } } s.markAll?.(); });
+  await wait(300);
+  if (who === 'foot') {
+    await g.ev(() => { const t = game.hill.resort.s.towers[0]; game.at = -2; game.select(); game.folk.all[0].sim.place(t.x + 2.2, t.z + 1, -2); }); await wait(500);
+    ok(/Move the light tower/.test(await act()), 'prompt on foot:', await act()); await g.tap('triangle'); await wait(900); await shot('foot-1', 1.5, 6, 1.9, -0.08, 0.6);
+    const a = await g.ev(() => { const L = game.hill.load; return [L.x, L.z]; }); await g.axes(0, -1, 0, 0); await wait(2600); await shot('foot-2', 2.3, 6, 1.9, -0.08, 0.6); await g.axes(0, 0, 0, 0); const b = await g.ev(() => { const L = game.hill.load, p = game.who.sim.p; return [L.x, L.z, Math.hypot(L.x - p.x, L.z - p.z)]; });
+    ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 2 && b[2] > 2 && b[2] < 3, `pushed ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(1)} m, held at ${b[2].toFixed(2)} m`); await g.tap('triangle'); await wait(300); ok(!(await g.ev('!!game.hill.load')), 'put down');
+    await g.ev(() => { const h = game.hill; for (let i = 0; i < 60; i++) { h.step = 0.1; h.draw(game.camera.position); } }); await shot('foot-3', 0.8, 11, 3, 0.05, 0);
+  } else if (who === 'hurt' || who === 'skis') {
+    await g.ev(async (w) => { const { RUNS } = await import('/src/world/layout.ts'), P = RUNS.find((r) => r.id === 'green').pts, at = P[Math.floor(P.length * 0.6)]; const R = game.hill.resort, [x, z] = at, s = game.world.snow; R.s.event = { kind: 'rescue', run: 'green', x, z, until: R.s.t + 9, prize: 1, state: 'on' }; if (w === 'skis') { game.at = -3; game.select(); game.who.sim.place(x + 3, z, 0); } else { const k = game.machines.findIndex((m) => m.kind === 'sled'), m = game.machines[k]; window.K = k; game.at = k; m.place(x + 4, z + 2, 0.4); m.settle(); m.hand = true; game.select(); } game.hints(); }, who); await wait(700);
+    ok(/Load the hurt/.test(await act()), 'prompt:', await act());
+    await g.tap('triangle'); await wait(2200); await shot(`${who}-1`, 1.5, 4.5, 1.5, -0.15, 0.8); await g.ev(() => { if (game.at < 0) { const p = game.who.sim; p.v.set(Math.sin(p.facing) * 4, 0, Math.cos(p.facing) * 4); } });
+    if (who === 'hurt') await g.btn('r2', 0.7); const a = await g.ev(() => [game.hill.load.x, game.hill.load.z]); await wait(1500); await g.axes(0.6, 0, 0, 0); await wait(900); await shot(`${who}-2`, 1.9, 5, 2, -0.2, 0.8); await g.axes(0, 0, 0, 0); await g.btn('r2', 0);
+    const b = await g.ev(() => { const W = game.hill.tow, c = W.cart, s = game.world.snow; return [W.cart.p.x, W.cart.p.z, c.p.y - s.height(c.p.x, c.p.z)]; }); ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 2 && Math.abs(b[2]) < 0.2, `sledged ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(1)} m, ${b[2].toFixed(2)} m off the snow`);
+  } else {
+    await g.ev((w) => { const car = w === 'car', k = game.machines.findIndex((m) => m.kind === (car ? 'truck' : w)), m = game.machines[k], R = game.hill.resort; window.K = k; let t = R.s.towers[0];
+      if (car) { R.s.event = t = { kind: 'tow', run: '', x: 20, z: 196, until: R.s.t + 9, prize: 1, state: 'on' }; }
+      const h = 1.2; game.at = k; m.place(t.x + Math.sin(h) * (car ? 7 : w === 'sled' ? 4.5 : 8), t.z + Math.cos(h) * (car ? 7 : w === 'sled' ? 4.5 : 8), h); m.settle(); m.body.v.set(0, 0, 0); m.hand = true; game.select(); game.hints(); }, who); await wait(700);
+    if (!/^Hook up/.test(await act())) { console.log('     backing up:', await act()); await g.btn('l2', 0.5); let n = 0; while (n++ < 60 && !/^Hook up/.test(await act())) await wait(80); await g.btn('l2', 0); await g.btn('r2', 0); await wait(900); }
+    ok(/^Hook up/.test(await act()), 'prompt:', await act()); await g.tap('triangle'); await wait(2600); await g.ev(() => { const h = game.hill; for (let i = 0; i < 30; i++) { h.step = 0.1; h.draw(game.camera.position); } });
+    const gap = () => g.ev(() => { const W = game.hill.tow, m = game.machines[K], c = W.cart, e = c.eye({ x: 0, z: 0 }), v = game.camera.position.clone(), b = m.kind === 'truck' ? m.body.at(0, 0.46 * m.size, -2.92 * m.size, v) : m.kind === 'sled' ? m.body.at(0, 0.44, -1.72, v) : m.body.at(0, 0.48 * m.size, -4.72 * m.size, v); const y = c.world(0, c.T.eyeHigh, c.T.eye, v.clone()).y; return [Math.hypot(e.x - b.x, e.z - b.z), Math.abs(y - b.y), c.yaw - m.body.heading]; });
+    let q = await gap(); ok(q[0] < 0.05 && q[1] < 0.12, 'on the hook, off by', q.map((v) => v.toFixed(3)).join()); await shot(`${who}-1`, 1.45, 5.2, 1.5, -0.1, 2); await shot(`${who}-2`, 0.5, 4.6, 1.7, -0.22, 2);
+    const a = await g.ev(() => [game.hill.load.x, game.hill.load.z]); await g.btn('r2', 0.8); await wait(2200); await g.axes(0.7, 0, 0, 0); await wait(1300); q = await gap(); await shot(`${who}-3`, 1.9, 8, 3.2, -0.25, 2); await g.shot(`${out}/${who}-4.jpg`); await g.btn('r2', 0); await g.axes(0, 0, 0, 0);
+    const b = await g.ev(() => [game.hill.load?.x ?? 0, game.hill.load?.z ?? 0]); ok(q[0] < 0.08 && Math.hypot(a[0] - b[0], a[1] - b[1]) > 4, `towed ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(0)} m, off by`, q.map((v) => v.toFixed(3)).join());
+    await g.btn('l2', 1); await wait(900); await g.btn('l2', 0); await g.ev(() => { const m = game.machines[K]; m.body.v.set(0, 0, 0); m.hand = true; }); await wait(500); ok(/^Unhook/.test(await act()), await act()); await g.tap('triangle'); await wait(400); ok(!(await g.ev('!!game.hill.load')), 'let go');
+    if (who !== 'car') { await g.ev(() => { const h = game.hill; for (let i = 0; i < 60; i++) { h.step = 0.1; h.draw(game.camera.position); } }); await shot(`${who}-5`, 0.9, 10, 3, 0.06, 0); }
+  }
+  console.log('logs', g.logs.length ? g.logs.slice(0, 5) : 'clean', '| failures', bad.length); await g.close(); process.exit(bad.length ? 1 : 0);
+})().catch((e) => { console.log('ERR', e.stack.slice(0, 400)); process.exit(1); });

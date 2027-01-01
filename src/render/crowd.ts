@@ -9,7 +9,7 @@ const { Fn, attribute, cameraViewMatrix, clamp, cos, float, hash, int, ivec2, mi
 export const POSES: Record<RiderKind, string[]> = {
   ski: ['glide', 'left', 'right', 'wedge', 'stand', 'chair', 'tuck', 'look', 'lie'],
   board: ['glide', 'left', 'right', 'wedge', 'stand', 'chair', 'tuck', 'look'],
-  foot: ['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'stand', 'look'],
+  foot: ['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'stand', 'look', 'lie'],
 };
 const shape = (kind: RiderKind, name: string): Pose => {
   const p = stand(), S = (o: Partial<Pose>) => Object.assign(p, o);

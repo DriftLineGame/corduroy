@@ -33,21 +33,35 @@ def wheel(c, r, w, p, side):
     tyre(c, r, w, p, rubber, rimm if p.startswith('car') else steel, side, lugs=0, verts=28)
 
 
+def coupler(f, z, p, k=1):
+    """Ball coupler at the front of a tongue, its cup over (0, f, z), with a latch and two safety chains."""
+    s = lambda v: v * k
+    lathe([(0, s(.045)), (s(.034), s(.042)), (s(.05), s(.02)), (s(.052), s(-.035)), (s(.046), s(-.04)), (s(.042), s(.01)), (0, s(.03))], (0, f, z), (0, 0, 1), galv, p, 20)
+    prism([(f - s(.34), z - s(.03)), (f - s(.02), z - s(.03)), (f - s(.01), z + s(.035)), (f - s(.16), z + s(.05)), (f - s(.34), z + s(.04))], -s(.038), s(.038), galv, p, .006)
+    tube([(0, f - s(.06), z + s(.05)), (0, f - s(.10), z + s(.10)), (0, f - s(.24), z + s(.085))], s(.009), red, p, 7, s(.02))
+    for x in (-1, 1):
+        for i in range(14):
+            t = i / 13; q = (x * s(.05 + .05 * math.sin(t * math.pi)), f - s(.30) + s(.30) * t, z - s(.05) - s(.11) * math.sin(t * math.pi))
+            lathe([(s(.013), s(-.005)), (s(.019), 0), (s(.013), s(.005)), (s(.008), 0), (s(.013), s(-.005))], q, (1, 0, .9) if i % 2 else (0, .9, 1), steel, p, 7)
+
+
 # ---------------------------------------------------------------- snow gun: a big ducted fan on a towable frame
 def gun(name, paint, k, old):
-    B = part(name); H = part(name + '_head', (0, 0, 1.55 * k), name)
+    B = part(name); H = part(name + '_head', (0, 0, 1.55 * k), name); L = part(name + '_legs')
     s = lambda v: v * k
     # A-frame trailer with a tow eye at the front and a screw jack
     for x in (-1, 1):
         tube([(x * s(.52), s(-.75), s(.42)), (x * s(.52), s(.35), s(.42)), (x * s(.06), s(1.35), s(.40))], s(.04), dark, B, 8, s(.12), 4)
         wheel((x * s(.70), s(-.25), s(.30)), s(.30), s(.20), B, x)
         prism([(s(-.36), s(.28)), (s(-.14), s(.28)), (s(-.20), s(.44)), (s(-.30), s(.44))], x * s(.50) - .02, x * s(.50) + .02, dark, B, .006)
-        tube([(x * s(.52), s(-.72), s(.42)), (x * s(.78), s(-1.05), s(.05))], s(.025), steel, B, 7, 0)
-        cyl(s(.07), (x * s(.78), s(-1.05), 0), (x * s(.78), s(-1.05), s(.03)), steel, B, 14, .004)
+        tube([(x * s(.52), s(-.72), s(.42)), (x * s(.78), s(-1.05), s(.05))], s(.025), steel, L, 7, 0)
+        cyl(s(.07), (x * s(.78), s(-1.05), 0), (x * s(.78), s(-1.05), s(.03)), steel, L, 14, .004)
     cyl(s(.045), (-s(.7), s(-.25), s(.30)), (s(.7), s(-.25), s(.30)), steel, B, 10, 0)
-    lathe([(s(.045), -s(.02)), (s(.08), -s(.02)), (s(.08), s(.02)), (s(.045), s(.02)), (s(.045), -s(.02))], (0, s(1.42), s(.40)), (0, 0, 1), steel, B, 16)
-    cyl(s(.03), (0, s(1.12), 0), (0, s(1.12), s(.72)), steel, B, 10, .003)
-    cyl(s(.09), (0, s(1.12), 0), (0, s(1.12), s(.03)), steel, B, 14, .004)
+    box((s(.09), s(.26), s(.08)), (0, s(1.40), s(.40)), dark, B, bevel=.008)
+    coupler(s(1.66), s(.40), B, k)
+    cyl(s(.03), (0, s(1.12), 0), (0, s(1.12), s(.78)), steel, L, 12, .003)
+    lathe([(0, 0), (s(.09), 0), (s(.09), s(.016)), (s(.04), s(.03)), (0, s(.03))], (0, s(1.12), 0), (0, 0, 1), steel, L, 18)
+    cyl(s(.042), (0, s(1.12), s(.30)), (0, s(1.12), s(.56)), dark, B, 14, .004)
     # column, control box and compressor
     lathe([(0, 0), (s(.16), 0), (s(.13), s(.10)), (s(.09), s(.16)), (s(.09), s(.92)), (s(.13), s(.98)), (s(.13), s(1.05)), (0, s(1.05))], (0, 0, s(.42)), (0, 0, 1), paint, B, 20)
     box((s(.62), s(.36), s(.46)), (0, s(-.62), s(.72)), paint, B, bevel=.02)
@@ -111,31 +125,82 @@ box((.30, .14, .42), (.18, .28, 1.30), galv, Hy, bevel=.012)
 box((.20, .012, .10), (.18, .355, 1.42), yellow, Hy, bevel=.003)
 prism([(.20, 1.92), (.24, 1.92), (.24, 2.24), (.20, 2.24)], -.02, .38, red, Hy, .004)
 
-# ---------------------------------------------------------------- light tower
+# ---------------------------------------------------------------- light tower: trailer, legs that lift, and a mast that telescopes and folds
 T = part('tower')
 for x in (-1, 1):
-    tube([(x * .55, -.8, .46), (x * .55, .5, .46), (x * .05, 1.5, .44)], .04, dark, T, 8, .12, 4)
-    wheel((x * .74, -.15, .33), .33, .20, T, x)
-    tube([(x * .55, .45, .46), (x * 1.05, .75, .06)], .025, steel, T, 7, 0)
-    tube([(x * .55, -.75, .46), (x * 1.05, -1.05, .06)], .025, steel, T, 7, 0)
-    for f in (.75, -1.05):
-        cyl(.09, (x * 1.05, f, 0), (x * 1.05, f, .04), steel, T, 14, .004)
-cyl(.045, (-.74, -.15, .33), (.74, -.15, .33), steel, T, 10, 0)
-box((.98, 1.10, .62), (0, -.18, .82), yellow, T, bevel=.035)
-box((.70, .015, .40), (0, -.735, .84), dark, T, bevel=.01)
-for i in range(6):
-    box((.62, .02, .018), (0, -.742, .70 + i * .055), galv, T, bevel=.003)
-cyl(.045, (.30, -.50, 1.12), (.30, -.50, 1.32), dark, T, 12, .004)
-box((.34, .02, .26), (.505, -.1, .88), galv, T, rot=(0, 0, 90), bevel=.006)
-for k, (a, b, r) in enumerate(((.5, 2.9, .075), (2.8, 5.0, .058), (4.9, 6.9, .042))):
-    cyl(r, (0, .50, a), (0, .50, b), galv, T, 14, .006)
-    if k: lathe([(r, 0), (r + .03, 0), (r + .03, .05), (r, .05)], (0, .50, a), (0, 0, 1), dark, T, 16)
-box((1.35, .06, .06), (0, .50, 6.92), galv, T, bevel=.008)
-box((.95, .06, .06), (0, .50, 6.50), galv, T, bevel=.008)
-for x, z in ((-.52, 6.92), (-.18, 6.92), (.18, 6.92), (.52, 6.92), (-.34, 6.50), (.34, 6.50)):
-    lamp((x, .56, z - .10), (x * .4, .8, -.5), .13, lens, T, trimm, depth=.12) if 0 else None
-    box((.27, .10, .22), (x, .60, z - .13), trimm, T, rot=(-28, 0, x * -20), bevel=.012)
-    box((.23, .012, .18), (x, .655, z - .155), lens, T, rot=(-28, 0, x * -20), bevel=.004)
+    tube([(x * .55, -.95, .46), (x * .55, .62, .46), (x * .07, 1.62, .46)], .042, dark, T, 10, .14, 5)
+    wheel((x * .76, -.15, .33), .33, .20, T, x)
+    # mudguards, and the sockets the legs slide through
+    fe = [(-.15 + .42 * math.cos(a), .33 + .42 * math.sin(a)) for a in [math.radians(20 + i * 17.5) for i in range(9)]]
+    prism(fe + [(f, z - .022) for f, z in reversed(fe)], x * .76 - .13, x * .76 + .13, dark, T, .004)
+    for f in (.66, -.90):
+        box((.16, .12, .12), (x * .60, f, .46), dark, T, bevel=.01)
+    box((.05, .012, .05), (x * .46, -.985, .56), tail, T, bevel=.004)
+cyl(.045, (-.74, -.15, .33), (.74, -.15, .33), steel, T, 12, 0)
+tube([(-.55, -.95, .46), (.55, -.95, .46)], .042, dark, T, 10, 0)
+box((.10, .36, .09), (0, 1.66, .46), dark, T, bevel=.01)
+coupler(1.95, .46, T)
+# generator housing: a bevelled shell with doors, hinges, latches, louvres and a lifting eye
+box((1.02, 1.16, .66), (0, -.28, .86), yellow, T, bevel=.05, seg=3)
+box((1.06, 1.20, .05), (0, -.28, 1.20), yellow, T, bevel=.02)
+for x in (-1, 1):
+    box((.014, .50, .48), (x * .512, -.52, .86), yellow, T, bevel=.006)
+    box((.014, .46, .48), (x * .512, -.01, .86), yellow, T, bevel=.006)
+    box((.02, .03, .09), (x * .524, -.27, .86), dark, T, bevel=.004)
+    for z in (.70, 1.02):
+        cyl(.012, (x * .522, -.77, z - .03), (x * .522, -.77, z + .03), steel, T, 8, 0)
+    for i in range(7):
+        box((.016, .32, .02), (x * .520, -.50, .72 + i * .034), dark, T, rot=(0, x * 20, 0), bevel=.003)
+box((.72, .015, .44), (0, -.868, .87), dark, T, bevel=.01)
+for i in range(8):
+    box((.64, .03, .014), (0, -.876, .70 + i * .048), galv, T, rot=(28, 0, 0), bevel=.003)
+tube([(.30, -.62, 1.20), (.30, -.62, 1.38), (.30, -.72, 1.42)], .03, steel, T, 12, .03)
+lathe([(.03, -.008), (.05, 0), (.03, .008), (.022, 0), (.03, -.008)], (0, -.28, 1.26), (1, 0, 0), steel, T, 18)
+box((.30, .014, .22), (.20, .306, .92), galv, T, bevel=.006)
+for i in range(4):
+    cyl(.018, (.10 + i * .065, .312, .96), (.10 + i * .065, .335, .96), red if i == 0 else dark, T, 12, .003)
+cyl(.05, (.20, .31, .86), (.20, .322, .86), trimm, T, 20, .002)
+# the post the mast turns on, its winch, and the rest it lies on for the road
+for x in (-1, 1):
+    prism([(.40, .46), (.66, .46), (.60, 1.42), (.46, 1.42)], x * .115 - .012, x * .115 + .012, dark, T, .006)
+    prism([(-.86, 1.20), (-.78, 1.20), (-.78, 1.40), (-.86, 1.40)], x * .10 - .012, x * .10 + .012, dark, T, .005)
+cyl(.03, (-.17, .53, 1.36), (.17, .53, 1.36), steel, T, 14, .004)
+cyl(.06, (-.20, .62, .98), (-.13, .62, .98), steel, T, 18, .006)
+tube([(-.21, .62, .98), (-.25, .62, .98), (-.25, .72, 1.08), (-.32, .72, 1.08)], .011, steel, T, 7, .02)
+Tj = part('tower_jack')  # down when it stands, up on the road
+cyl(.032, (0, 1.38, .02), (0, 1.38, .84), steel, Tj, 14, .004); lathe([(0, 0), (.10, 0), (.10, .018), (.04, .035), (0, .035)], (0, 1.38, 0), (0, 0, 1), steel, Tj, 20)
+tube([(0, 1.38, .84), (.09, 1.38, .84), (.09, 1.38, .92)], .010, dark, Tj, 7, .02)
+cyl(.045, (0, 1.38, .36), (0, 1.38, .62), dark, T, 16, .005)
+Tl = part('tower_legs')
+for x in (-1, 1):
+    for f in (.66, -.90):
+        box((.62, .085, .085), (x * .92, f, .46), galv, Tl, bevel=.008)
+        cyl(.030, (x * 1.20, f, .02), (x * 1.20, f, .78), steel, Tl, 14, .004)
+        cyl(.045, (x * 1.20, f, .34), (x * 1.20, f, .60), dark, Tl, 16, .005)
+        lathe([(0, 0), (.13, 0), (.13, .016), (.045, .034), (0, .034)], (x * 1.20, f, 0), (0, 0, 1), steel, Tl, 20)
+        tube([(x * 1.20, f, .78), (x * 1.27, f, .78), (x * 1.27, f, .86)], .010, dark, Tl, 7, .02)
+# mast sections, each standing on its own pivot: they slide into each other, and the lot folds back about the pin
+m0 = part('tower_m0', (0, .53, 1.36)); m1 = part('tower_m1', (0, .53, 1.36)); m2 = part('tower_m2', (0, .53, 1.36))
+for p_, r, a, b in ((m0, .075, 1.20, 3.10), (m1, .058, 1.28, 3.16), (m2, .042, 1.36, 3.22)):
+    cyl(r, (0, .53, a), (0, .53, b), galv, p_, 20, .005)
+    lathe([(r, -.06), (r + .018, -.06), (r + .022, 0), (r + .012, .012), (r, .012)], (0, .53, b), (0, 0, 1), dark, p_, 22)
+cyl(.095, (-.095, .53, 1.36), (.095, .53, 1.36), dark, m0, 20, .006)
+tube([(.082, .53, 1.5), (.082, .53, 3.02)], .007, dark, m0, 6, 0)
+lathe([(.0, -.012), (.035, -.012), (.022, 0), (.035, .012), (0, .012)], (.10, .53, 3.10), (1, 0, 0), steel, m0, 16)
+# lamp head: turns on top of the mast
+hd = part('tower_head', (0, .53, 3.22))
+cyl(.06, (0, .53, 3.14), (0, .53, 3.30), dark, hd, 18, .006)
+box((1.50, .055, .055), (0, .53, 3.58), galv, hd, bevel=.008); box((1.50, .055, .055), (0, .53, 3.28), galv, hd, bevel=.008)
+for x in (-.70, 0, .70):
+    box((.05, .05, .34), (x, .53, 3.43), galv, hd, bevel=.006)
+for z in (3.60, 3.26):
+    for x in (-.53, -.18, .18, .53):
+        r_ = (-24, 0, x * -24)
+        box((.30, .09, .23), (x, .625, z), trimm, hd, rot=r_, bevel=.016)
+        for i in range(5):
+            box((.27, .03, .008), (x, .580, z - .08 + i * .04), trimm, hd, rot=r_, bevel=.002)
+        box((.262, .016, .192), (x + math.sin(math.radians(x * 24)) * .05, .680, z - .024), lens, hd, rot=r_, bevel=.005)
+        tube([(x - .17, .56, z), (x - .17, .64, z - .01)], .010, steel, hd, 6, 0); tube([(x + .17, .56, z), (x + .17, .64, z - .01)], .010, steel, hd, 6, 0)
 
 
 # ---------------------------------------------------------------- guest cars: one body each for a wagon, a small hatch and a van
@@ -236,8 +301,14 @@ if 'review' in A:
     row = [('gun', -5), ('gun2', -2.6), ('hydrant', -.9), ('tower', .9), ('car_a', 3.6), ('car_b', 6.2), ('car_c', 8.8), ('drum', -8.4), ('winch', -11.5)]
     for n, x in row:
         made[n].location = P(x, 0, 0)
+    for n in ('tower_jack', 'tower_legs', 'tower_m0'):
+        made[n].location = P(.9, 0, 0)
+    for n, z in (('tower_m0', 1.36), ('tower_m1', 3.06), ('tower_m2', 4.82), ('tower_head', 6.68)):
+        made[n].location = P(.9, .53, z)
+    for n, x in (('gun_legs', -5), ('gun2_legs', -2.6)):
+        made[n].location = P(x, 0, 0)
     studio('night' in A)
-    views = {'gear': ((-1.0, 7.4, 2.4), (-2.6, 0, 1.1), 42), 'back': ((-5.6, -5.2, 2.2), (-3.4, 0, 1.2), 42), 'cars': ((9.8, 9.6, 2.6), (6.1, 0, .7), 42), 'carback': ((2.2, -9.0, 2.8), (6.1, 0, .7), 42), 'cat': ((-7.6, 6.4, 2.6), (-10, 0, 1.0), 38), 'tower': ((3.2, 9.5, 3.4), (.9, 0, 3.3), 38)}
+    views = {'gear': ((-1.0, 7.4, 2.4), (-2.6, 0, 1.1), 42), 'back': ((-5.6, -5.2, 2.2), (-3.4, 0, 1.2), 42), 'cars': ((9.8, 9.6, 2.6), (6.1, 0, .7), 42), 'carback': ((2.2, -9.0, 2.8), (6.1, 0, .7), 42), 'cat': ((-7.6, 6.4, 2.6), (-10, 0, 1.0), 38), 'tower': ((4.6, 10.5, 3.4), (.9, 0, 3.6), 34), 'towerlow': ((3.9, 3.6, 2.0), (.9, .3, .8), 40), 'towerback': ((-1.6, -3.4, 2.1), (.9, 0, .9), 40), 'towerhead': ((2.6, 3.6, 6.4), (.9, .5, 6.9), 50)}
     for v in [v for v in views if v in A] or list(views):
         shot(f'{d}/props_{v}.jpg', *views[v][:2], lens=views[v][2], samples=10)
 elif 'bake' in A:

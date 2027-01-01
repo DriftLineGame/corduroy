@@ -16,13 +16,13 @@ const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
 export const STEP = 0.05;
 export const OPENS = 9, SHUTS = 15.5, EVE = 16, EVE_END = 21;
 export interface Rig { uid: string; model: string; cond: number; fuel: number; x: number; z: number; rent?: { until: number; rate: number }; busy?: number; broken?: boolean; /** Came with the hill: takes no place in the garage, and is never sold. */ gift?: boolean }
-export interface Gun { uid: string; model: string; x: number; z: number; yaw: number; on: boolean; auto: boolean; made: number; rent?: { until: number; rate: number } }
-export interface Tower { uid: string; x: number; z: number; rent?: { until: number; rate: number } }
+export interface Gun { uid: string; /** Which way its tongue points, when the barrel has been turned from it. */ at?: number; model: string; x: number; z: number; yaw: number; on: boolean; auto: boolean; made: number; rent?: { until: number; rate: number } }
+export interface Tower { uid: string; x: number; z: number; /** Which way its tongue points, once it has been moved. */ at?: number; rent?: { until: number; rate: number } }
 export type Task = 'groom' | 'plow' | 'clear' | 'lift' | 'fix' | 'spread' | 'park';
 export const TASK: Record<Task, string> = { groom: 'Groom', plow: 'Plow the lot', clear: 'Clear', lift: 'Service the lift', fix: 'Repair', spread: 'Spread piles on', park: 'Reshape the park' };
 export interface Job { id: number; task: Task; target: string; hand: string; rig: string; start: number; hours: number; done: number; pay: number; quality: number; held: string }
 export interface PlanRow { task: Task; target: string; hand: string; rig: string }
-export interface Happening { kind: 'race' | 'rescue' | 'tow' | 'contest'; run: string; x: number; z: number; until: number; prize: number; state: 'offered' | 'on'; carried?: boolean }
+export interface Happening { kind: 'race' | 'rescue' | 'tow' | 'contest'; run: string; x: number; z: number; until: number; prize: number; state: 'offered' | 'on'; carried?: boolean; /** Which way a stuck car points, once it has been moved. */ yaw?: number }
 export interface Goal { id: string; text: string; reward: number; done: boolean; aim: number }
 export interface DayReport { day: number; guests: number; turned: number; passes: number; sums: Sums; net: number; stars: number; was: number; weather: string; high: number; low: number; snow: number; reviews: Review[]; notes: string[]; best: string }
 export interface Season { year: number; type: WinterType; days: number; length: number; snow: number; bestDay: number; bestDate: number; stars: number; profit: number; guests: number; photo?: string; payout: number; goals: string[] }

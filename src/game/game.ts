@@ -919,7 +919,8 @@ export class Game {
       this.boxes.length = 0;
       for (const w of this.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.boxes.push(w);
       for (const o of this.machines) if (o !== m && o.body.p.distanceToSquared(p) < 200 && !this.hill.haul.has(o.id)) this.boxes.push(...o.solids());
-      const H = this.hill.haul, tows = H.s.on === m.id;
+      const H = this.hill.haul, tows = H.s.on === m.id, W = k === this.at ? this.hill.tow : null;
+      if (W) this.hill.gather(m);
       if (tows) H.gather(m); else if (H.trailer.p.distanceToSquared(p) < 300) this.boxes.push(...H.solids(m));
       let hit = 0;
       for (let s = 0; s < n; s++) {
@@ -927,6 +928,7 @@ export class Game {
         m.step(h);
         hit = Math.max(hit, m.collide(posts, this.boxes));
         if (tows) hit = Math.max(hit, H.pull(m, was, h));
+        if (W) hit = Math.max(hit, W.pull(m, was, h));
         m.work(log, this.temp);
         if (m.tiller?.chime) this.clean(m.tiller.streak);
       }
@@ -1108,7 +1110,7 @@ export class Game {
     const live = !this.menus.open, m = this.me;
     this.sync(live ? dt : 0);
     if (m) {
-      this.mcam.tow = this.hill.haul.s.on === m.id ? 7.5 : 0;
+      this.mcam.tow = this.hill.haul.s.on === m.id ? 7.5 : this.hill.tow && this.hill.load?.kind !== 'gun' ? 4.5 : this.hill.tow ? 2.5 : 0;
       if (live) this.mcam.update(dt, this.camera, m, this.views[this.at], this.input, this.settings);
       this.focus.copy(m.body.p);
     } else if (this.who) {

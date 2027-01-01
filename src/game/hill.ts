@@ -2,10 +2,10 @@ import { FEATURE, isJump, placeFor, shapeOf, type FeatureKind } from '../resort/
 import { slidesOf, type Slide } from '../sim/slide';
 import * as THREE from 'three/webgpu';
 import { CELL, LIFT, PEAK, PATHS, RUNS, nearest, type Near } from '../world/layout';
-import { angDiff, clamp } from '../world/noise';
+import { angDiff, clamp, smooth } from '../world/noise';
 import type { Post } from '../world/solids';
 import { Crowd } from '../render/crowd';
-import { Gear, PIVOT } from '../render/gear';
+import { Gear, MAST, PIVOT } from '../render/gear';
 import { Spray } from '../render/spray';
 import { GUNS, HYDRANT, SUMMIT_LIFT, LIFTMODEL, MODEL, TOWER, money, type Difficulty, type Switch } from '../resort/data';
 import { FAULTS, Resort, type Gun, type Job, type Rig, type Tower } from '../resort/resort';
@@ -20,7 +20,8 @@ import { LOAD, Life, OFF } from './life';
 import { HANG, PAD_SNOW, SIT, beside } from '../world/liftside';
 import { GAUGE } from '../world/liftline';
 import { Haul } from './haul';
-import { TRAILER } from '../sim/trailer';
+import { AHEAD, TOWED, TRAILER, hookOf, type Towed } from '../sim/trailer';
+import { HOOK, Tow, rest } from './tow';
 import type { Game } from './game';
 import type { Person } from './folk';
 import type { Chair } from './base';
@@ -35,6 +36,7 @@ const CALM: Now = { temp: -6, wet: -8, wind: 3, cloud: 0.32, fog: 0, hum: 0.6, s
 /** Something you can do right here with Triangle. */
 export interface Act { text: string; run: () => void; hold?: boolean }
 /** What is being moved by hand or pulled behind a machine. */
+const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), STUCK = new THREE.Color(0xc98a2b);
 export type Load = { kind: 'gun' | 'tower' | 'hydrant' | FeatureKind; uid: string; x: number; z: number; yaw: number } | { kind: 'patient' | 'car'; uid: ''; x: number; z: number; yaw: number };
 
 /** Ties the business to the mountain you can see: time and weather, machines, gear, people and everything Triangle does. */
@@ -95,7 +97,7 @@ export class Hill {
   stage(): void { this.live = false; this.sky = CALM; this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(1, 'normal'); this.settle(); }
   begin(seed: number, level: Difficulty, off: Partial<Record<Switch, boolean>>): void { this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(seed, level, off); this.live = true; this.sky = null; this.settle(); }
   private settle(): void {
-    this.load = null; this.ride = null; this.act = null; this.haul.load(); this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.pads(true); this.g.map?.reshade();
+    this.load = null; this.tow = null; this.masts.clear(); this.ride = null; this.act = null; this.haul.load(); this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.pads(true); this.g.map?.reshade();
   }
   save(): { head: object; blocks: Record<string, Uint8Array> } {
     const gone = this.g.world.forest.gone, b = new Uint8Array(Math.ceil(gone.length / 8));
@@ -276,6 +278,7 @@ export class Hill {
     this.life.hold = !!this.ride && !this.ride.up && this.ride.chair < 0;
     this.life.update(dt, eye, g.at === -1 ? null : g.focusOn);
     if (this.ride) this.riding(dt);
+    this.step = dt;
     this.carry(dt);
     this.haul.update(dt);
     this.draw(eye);
@@ -288,35 +291,69 @@ export class Hill {
   }
   private draw(eye: THREE.Vector3): void {
     const G = this.gear, w = this.g.world, s = this.resort.s, y = (x: number, z: number) => w.snow.height(x, z), close = (x: number, z: number) => (x - eye.x) ** 2 + (z - eye.z) ** 2 < 26 * 26;
-    for (const o of s.guns) { const n = close(o.x, o.z), T = this.haul.has(o.uid) ? this.haul.trailer : null, k = o.model as 'gun' | 'gun2'; let h = y(o.x, o.z); if (T) h = T.world(0, TRAILER.deck, T.local(o.x, o.z)[1], this.tmp).y; G.put(k, o.x, h, o.z, o.yaw, n, T ? -T.pitch : 0); G.put(`${k}_head`, o.x, h + PIVOT[k], o.z, o.yaw, n); }
-    for (const [x, z] of s.hydrants) G.put('hydrant', x, y(x, z), z, 0.6, close(x, z));
-    for (const t of s.towers) { const p = this.aim(t); G.put('tower', t.x, y(t.x, t.z), t.z, p, close(t.x, t.z)); }
-    const L = this.load, e = s.event;
+    G.look(this.g.camera);
+    const L = this.load, e = s.event, W = this.tow, P = this.at, Q = this.turn, H = this.up, hauled = (uid: string) => !!W && L?.uid === uid;
+    for (const o of s.guns) {
+      const T = this.haul.has(o.uid) ? this.haul.trailer : null, k = o.model as 'gun' | 'gun2', yaw = o.at ?? o.yaw;
+      if (T) { T.world(0, TRAILER.deck, T.local(o.x, o.z)[1], P); Q.copy(T.q); } else if (hauled(o.uid)) { W!.at(0, 0, 0, P); Q.copy(W!.q); } else rest(w.snow, o.x, o.z, yaw, TOWED[k].track, TOWED[k].jack / 2, TOWED[k].jack / 2 - AHEAD[k], P, Q);
+      G.set(k, P, Q); if (!hauled(o.uid)) G.set(`${k}_legs`, P, Q);
+      G.set(`${k}_head`, H.set(0, PIVOT[k], 0).applyQuaternion(Q).add(P), Q.multiply(this.q2.setFromAxisAngle(UP, angDiff(o.yaw, yaw))));
+    }
+    for (const [x, z] of s.hydrants) G.put('hydrant', x, y(x, z), z, 0.6);
+    for (const t of s.towers) this.mast(t, hauled(t.uid) ? W : null);
     const feature = (k: FeatureKind, x: number, z: number, yaw: number) => {
-      const F = FEATURE[k], a = Math.sin(yaw), b = Math.cos(yaw), near = close(x, z);
-      if (isJump(k)) { for (const [f, d] of [[-F.up, 0.3], [0, 0.7], [F.down, 0.3]]) for (const q of [-1, 1]) { const px = x + a * f + b * q * (F.wide / 2 + d), pz = z + b * f - a * q * (F.wide / 2 + d); G.put('pole', px, y(px, pz), pz, yaw + q, near); } return; }
-      const l = (F.up + F.down) / 2, y0 = y(x - a * l, z - b * l), y1 = y(x + a * l, z + b * l); G.put(k as 'box', x, (y0 + y1) / 2, z, yaw, near, Math.atan2(y0 - y1, l * 2));
+      const F = FEATURE[k], a = Math.sin(yaw), b = Math.cos(yaw);
+      if (isJump(k)) { for (const [f, d] of [[-F.up, 0.3], [0, 0.7], [F.down, 0.3]]) for (const q of [-1, 1]) { const px = x + a * f + b * q * (F.wide / 2 + d), pz = z + b * f - a * q * (F.wide / 2 + d); G.put('pole', px, y(px, pz), pz, yaw + q); } return; }
+      const l = (F.up + F.down) / 2, y0 = y(x - a * l, z - b * l), y1 = y(x + a * l, z + b * l); G.put(k as 'box', x, (y0 + y1) / 2, z, yaw, Math.atan2(y0 - y1, l * 2));
     };
     for (const o of s.park?.items ?? []) if (o.uid !== L?.uid) feature(o.kind, o.x, o.z, o.yaw);
     if (L && L.kind in FEATURE) feature(L.kind as FeatureKind, L.x, L.z, L.yaw);
-    if (L?.kind === 'hydrant') G.put('hydrant', L.x, y(L.x, L.z), L.z, L.yaw, true);
-    if (L?.kind === 'patient') { G.put('toboggan', L.x + Math.sin(L.yaw) * 1.4, y(L.x, L.z), L.z + Math.cos(L.yaw) * 1.4, L.yaw, true); this.life.figure('ski', L.x, y(L.x, L.z) + 0.3, L.z, L.yaw, 'lie', 0.31, true); }
-    if (e?.kind === 'rescue' && L?.kind !== 'patient') this.life.figure('ski', e.x, y(e.x, e.z), e.z, 0.7, 'lie', 0.31, close(e.x, e.z));
-    if (e?.kind === 'tow' || L?.kind === 'car') { const x = L?.kind === 'car' ? L.x : e!.x, z = L?.kind === 'car' ? L.z : e!.z; G.put('car_b', x, y(x, z) - (L ? 0 : 0.18), z, L?.kind === 'car' ? L.yaw : 1.9, close(x, z), L ? 0 : 0.14, new THREE.Color(0xc98a2b)); }
+    if (L?.kind === 'hydrant') G.put('hydrant', L.x, y(L.x, L.z), L.z, L.yaw);
+    if (L?.kind === 'patient') { if (W) { G.set('toboggan', W.at(0, 0, 1.4, P), W.q); const n = H.set(0, 1, 0).applyQuaternion(W.q); W.at(0, 0.3, 0, P); this.life.figure('foot', P.x, P.y, P.z, L.yaw, 'lie', 0.31, true, -n.x / n.y, -n.z / n.y); } }
+    if (e?.kind === 'rescue' && L?.kind !== 'patient') this.life.figure('foot', e.x, y(e.x, e.z), e.z, 0.7, 'lie', 0.31, close(e.x, e.z), (y(e.x + 0.8, e.z) - y(e.x - 0.8, e.z)) / 1.6, (y(e.x, e.z + 0.8) - y(e.x, e.z - 0.8)) / 1.6);
+    if (L?.kind === 'car' && W) { G.set('car_b', W.at(0, 0, 0, P), W.q, STUCK); } else if (e?.kind === 'tow') {
+      // nose up in the snowbank it slid into
+      rest(w.snow, e.x, e.z, e.yaw ?? 1.9, 0.74, 1.3, 0, P, Q); P.y -= 0.12; G.set('car_b', P, Q.multiply(this.q2.setFromAxisAngle(X, 0.1)), STUCK);
+    }
+    // a bar where the hook is not on the machine itself: to a car, and out under a snowcat's tiller
+    const puller = this.g.at >= 0 ? this.g.machines[this.g.at] : null;
+    if (W && puller && !W.hooking && (W.kind === 'car' || puller.tiller)) { const g = puller.size, a = puller.tiller ? puller.body.at(0, 0.5 * g, -2.3 * g, H) : hookOf(puller, H), to = (W.kind === 'car' ? W.bar(this.tmp) : hookOf(puller, this.tmp)).sub(a), l = to.length(); G.set('towbar', a, Q.setFromUnitVectors(Z, to.normalize()), undefined, l); }
     G.done(); this.life.crowd.done();
     if (this.stale) {
       this.stale = false; this.posts.length = 0;
-      for (const o of s.guns) if (!this.haul.has(o.uid)) this.posts.push({ x: o.x, z: o.z, r: 0.55 });
+      const held = this.load?.uid;
+      for (const o of s.guns) if (!this.haul.has(o.uid) && o.uid !== held) this.posts.push({ x: o.x, z: o.z, r: 0.55 });
       for (const [x, z] of s.hydrants) this.posts.push({ x, z, r: 0.22 });
-      for (const t of s.towers) this.posts.push({ x: t.x, z: t.z, r: 0.75 });
+      for (const t of s.towers) if (t.uid !== held) this.posts.push({ x: t.x, z: t.z, r: 0.75 });
       this.slides = slidesOf(s.park?.items ?? []); for (const o of this.slides) { o.rest(w.snow); this.posts.push(...o.posts()); }
       if (s.peak && w.base2) { this.posts.push(...w.base2.posts); for (const q of w.base2.walls) this.posts.push({ x: q.x, z: q.z, r: Math.min(q.w, q.d) / 2 }); }
       w.tex.setLights(this.resort.lights());
-      w.base.towers = s.towers.map((t) => { const a = this.aim(t); return { p: new THREE.Vector3(t.x + Math.sin(a) * 1.5, y(t.x, t.z) + 6.3, t.z + Math.cos(a) * 1.5), power: 220 }; });
+      w.base.towers = s.towers.filter((t) => (this.masts.get(t.uid) ?? 1) > 0.99).map((t) => { const a = this.aim(t); return { p: new THREE.Vector3(t.x + Math.sin(a) * 1.5, y(t.x, t.z) + 6.3, t.z + Math.cos(a) * 1.5), power: 220 }; });
     }
   }
   /** Lamps look at the middle of the nearest run. */
   private aim(t: Tower): number { let b = 1e9, a = 0; for (const r of RUNS) { const p = PATHS[r.id]; nearest(p, t.x, t.z, this.near); if (this.near.d < b) { b = this.near.d; const i = this.near.i; a = b < 2 ? Math.atan2(p.x[i + 1] - p.x[i], p.z[i + 1] - p.z[i]) : Math.atan2(p.x[i] - t.x, p.z[i] - t.z); } } return a; }
+  private readonly at = new THREE.Vector3(); private readonly up = new THREE.Vector3(); private readonly turn = new THREE.Quaternion(); private readonly q2 = new THREE.Quaternion(); private readonly q3 = new THREE.Quaternion();
+  /** What is behind a machine or in someone's hands. */
+  tow: Tow | null = null;
+  /** How far each light tower's mast is up: 0 folded for the road, 1 standing. */
+  private readonly masts = new Map<string, number>();
+  private step = 0;
+  private mast(t: Tower, W: Tow | null): void {
+    const G = this.gear, P = this.at, Q = this.turn, H = this.up, want = W ? 0 : 1, was = this.masts.get(t.uid) ?? want, u = was + Math.sign(want - was) * Math.min(Math.abs(want - was), this.step / 2.6), aim = this.aim(t), yaw = t.at ?? aim;
+    this.masts.set(t.uid, u);
+    if (u !== was && (u === 1 || was === 1)) this.stale = true;
+    if (W) { W.at(0, 0, 0, P); Q.copy(W.q); } else rest(this.g.world.snow, t.x, t.z, yaw, 1.2, 0.78, -0.12, P, Q, 0.5);
+    G.set('tower', P, Q);
+    // the legs slide in and the jack winds up before it rolls
+    if (u > 0.5) { const l = 1 - clamp((u - 0.5) * 3, 0, 1); G.set('tower_legs', H.set(0, l * 0.22, 0).applyQuaternion(Q).add(P), Q); }
+    G.set('tower_jack', H.set(0, W && !W.hooking ? 0.30 : 0, 0).applyQuaternion(Q).add(P), Q);
+    // upright, whatever the slope, once it stands
+    const fold = 1 - smooth(0, 0.45, u), out = smooth(0.35, 1, u), pin = H.set(0, MAST.y, MAST.z).applyQuaternion(Q).add(P), B = this.q3.setFromAxisAngle(UP, yaw).slerp(Q, fold).multiply(this.q2.setFromAxisAngle(X, (-Math.PI / 2) * fold)), up = this.tmp;
+    const sec = (d: number) => up.set(0, d, 0).applyQuaternion(B).add(pin), a = 0.06 + out * 1.64, b = 0.12 + out * 3.34;
+    G.set('tower_m0', pin, B); G.set('tower_m1', sec(a), B); G.set('tower_m2', sec(b), B);
+    G.set('tower_head', sec(b + MAST.head), B.multiply(this.q2.setFromAxisAngle(UP, angDiff(aim, yaw) * smooth(0.6, 1, u))));
+  }
   private blow(dt: number, eye: THREE.Vector3): void {
     const R = this.resort, w = this.g.world, P = this.tmp;
     this.hiss = 0;
@@ -357,44 +394,60 @@ export class Hill {
 
   // ------------------------------------------------------------------ moving things about
   private item(L: Load): { x: number; z: number; yaw?: number } | null { return L.kind === 'gun' ? this.resort.s.guns.find((o) => o.uid === L.uid) ?? null : L.kind === 'tower' ? this.resort.s.towers.find((o) => o.uid === L.uid) ?? null : L; }
-  take(kind: 'gun' | 'tower' | 'hydrant' | FeatureKind, uid = ''): void { const p = this.g.focusOn, o = kind in FEATURE ? this.resort.s.park?.items.find((x) => x.uid === uid) ?? p : kind === 'gun' ? this.resort.s.guns.find((x) => x.uid === uid) : kind === 'tower' ? this.resort.s.towers.find((x) => x.uid === uid) : p; if (!o) return; this.load = { kind, uid, x: o.x, z: o.z, yaw: (o as Gun).yaw ?? 0 }; this.actWait = 0; }
+  take(kind: 'gun' | 'tower' | 'hydrant' | FeatureKind, uid = ''): void { const p = this.g.focusOn, o = kind in FEATURE ? this.resort.s.park?.items.find((x) => x.uid === uid) ?? p : kind === 'gun' ? this.resort.s.guns.find((x) => x.uid === uid) : kind === 'tower' ? this.resort.s.towers.find((x) => x.uid === uid) : p; if (!o) return; this.load = { kind, uid, x: o.x, z: o.z, yaw: (o as Gun).at ?? (o as Gun).yaw ?? (kind === 'tower' ? this.aim(o as Tower) : 0) }; this.actWait = 0; this.stale = true; if (kind === 'gun' || kind === 'tower') this.rig2(kind === 'gun' ? ((o as Gun).model as Towed) : 'tower'); }
+  private rig2(kind: Towed): void { const L = this.load!; this.tow = new Tow(kind, this.g.world.snow, L.x, L.z, L.yaw); }
+  private readonly nudge = { x: 0, z: 0 };
+  /** Things round what is being towed, looked up once a frame. */
+  gather(m?: Machine): void {
+    const W = this.tow!, g = this.g, p = W.cart.p;
+    W.posts.length = W.walls.length = 0;
+    for (const o of g.ob.near(p.x, p.z, 6)) W.posts.push({ ...o });
+    for (const w of g.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 24) W.walls.push(w);
+    for (const o of g.machines) if (o !== m && !this.haul.has(o.id) && o.body.p.distanceToSquared(p) < 180) W.walls.push(...o.solids().map((b) => ({ ...b })));
+    if (this.haul.trailer.p.distanceToSquared(p) < 180) W.walls.push(...this.haul.trailer.solids().map((b) => ({ ...b })));
+  }
+  /** Close enough to roll a thing to a machine's hook by hand. */
+  private nearHook(m: Machine, kind: Towed, x: number, z: number, yaw: number): boolean { const h = hookOf(m, this.tmp), e = TOWED[kind].eye + AHEAD[kind] * -1; return Math.hypot(x + Math.sin(yaw) * e - h.x, z + Math.cos(yaw) * e - h.z) < HOOK || Math.hypot(x - h.x, z - h.z) < HOOK; }
   private carry(dt: number): void {
     const L = this.load, g = this.g, H = this.gear.halos, R = this.resort, floor = (x: number, z: number) => g.world.snow.height(x, z);
     for (const h of H) h.hide();
     const c = this.haul.target(); if (c && !L) H[c.ready ? 1 : 0].show(c.x, c.z, 0.62, 0.62, 0, floor);
     if (!L) return;
     const it = this.item(L);
-    if (!it) { this.load = null; return; }
+    if (!it) { this.load = null; this.tow = null; return; }
     const m = g.at >= 0 ? g.machines[g.at] : null, p = g.who;
     if (g.at === -1) { this.drop2(); return; }
     if (m) {
-      // on a tow bar behind the machine
-      const back = L.kind === 'car' ? 5.4 : m.kind === 'sled' ? 2.5 : m.tiller ? 5.4 * m.size : 4.4 * m.size, h = m.body.heading, tx = m.body.p.x - Math.sin(h) * back, tz = m.body.p.z - Math.cos(h) * back, a = Math.atan2(m.body.p.x - Math.sin(h) * 1.5 - L.x, m.body.p.z - Math.cos(h) * 1.5 - L.z), far = Math.hypot(tx - L.x, tz - L.z);
+      if (this.tow) { if (this.tow.hook(m, dt)) { g.sound?.thump(0.4); if (L.kind !== 'patient') g.news(L.kind === 'tower' ? 'Hitched. The mast folds down for the road' : 'Hitched', false); } this.tow.place(L); } else {
+      const back = m.kind === 'sled' ? 2.5 : m.tiller ? 5.4 * m.size : 4.4 * m.size, h = m.body.heading, tx = m.body.p.x - Math.sin(h) * back, tz = m.body.p.z - Math.cos(h) * back, a = Math.atan2(m.body.p.x - Math.sin(h) * 1.5 - L.x, m.body.p.z - Math.cos(h) * 1.5 - L.z), far = Math.hypot(tx - L.x, tz - L.z);
       const k = far > 12 ? 1 : Math.min(1, dt * 7);
-      L.x += (tx - L.x) * k; L.z += (tz - L.z) * k; L.yaw += angDiff(a, L.yaw) * Math.min(1, dt * 5);
+      L.x += (tx - L.x) * k; L.z += (tz - L.z) * k; L.yaw += angDiff(a, L.yaw) * Math.min(1, dt * 5); }
+    } else if (p && this.tow && L.kind === 'patient') { this.tow.trail(p.sim.p.x, p.sim.p.y, p.sim.p.z, p.sim.facing, dt); this.tow.place(L);
+    } else if (p && this.tow) {
+      const W = this.tow, d = this.nudge; W.push(p.sim.p.x, p.sim.p.z, p.sim.facing, dt); this.gather(); if (W.clear(d)) { p.sim.p.x += d.x; p.sim.p.z += d.z; W.push(p.sim.p.x, p.sim.p.z, p.sim.facing, 0.1); } W.place(L);
     } else if (p) {
-      const y = p.walker ? p.sim.facing : p.sim.facing, d = L.kind === 'patient' ? -2.4 : L.kind === 'hydrant' ? 1.3 : L.kind in FEATURE ? FEATURE[L.kind as FeatureKind].down + 1.4 : 1.9, tx = p.sim.p.x + Math.sin(y) * d, tz = p.sim.p.z + Math.cos(y) * d, k = Math.min(1, dt * 10);
+      const y = p.walker ? p.sim.facing : p.sim.facing, d = L.kind === 'hydrant' ? 1.3 : L.kind in FEATURE ? FEATURE[L.kind as FeatureKind].down + 1.4 : 1.9, tx = p.sim.p.x + Math.sin(y) * d, tz = p.sim.p.z + Math.cos(y) * d, k = Math.min(1, dt * 10);
       L.x += (tx - L.x) * k; L.z += (tz - L.z) * k; L.yaw += angDiff(y, L.yaw) * k;
     }
-    it.x = L.x; it.z = L.z; if (L.kind === 'gun') it.yaw = L.yaw + (m ? Math.PI : 0);
+    it.x = L.x; it.z = L.z; if (L.kind === 'gun' || L.kind === 'tower') (it as Gun | Tower).at = L.yaw; if (L.kind === 'gun') it.yaw = L.yaw + Math.PI; // the barrel points away from the tongue
     this.stale ||= (this.gearT += dt) > 0.4; if (this.stale) this.gearT = 0;
     if (L.kind === 'gun') { const o = it as Gun, e = R.reach(o), y = R.hydrantFor(o.x, o.z), all = R.s.hydrants.map((q) => [Math.hypot(q[0] - o.x, q[1] - o.z), q] as const).sort((a, b) => a[0] - b[0])[0]; H[0].show(e.x, e.z, e.L, e.W, o.yaw, floor); const q = y ?? all?.[1]; if (q) H[1].show(q[0], q[1], HYDRANT.reach, HYDRANT.reach, 0, floor); }
     if (L.kind === 'hydrant') H[1].show(L.x, L.z, HYDRANT.reach, HYDRANT.reach, 0, floor);
     if (L.kind in FEATURE) { const k = L.kind as FeatureKind, F = FEATURE[k], q = placeFor(R.s.park!, k, L.x, L.z, L.uid), a = Math.sin(q.yaw), b = Math.cos(q.yaw), m = (F.down - F.up) / 2; L.yaw += angDiff(q.yaw, L.yaw) * Math.min(1, dt * 6); H[q.why ? 0 : 1].show(L.x + a * m, L.z + b * m, (F.up + F.down) / 2 + 0.6, F.wide / 2 + 0.9, q.yaw, floor); }
     if (L.kind === 'tower') H[0].show(L.x, L.z, TOWER.reach, TOWER.reach, 0, floor);
     const e = R.s.event;
-    if (L.kind === 'patient' && Math.hypot(L.x - DOOR[0], L.z - DOOR[1]) < 24) { this.load = null; R.helped(); }
-    else if (L.kind === 'car' && (Math.hypot(L.x - 96, L.z - 252) < 42)) { this.load = null; R.helped(); }
-    else if ((L.kind === 'patient' && e?.kind !== 'rescue') || (L.kind === 'car' && e?.kind !== 'tow')) this.load = null;
+    if (L.kind === 'patient' && Math.hypot(L.x - DOOR[0], L.z - DOOR[1]) < 24) { this.load = null; this.tow = null; R.helped(); }
+    else if (L.kind === 'car' && (Math.hypot(L.x - 96, L.z - 252) < 42)) { this.load = null; this.tow = null; R.helped(); }
+    else if ((L.kind === 'patient' && e?.kind !== 'rescue') || (L.kind === 'car' && e?.kind !== 'tow')) { this.load = null; this.tow = null; }
   }
   /** Put down whatever is being moved. */
   /** Boxes and rails that can be ridden. */
   slides: Slide[] = [];
   drop2(): void {
     const L = this.load; if (!L) return;
-    this.load = null; this.stale = true; this.actWait = 0;
+    this.load = null; this.tow = null; this.stale = true; this.actWait = 0;
     const R = this.resort, e = R.s.event;
-    if (L.kind === 'patient' || L.kind === 'car') { if (e) { e.x = L.x; e.z = L.z; } return; }
+    if (L.kind === 'patient' || L.kind === 'car') { if (e) { e.x = L.x; e.z = L.z; if (L.kind === 'car') e.yaw = L.yaw; } return; }
     if (L.kind in FEATURE) { const k = L.kind as FeatureKind, no = L.uid ? R.moveFeature(L.uid, L.x, L.z) : R.addFeature(k, L.x, L.z); if (no) { this.g.news(no); if (this.g.at !== -1) this.load = L; } else this.g.news(isJump(k) ? 'Marked out. Park the snowcat beside it and press Triangle to shape it' : `The ${FEATURE[k].name.toLowerCase()} is in`); return; }
     if (L.kind === 'hydrant') { const no = R.addHydrant(L.x, L.z); this.g.news(no || 'The hydrant is in. Guns within 45 metres can use it'); return; }
     if (L.kind === 'gun') this.g.news(R.hydrantFor(L.x, L.z) ? 'The gun is connected to water' : 'No water here. Guns need a hydrant within 45 metres', false);
@@ -409,11 +462,11 @@ export class Hill {
     if (this.load) {
       const up = this.load.kind === 'gun' ? this.haul.gunAct(this.item(this.load) as Gun) : null;
       if (up) return up;
-      const L = this.load, what = L.kind === 'gun' ? 'the snow gun' : L.kind === 'tower' ? 'the light tower' : L.kind === 'hydrant' ? `a hydrant here, ${money(HYDRANT.buy)}` : L.kind in FEATURE ? `the ${FEATURE[L.kind as FeatureKind].name.toLowerCase()} here${L.uid ? '' : `, ${money(FEATURE[L.kind as FeatureKind].buy)}`}` : L.kind === 'car' ? 'Unhook the car' : 'Unhook the rescue sled';
+      const L = this.load, what = L.kind === 'gun' ? 'the snow gun' : L.kind === 'tower' ? 'the light tower' : L.kind === 'hydrant' ? `a hydrant here, ${money(HYDRANT.buy)}` : L.kind in FEATURE ? `the ${FEATURE[L.kind as FeatureKind].name.toLowerCase()} here${L.uid ? '' : `, ${money(FEATURE[L.kind as FeatureKind].buy)}`}` : L.kind === 'car' ? 'Unhook the car' : `${m ? 'Unhook' : 'Let go of'} the rescue sled`;
       return { text: L.kind === 'car' || L.kind === 'patient' ? what : L.kind === 'hydrant' || L.kind in FEATURE ? `Put ${what}` : m ? `Unhook ${what}` : `Put down ${what}`, run: () => this.drop2() };
     }
-    if (e?.kind === 'rescue' && by(e.x, e.z, m ? 9 : 5) && (p?.ski || m?.kind === 'sled')) return { text: 'Load the hurt skier', run: () => { this.load = { kind: 'patient', uid: '', x: e.x, z: e.z, yaw: 0 }; g.news('Gently now. Bring them to the lodge', true); } };
-    if (e?.kind === 'tow' && by(e.x, e.z, 11) && m?.kind === 'truck' && this.haul.s.on !== m.id) return { text: 'Hook up the car', run: () => { this.load = { kind: 'car', uid: '', x: e.x, z: e.z, yaw: 1.9 }; g.news('Pull it to the parking lot', true); } };
+    if (e?.kind === 'rescue' && by(e.x, e.z, m ? 9 : 5) && (p?.ski || m?.kind === 'sled')) return { text: 'Load the hurt skier', run: () => { this.load = { kind: 'patient', uid: '', x: e.x, z: e.z, yaw: 0.7 }; this.rig2('toboggan'); g.news('Gently now. Bring them to the lodge', true); } };
+    if (e?.kind === 'tow' && by(e.x, e.z, 11) && m?.kind === 'truck' && this.haul.s.on !== m.id) return this.nearHook(m, 'car', e.x, e.z, e.yaw ?? 1.9) ? { text: 'Hook up the car', run: () => { this.load = { kind: 'car', uid: '', x: e.x, z: e.z, yaw: e.yaw ?? 1.9 }; this.rig2('car'); g.news('Pull it to the parking lot', true); } } : { text: 'Back up closer to the car', run: () => {} };
     const F0 = s.park?.items.filter((o) => by(o.x, o.z, FEATURE[o.kind].up + (m ? 7 : 1.5))).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     if (F0 && ((m?.tiller && Math.abs(m.speed) < 0.6) || p?.walker)) {
       const name = FEATURE[F0.kind].name.toLowerCase(), v = shapeOf(g.world.snow, F0);
@@ -432,8 +485,12 @@ export class Hill {
       }
       const haul = this.haul.act();
       if (haul) return haul;
-      if (still && gun && m.kind !== 'mulcher') return { text: 'Hook up the snow gun', run: () => this.take('gun', gun.uid) };
-      if (still && tower && m.kind !== 'mulcher') return { text: 'Hook up the light tower', run: () => this.take('tower', tower.uid) };
+      if (still && this.haul.s.on !== m.id) {
+        const near = (k: Towed, o: Gun | Tower) => this.nearHook(m, k, o.x, o.z, o.at ?? (k === 'tower' ? this.aim(o) : (o as Gun).yaw));
+        if (gun && near(gun.model as Towed, gun)) return { text: 'Hook up the snow gun', run: () => this.take('gun', gun.uid) };
+        if (tower && near('tower', tower)) return { text: 'Hook up the light tower', run: () => this.take('tower', tower.uid) };
+        if ((gun || tower) && !m.hand) return { text: `Back up closer to the ${gun ? 'snow gun' : 'light tower'}`, run: () => {} };
+      }
       return still && m.hand ? { text: m.kind === 'sled' ? 'Get off' : 'Get out', run: () => g.hopOff() } : null;
     }
     if (!p) return null;

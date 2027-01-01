@@ -1,5 +1,13 @@
 # Changelog
 
+## 13.7 – Real towing
+- Light towers, snow guns and stuck cars are properly hitched now. They roll to your hook, click on, and follow on their own wheels. They used to slide along behind you without touching.
+- A new light tower model: a coupler with chains, a jack, four legs that lift, and a mast that folds down for the road and goes up when you put it down. Its lamps turn towards the nearest run.
+- The rescue sled is towed the same way, behind a snowmobile or your skis, and the hurt skier lies flat in it without their skis.
+- On foot you hold the tongue and push it ahead of you, and it stops at walls and poles.
+- Snow guns, towers and parked cars lean with the snow they stand on, so wheels no longer hang in the air or sink in.
+- A new page in the ? help: towing.
+
 ## 13.6 – Groom for as long as you like
 - Fixed: after grooming about one whole run's worth of snow, the game stopped with "Something in this game is stuck. Maximum call stack size exceeded". It can no longer happen, however long you groom.
 - Saves hurt by it are mended when they load: one point of snow could be left standing as a tower.
