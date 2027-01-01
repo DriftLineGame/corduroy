@@ -15,6 +15,7 @@ export interface Facts {
   streak: number;
   groomed: number; grade: string; lot: number;
   /** The business. A gun is running, the season has started, guests ever, days reported, crew ever used, something rented. */
+  /** First and last chair, as the clock shows them. */ opens?: string; shuts?: string;
   gun: boolean; season: boolean; guests: number; reports: number; crew: boolean; rented: boolean;
   /** Runs without trees on them, how far the best overgrown run is cleared, evening skiing, what is owed, and the rating. */
   runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean; /** Something is on the trailer behind a truck. */ hauled: boolean;
@@ -77,8 +78,8 @@ export const JOBS: Job[] = [
   },
   {
     id: 'day', title: 'Finish your first open day', machine: 'any',
-    how: [[[], 'Guests arrive at 9:00 and leave at 15:30. Then you get a report with money and reviews']],
-    done: (f) => f.guests > 0 && f.reports > 0, line: (f) => (f.guests ? 'Look after your guests until 15:30' : 'The first guests arrive at 9:00'),
+    how: [[[], 'Guests line up before the first chair at 9:00, and leave after the last one at 15:30. You can move both on the Runs page. Then you get a report with money and reviews']],
+    done: (f) => f.guests > 0 && f.reports > 0, line: (f) => (f.guests ? `Look after your guests until ${f.shuts ?? '15:30'}` : `The first chair leaves at ${f.opens ?? '9:00'}`),
   },
   {
     id: 'crew', title: 'Give someone a job', machine: 'any',
@@ -112,7 +113,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'evening', title: 'Open for night skiing', machine: 'any', extra: true,
-    how: [[[], 'Light a run from top to bottom with towers, then turn on evening skiing on the Runs page']],
+    how: [[[], 'Light a run from top to bottom with towers, then turn on Night for that run on the Runs page']],
     done: (f) => f.evening, line: () => 'Light a run with towers and open in the evening',
   },
   {

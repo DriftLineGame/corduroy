@@ -2,7 +2,7 @@ import { Terrain } from '../src/world/terrain';
 import { Forest } from '../src/world/forest';
 import { RunScorer, SnowGrid } from '../src/world/snow';
 import { Trails } from '../src/resort/trails';
-import { Resort, SHUTS } from '../src/resort/resort';
+import { Resort, HOURS } from '../src/resort/resort';
 import { MODEL, type Difficulty } from '../src/resort/data';
 import { ratingOf, RUNS } from '../src/world/layout';
 
@@ -44,7 +44,7 @@ export function playDay(h: Hill, skill = 0.9): void {
   if (s.event?.state === 'offered') R.accept(true);
   if (s.event?.kind === 'race' && !h.trails.brush(s.event.run)) { h.trails.groom(s.event.run, 0, 1, 0.95); }
   // someone who is there fixes a stopped lift in about twenty minutes and usually gets to a rescue
-  for (let t = d * 24 + 6; t < d * 24 + SHUTS + 0.5; t += 0.3) { R.until(t); if (s.lift.fault) R.fixLift(s.lift.fault.id); if (s.event && s.event.kind !== 'race' && s.event.until - s.t < 1) R.helped(); }
+  for (let t = d * 24 + 6; t < d * 24 + HOURS.shut + 0.5; t += 0.3) { R.until(t); if (s.lift.fault) R.fixLift(s.lift.fault.id); if (s.event && s.event.kind !== 'race' && s.event.until - s.t < 1) R.helped(); }
   // money: clear runs, then better gear, always keeping a cushion
   const spare = R.cash - (s.level === 'hard' ? 16000 : 9000);
   if (h.trails.brush('blue') && spare > 11000) { if (!s.rigs.some((m) => m.model === 'mulcher')) { R.rent('rig', 'mulcher', 4); const uid = s.rigs[s.rigs.length - 1].uid; R.assign('clear', 'blue', 'bram', uid); } }

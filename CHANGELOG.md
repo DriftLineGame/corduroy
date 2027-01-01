@@ -1,5 +1,16 @@
 # Changelog
 
+## 15.6
+
+- **Weather and temperature always agree.** At -1 °C and colder it snows, never rains. Just below freezing, an ice storm is now called freezing rain. The forecast follows the same rule.
+
+## 15.5
+
+- **Open and close each run, by day and at night.** The Runs page has a Day and a Night switch for every run. A change counts right away: nobody new skis a closed run, and nobody writes a review about it. If you close everything, guests go home, and those who had just come get their money back.
+- **You set the hours.** Choose when the first and last chair leave, and when night skiing starts and ends. Guests arrive early and line up, and the lift only takes them from the first chair to the last.
+- If every run is shut while people are on the lift, they ride back down instead of skiing anyway.
+- A run can stay shut by day and open at night.
+
 ## 15.4
 
 - **Falls look like falls.** A slow fall tips you onto your uphill hip. A fast one rolls you over once or twice. You slide to a stop with your skis below you, get your knees under you and stand up across the hill. Arms, hips and helmet stay on top of the snow the whole time.

@@ -233,6 +233,10 @@ button.job { cursor: pointer; }
 .runrow small { margin-left: .6rem; }
 .runrow p { font-size: 1.04rem; color: var(--mist); margin-top: .1rem; }
 .runrow.focus p { color: #4b3a12; }
+.runrow .acts { margin: 0; gap: .5rem; flex-wrap: nowrap; }
+.runrow .acts .item { margin: 0; min-width: 5.4rem; display: grid; justify-items: center; line-height: 1.15; padding: .35rem .6rem; border: 2px solid rgba(159, 180, 209, .5); border-radius: .6rem; }
+.runrow .acts .item small { margin: 0; }
+.runrow .acts .item.on { border-color: #ffc364; background: rgba(255, 195, 100, .2); }
 .sw { font-weight: 600; font-size: 1.08rem; padding: .2rem .7rem; border-radius: 1rem; border: 2px solid var(--mist); white-space: nowrap; }
 .sw.on { background: #dfe9f6; color: #0d1627; border-color: #dfe9f6; }
 .jobrow, .kit { background: rgba(120, 146, 184, .1); border-radius: .6rem; padding: .6rem .9rem; margin-bottom: .5rem; font-size: 1.12rem; }

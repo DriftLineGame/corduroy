@@ -44,6 +44,8 @@ export const SAY: Record<Cause, Say> = {
 export interface Felt { v: number; run: string; seg: number; n: number }
 export interface Guest {
   skill: number; at: 'queue' | 'lift' | 'ski' | 'lodge'; t: number; waited: number; run: string; laps: number; leave: number; felt: Map<Cause, Felt>; local: string; evening: boolean; pass: number; young: boolean; first: boolean;
+  /** Sent home because everything closed: no money spent, nothing to say. */
+  quiet?: boolean;
   /** Riding the lift on the second mountain. */
   up?: boolean;
 }
@@ -107,8 +109,10 @@ export function rate(g: Guest, base: number): number { let v = base; for (const 
 export function write(g: Guest, score: number, day: number, S: Scene, r: () => number, local?: Local): Review {
   const good = score >= 3.4;
   let pick: Cause | null = null, big = 0;
-  for (const [c, f] of g.felt) { const w = (f.v > 0) === good ? Math.abs(f.v) * (0.75 + r() * 0.5) : 0; if (w > big) { big = w; pick = c; } }
-  if (!pick) for (const [c, f] of g.felt) if (Math.abs(f.v) > big) { big = Math.abs(f.v); pick = c; }
+  // nobody writes about a run that is closed
+  const shut = (f: Felt) => !!f.run && !S.runs.some((o) => o.id === f.run);
+  for (const [c, f] of g.felt) { if (shut(f)) continue; const w = (f.v > 0) === good ? Math.abs(f.v) * (0.75 + r() * 0.5) : 0; if (w > big) { big = w; pick = c; } }
+  if (!pick) for (const [c, f] of g.felt) if (!shut(f) && Math.abs(f.v) > big) { big = Math.abs(f.v); pick = c; }
   const c: Cause = pick ?? (S.runs.length > 2 ? 'choice' : 'lodge'), f = g.felt.get(c), o = S.runs.find((x) => x.id === f?.run) ?? S.runs[0], T = SAY[c].text;
   const seg = f && f.seg >= 0 && o ? o.c.segs[Math.min(f.seg, o.c.segs.length - 1)] : o?.c.segs[(o.c.segs.length / 2) | 0];
   let text = T[Math.floor(r() * T.length)].replace('{place}', place(o, f?.seg ?? -1)).replace('{run}', o?.name ?? 'the hill').replace('{n}', String(Math.round(c === 'price' ? S.runs.length : f?.n ?? 0))).replace('{s}', S.runs.length === 1 ? '' : 's');

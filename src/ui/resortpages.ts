@@ -7,7 +7,7 @@ import { SPEEDS, dateText } from '../game/clock';
 import { SUMMIT_LIFT, DIFFICULTY, EXTRAS, GUNS, HANDS, HYDRANT, LIFTMODEL, LIFTS, LOAN, LOCALS, MODEL, MODELS, SWITCHES, TOWER, money, type Difficulty, type Extra, type Switch } from '../resort/data';
 import { FAULTS, TASK, type DayReport, type Gun, type Rig, type Season, type Task } from '../resort/resort';
 import { HEADINGS, Ledger, type Sums } from '../resort/ledger';
-import { SKY, WILD, WINTER, type Guess } from '../resort/weather';
+import { SKY, WILD, WINTER, skyName, type Guess } from '../resort/weather';
 import { RATING_NAME } from '../resort/trails';
 import type { Review } from '../resort/guests';
 import { Btn } from '../input/input';
@@ -51,10 +51,10 @@ export interface Alert { text: string; tab?: Tab; act?: [string, () => void] }
 /** Everything that needs a decision, worst first. */
 export function alerts(g: Game): Alert[] {
   const R = g.hill.resort, s = R.s, out: Alert[] = [], e = s.event, cash = R.cash;
-  if (e?.kind === 'race' && e.state === 'offered') out.push({ text: `The ski club wants to race on ${RUNS.find((r) => r.id === e.run)?.name} on ${dateText(Math.floor(e.until / 24))}. It must be 95% groomed at grade A by 9:00. Prize ${money(e.prize)}`, act: ['Accept the race', () => R.accept(true)] });
-  if (e?.kind === 'contest' && e.state === 'offered') out.push({ text: `Riders want a contest in your park on ${dateText(Math.floor(e.until / 24))}. It needs four things to ride, 80% in shape at 9:00. You earn ${money(e.prize)}`, act: ['Hold the contest', () => R.accept(true)] });
-  if (e?.kind === 'contest' && e.state === 'on') out.push({ text: `Park contest at 9:00 on ${dateText(Math.floor(e.until / 24))}. Have four things to ride, 80% in shape` });
-  if (e?.kind === 'race' && e.state === 'on') out.push({ text: `Race on ${RUNS.find((r) => r.id === e.run)?.name} at 9:00 on ${dateText(Math.floor(e.until / 24))}. Groom it to 95% at grade A the night before` });
+  if (e?.kind === 'race' && e.state === 'offered') out.push({ text: `The ski club wants to race on ${RUNS.find((r) => r.id === e.run)?.name} on ${dateText(Math.floor(e.until / 24))}. It must be 95% groomed at grade A by ${R.clock(e.until)}. Prize ${money(e.prize)}`, act: ['Accept the race', () => R.accept(true)] });
+  if (e?.kind === 'contest' && e.state === 'offered') out.push({ text: `Riders want a contest in your park on ${dateText(Math.floor(e.until / 24))}. It needs four things to ride, 80% in shape at ${R.clock(e.until)}. You earn ${money(e.prize)}`, act: ['Hold the contest', () => R.accept(true)] });
+  if (e?.kind === 'contest' && e.state === 'on') out.push({ text: `Park contest at ${R.clock(e.until)} on ${dateText(Math.floor(e.until / 24))}. Have four things to ride, 80% in shape` });
+  if (e?.kind === 'race' && e.state === 'on') out.push({ text: `Race on ${RUNS.find((r) => r.id === e.run)?.name} at ${R.clock(e.until)} on ${dateText(Math.floor(e.until / 24))}. Groom it to 95% at grade A the night before` });
   if (e?.kind === 'rescue') out.push({ text: `Someone is hurt on ${RUNS.find((r) => r.id === e.run)?.name}. Reach them on skis or the snowmobile`, tab: 'Map' });
   if (e?.kind === 'tow') out.push({ text: 'A car is stuck on the access road. Tow it with the truck', tab: 'Map' });
   // rare weather: today's, or what is due tomorrow
@@ -77,16 +77,16 @@ export function overviewPage(g: Game, go: (t: Tab) => void, saves: () => void, l
   const R = g.hill.resort;
   const box: HTMLElement = live(g, 'div.two', () => {
     const s = R.s, w = R.now, A = alerts(g), T = R.today, open = R.open.length;
-    const state = s.phase === 'before' ? 'Not open yet' : R.onHill || (open && R.hour >= 9 && R.hour < 15.5) ? 'Open' : R.lit(R.hour) ? 'Open for the evening' : 'Shut until 9:00';
+    const state = s.phase === 'before' ? 'Not open yet' : R.lifts ? `Open until ${R.clock(R.today.stage === 4 ? R.hours.end : R.hours.shut)}` : R.waiting ? `Guests are lining up. First chair at ${R.clock(R.today.stage === 1 ? R.hours.open : R.hours.night)}` : `Shut until ${R.clock(R.hours.open)}`; void open;
     const skip = (label: string, hours: () => number, note?: string) => button(label, () => { const cut = g.skip(hours()); redo(box, label); if (cut) g.menus.first(); }, { note });
     const fact = (k: string, v: string | HTMLElement) => [h('dt', null, k), h('dd', null, v)];
     return [
       h('div', null,
         h('h2', null, `${DAYS[R.weekday()]} ${g.clock.date}, ${g.clock.time}`),
-        h('dl.facts', null, ...fact('Hill', state), ...fact('Weather', `${w.wild ? WILD[w.wild].name : SKY[w.sky]}, ${deg(w.temp)}, wind ${Math.round(w.wind * 3.6)} km/h`), ...fact('Cash', money(R.cash)), ...fact('Rating', h('span', null, stars(s.stars), ` ${s.stars.toFixed(1)}`)),
+        h('dl.facts', null, ...fact('Hill', state), ...fact('Weather', `${w.wild ? WILD[w.wild].name : skyName(w)}, ${deg(w.temp)}, wind ${Math.round(w.wind * 3.6)} km/h`), ...fact('Cash', money(R.cash)), ...fact('Rating', h('span', null, stars(s.stars), ` ${s.stars.toFixed(1)}`)),
           ...fact('Guests', s.phase === 'season' ? `${R.onHill} here now, ${T.guests} today${R.line > 20 ? `, ${R.waitMinutes} min line` : ''}` : 'None yet'), ...(R.holiday() ? fact('Holiday', `It is ${R.holiday()}. Expect a crowd`) : [])),
         list(button('Back to the hill', () => g.resume(), { first: true }), skip('Skip one hour', () => 1),
-          skip('Skip to the evening', () => g.hoursTo(16), '16:00'), skip('Skip to early morning', () => g.hoursTo(6.5), '6:30'), skip('Skip to opening', () => g.hoursTo(9), '9:00'), skip('Skip a whole day', () => 24),
+          skip('Skip to the evening', () => g.hoursTo(R.s.evening ? R.hours.night : 16), R.clock(R.s.evening ? R.hours.night : 16)), skip('Skip to early morning', () => g.hoursTo(6.5), '6:30'), skip('Skip to opening', () => g.hoursTo(R.hours.open), R.clock(R.hours.open)), skip('Skip a whole day', () => 24),
           button('Save', () => g.save(g.slot).then(() => g.menus.refocus('Save')), { note: `Slot ${g.slot}` }), button('Save to another slot', saves), button('Load game', load), button('Save and quit to title', () => g.quit()))),
       h('div', null,
         choice('Clock speed', SPEEDS.map((q) => [q, q === 1 ? 'Real time' : `${q}x`] as [typeof q, string]), g.clock.speed, (v) => { g.clock.speed = v; }, 'Machines and people always move in real time'),
@@ -109,7 +109,7 @@ export function weatherPage(g: Game): HTMLElement {
   const night = W.gunHours(d, 0);
   const box: HTMLElement = h('div', null,
     ...(R.s.free ? [freePanel(g, (k) => { const n = weatherPage(g); box.replaceWith(n); g.menus.refocus(k); })] : []),
-    h('div.nowsky', null, sky(w.wild ?? w.sky), h('div', null, h('h2', null, `${w.wild ? WILD[w.wild].name : SKY[w.sky]}, ${deg(w.temp)}`), h('p', null, `Wind ${Math.round(w.wind * 3.6)} km/h. Humidity ${Math.round(w.hum)}%. ${R.s.off.cold ? 'Snow guns work in any weather on this hill.' : w.wet < -2 ? `Cold enough for snow guns (${deg(w.wet)} in damp air).` : `Too warm for snow guns. They need -2° in damp air, and it is ${deg(w.wet)}.`}`), h('p.quiet0', null, `This winter: ${R.winter.hint.toLowerCase()}. ${Math.round(R.s.fell)} cm has fallen so far.`))),
+    h('div.nowsky', null, sky(w.wild ?? w.sky), h('div', null, h('h2', null, `${w.wild ? WILD[w.wild].name : skyName(w)}, ${deg(w.temp)}`), h('p', null, `Wind ${Math.round(w.wind * 3.6)} km/h. Humidity ${Math.round(w.hum)}%. ${R.s.off.cold ? 'Snow guns work in any weather on this hill.' : w.wet < -2 ? `Cold enough for snow guns (${deg(w.wet)} in damp air).` : `Too warm for snow guns. They need -2° in damp air, and it is ${deg(w.wet)}.`}`), h('p.quiet0', null, `This winter: ${R.winter.hint.toLowerCase()}. ${Math.round(R.s.fell)} cm has fallen so far.`))),
     h('div.days', null, ...days.map((q, k) => h(q.wild ? 'div.day.wild' : 'div.day', null, h('b', null, k ? `${DAYS[R.weekday(d + k)]} ${dateText(d + k)}` : 'Today'), sky(q.wild ?? q.sky), h('span', null, q.wild ? WILD[q.wild].name : SKY[q.sky]), h('span.temps', null, `${deg(q.hi)}`, h('small', null, deg(q.lo))), h('span', null, fall(q)), h('small', null, `Wind ${Math.round(q.wind * 3.6)} km/h`), R.s.off.cold ? null : h('small', null, `Guns: ${W.gunHours(d, k)} h tonight`), h('small', null, k ? `${Math.round(q.sure * 100)}% sure` : 'Certain')))),
     ...days.flatMap((q, k) => (q.wild && (!k || q.nth === 0) ? [h('p.rare', null, h('b', null, `${WILD[q.wild].name}${k ? `, ${DAYS[R.weekday(d + k)]}` : ' today'}. `), `${WILD[q.wild].about}. ${k ? WILD[q.wild].before : WILD[q.wild].now}.`)] : [])),
     h('p.quiet', { style: 'margin-top:1rem' }, `${night > 5 ? 'Tonight is a good night to make snow.' : night ? 'Tonight has a short cold spell.' : 'No snowmaking tonight.'} Storms bury your grooming but fill the runs. After heavy snow, plow the lot before opening. Rain and thaws eat thin snow first.`),
@@ -128,27 +128,34 @@ function sky(k: string): HTMLElement {
 export function runsPage(g: Game): HTMLElement {
   const R = g.hill.resort;
   const box: HTMLElement = live(g, 'div.two', () => {
-    const s = R.s, A = R.advice(), before = s.phase === 'before', want = new Set(s.runs), fair = R.fair();
-    const flip = (id: string) => () => { const o = A.offers.find((q) => q.run === id)!; if (want.has(id)) s.runs = s.runs.filter((x) => x !== id); else if (o.can) s.runs.push(id); else g.hud.toast(o.why, 3); redo(box, id); };
+    const s = R.s, A = R.advice(), before = s.phase === 'before', fair = R.fair(), H = R.hours, night = s.evening ? R.nights : [];
+    const flip = (id: string, dark: boolean, on: boolean) => button(dark ? 'Night' : 'Day', () => { const no = R.setRun(id, dark, !on); if (no) g.hud.toast(no, 3); redo(box, `${id}${dark ? 'n' : 'd'}`); }, { key: `${id}${dark ? 'n' : 'd'}`, note: on ? 'Open' : 'Closed' });
+    const time = (label: string, k: keyof typeof H, lo: number, hi: number) => slider(label, H[k], lo, hi, 0.5, (v) => R.clock(v), (v) => { R.setHours(k, v); });
     // what goes against the advice, said once
     const odd = s.runs.filter((id) => !A.runs.includes(id)).map((id) => { const o = A.offers.find((q) => q.run === id); return o ? `${o.name}: ${small(o.why)}` : ''; }).filter(Boolean);
     const over = s.limit > A.limit + 5;
     const open = () => {
       const start = () => { const no = R.startSeason(); if (no) g.hud.toast(no, 3); else { g.menus.clear(); g.resume(); } };
-      if (!s.runs.some((id) => A.offers.find((q) => q.run === id)?.can)) return void g.menus.push(note(g, 'Nothing can open yet', `${A.text}. Pick a run with at least 12 cm of snow and no trees.`));
+      if (![...s.runs, ...night].some((id) => A.offers.find((q) => q.run === id)?.can)) return void g.menus.push(note(g, 'Nothing can open yet', `${A.text}. Pick a run with at least 12 cm of snow and no trees.`));
       if (odd.length || over) g.menus.push({ ...dialogBox('The ski patrol is not sure', [...odd, over ? `${s.limit} passes is more than the ${A.limit} they suggest` : ''].filter(Boolean).join('. ') + '. Guests may be unhappy.', [button('Wait', () => g.menus.pop(), { first: true }), button('Open anyway', start)]), back: () => g.menus.pop() }); else start();
     };
     return [
-      h('div', null, h('h2', null, before ? 'Which runs will open?' : 'Runs open each morning'),
-        ...RUNS.map((r) => { const o = A.offers.find((q) => q.run === r.id)!, sc = g.scores.score(r.id), brush = R.trails.brush(r.id), on = want.has(r.id);
-          return h('button.runrow', { type: 'button', 'data-f': r.id, onclick: flip(r.id) }, badge(ratingOf(r)), h('div', null, h('b', null, r.name), h('small', null, `${Math.round(PATHS[r.id].len)} m, ${RATING_NAME[ratingOf(r)].toLowerCase()}`), h('p', null, brush ? `${o.why}, ${brush} trees left` : `${o.why}. ${Math.round(sc.percent)}% groomed${sc.grade === '-' ? '' : `, grade ${sc.grade}`}`)), h(`span.sw${on ? '.on' : ''}`, null, on ? (o.can ? 'Opens' : 'Waiting') : 'Closed')); }),
-        quiet('Choosing a run turns it on or off. A run without enough snow waits until it has some.')),
+      h('div', null, h('h2', null, 'Open and close runs'), h('p.quiet0', null, before ? 'Pick what opens by day and at night. Nothing opens until you open for the winter.' : 'Changes happen right away, even with guests here. Nobody new can ski a closed run.'),
+        ...RUNS.map((r) => { const o = A.offers.find((q) => q.run === r.id)!, sc = g.scores.score(r.id), brush = R.trails.brush(r.id), day = s.runs.includes(r.id), eve = night.includes(r.id), no = R.nightWhy(o), lit = Math.round(o.c.light * 100);
+          const wait = day && !o.can;
+          const row = h(`div.runrow${day || eve ? '.open' : ''}`, null, badge(ratingOf(r)), h('div', null, h('b', null, r.name), h('small', null, `${Math.round(PATHS[r.id].len)} m, ${RATING_NAME[ratingOf(r)].toLowerCase()}`), h('p', null, brush ? `${o.why}, ${brush} trees left` : `${o.why}. ${Math.round(sc.percent)}% groomed${sc.grade === '-' ? '' : `, grade ${sc.grade}`}${s.towers.length ? `. ${no && !brush ? no : `${lit}% lit`}` : ''}`), wait ? h('p', null, 'It opens by day as soon as it has enough snow.') : null),
+            h('div.acts', null, flip(r.id, false, day), flip(r.id, true, eve)));
+          for (const [i, on] of [[0, day], [1, eve]] as [number, boolean][]) { const b = row.querySelectorAll('.acts button')[i]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+          return row; }),
+        h('h2', { style: 'margin-top:1.2rem' }, 'Opening hours'), time('First chair', 'open', 8, 12), time('Last chair', 'shut', 11, 18),
+        ...(s.towers.length || s.evening ? [time('Night skiing starts', 'night', 11, 20), time('Night skiing ends', 'end', 15, 23)] : []),
+        quiet(`Guests start to arrive at ${R.clock(H.open - 0.75)} and wait in line until the first chair. Longer hours bring more people and cost more in wages. It gets dark at about 16:30.${s.towers.length ? '' : ' Night skiing needs light towers beside a run. Find them in the garage.'}`)),
       h('div', null, h('h2', null, 'What the ski patrol says'), h('p.advice', null, `${A.text.replace(/\.+$/, '')}.`), before ? null : h('p.quiet0', null, 'A run left on opens each morning if it safely can.'),
         slider('Day pass', s.price, 10, 150, 1, (v) => money(v), (v) => { s.price = v; }), quiet(`Guests think about ${money(fair)} is fair for this hill today. Fewer come when it costs more.`),
         slider('Passes to sell each day', s.limit || A.limit, 10, 1500, 10, (v) => String(v), (v) => { s.limit = Math.abs(v - A.limit) < 5 ? 0 : v; }), quiet(s.limit ? `You set this. The patrol suggests ${A.limit}` : `Following the patrol's advice, ${A.limit} today`),
         s.limit ? list(button('Follow the advice again', () => { s.limit = 0; redo(box, 'Passes to sell each day'); })) : null,
-        ...(s.towers.length ? [toggle('Evening skiing, 16:00 to 21:00', s.evening, (v) => { s.evening = v; redo(box, 'Evening skiing, 16:00 to 21:00'); }, 'Only lit runs open'), ...(s.evening ? [slider('Evening pass', s.evePrice, 5, 100, 1, (v) => money(v), (v) => { s.evePrice = v; })] : [])] : [quiet('Light towers let you open in the evening. Find them in the garage.')]),
-        list(before ? button('Open for the winter', open, { first: true, note: 'Opens every day at 9:00' }) : button('Back to the hill', () => g.resume(), { first: true }), !before && R.day > 80 ? button('Close for the winter', () => g.menus.push({ ...dialogBox('Close for the winter?', 'The season ends today and summer begins. The next winter starts on December 1.', [button('Keep going', () => g.menus.pop(), { first: true }), button('Close', () => { g.menus.clear(); R.endSeason('The season is over'); })]), back: () => g.menus.pop() })) : null)),
+        s.evening ? slider('Night pass', s.evePrice, 5, 100, 1, (v) => money(v), (v) => { s.evePrice = v; }) : null,
+        list(before ? button('Open for the winter', open, { first: true, note: `Opens every day at ${R.clock(H.open)}` }) : button('Back to the hill', () => g.resume(), { first: true }), !before && R.day > 80 ? button('Close for the winter', () => g.menus.push({ ...dialogBox('Close for the winter?', 'The season ends today and summer begins. The next winter starts on December 1.', [button('Keep going', () => g.menus.pop(), { first: true }), button('Close', () => { g.menus.clear(); R.endSeason('The season is over'); })]), back: () => g.menus.pop() })) : null)),
     ];
   });
   return box;
@@ -178,7 +185,7 @@ export function crewPage(g: Game): HTMLElement {
         list(button('Start now', () => say(driving ? 'Step out of that machine first' : R.assign(P.task, P.target, P.hand, P.rig)), { disabled: !!q.why, first: true }), button('Add to the night plan', () => { s.plan.push({ ...P }); s.planOn = true; redo(box, 'Add to the night plan'); }, { disabled: !!q.why }))),
       h('div', null, h('h2', null, s.jobs.length ? 'Working now' : 'Nobody is working'),
         ...s.jobs.map((j) => h('div.jobrow', null, h('p', null, h('b', null, who(j.hand)), ` ${R.jobName(j)}`, h('small', null, j.held ? ` ${j.held === 'waiting' ? 'waiting for the machine' : j.held}` : ` done about ${R.clock(s.t + j.hours - j.done)}`)), h('div.bar', null, h('i', { style: `width:${(j.done / j.hours) * 100}%` })), button('Stop this job', () => { R.cancel(j.id); redo(box, ''); }, { key: `stop${j.id}`, note: 'Pays for the time worked' }))),
-        h('h2', { style: 'margin-top:1.2rem' }, 'Night plan'), quiet('These start by themselves when the hill closes at 15:30, one after another.'),
+        h('h2', { style: 'margin-top:1.2rem' }, 'Night plan'), quiet(`These start by themselves when the day ends at ${R.clock(R.hours.shut)}, one after another.`),
         toggle('Run the plan every night', s.planOn, (v) => { s.planOn = v; }),
         ...s.plan.map((p, i) => h('div.jobrow', null, h('p', null, h('b', null, who(p.hand)), ` ${R.jobName(p)}`), button('Remove', () => { s.plan.splice(i, 1); redo(box, ''); }, { key: `rm${i}` }))), s.plan.length ? null : quiet('Empty. Pick a job on the left and add it.')),
     ];

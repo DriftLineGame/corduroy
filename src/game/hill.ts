@@ -285,10 +285,10 @@ export class Hill {
     if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); if (this.live) { this.pads(); shovelRound(w.snow, eye.x, eye.z, false); } this.tick = 0.5; }
     if (this.live) { R.sky.step(g.q.preset === 'low' ? 24 : 40); this.work(dt); this.home(); }
     // ---- the lift
-    const L = LIFTMODEL[s.lift.model], h = R.hour, near = this.live && g.who && (this.ride || Math.hypot(g.who.sim.p.x - LIFT.bottom[0], g.who.sim.p.z - LIFT.bottom[1]) < 45), shift = s.phase === 'season' && ((h > 8.6 && h < 15.75) || R.lit(h));
+    const L = LIFTMODEL[s.lift.model], h = R.hour, near = this.live && g.who && (this.ride || Math.hypot(g.who.sim.p.x - LIFT.bottom[0], g.who.sim.p.z - LIFT.bottom[1]) < 45), shift = R.spin;
     w.base.run(dt, this.live && !s.lift.fault && !s.lift.hold && (shift || near || this.life.people.some((o) => o.state === 'chair')) ? L.speed : 0);
     const b2 = w.base2, at = g.focusOn;
-    if (b2 && s.peak) b2.run(dt, this.live && !R.high && ((s.phase === 'season' && h > 8.6 && h < 15.75) || this.ride?.up || (g.who && Math.hypot(at.x - PEAK.lift.bottom[0], at.z - PEAK.lift.bottom[1]) < 60) || this.life.people.some((o) => o.up && o.state === 'chair')) ? SUMMIT_LIFT.speed : 0);
+    if (b2 && s.peak) b2.run(dt, this.live && !R.high && (shift || this.ride?.up || (g.who && Math.hypot(at.x - PEAK.lift.bottom[0], at.z - PEAK.lift.bottom[1]) < 60) || this.life.people.some((o) => o.up && o.state === 'chair')) ? SUMMIT_LIFT.speed : 0);
     this.life.hold = !!this.ride && !this.ride.up && this.ride.chair < 0;
     this.life.update(dt, eye, g.at === -1 ? null : g.focusOn);
     if (this.ride) this.riding(dt);
