@@ -67,6 +67,10 @@ export class SnowSurface implements Surface {
     const s = this.snow, e = 1;
     out.set(s.height(x - e, z) - s.height(x + e, z), 2 * e, s.height(x, z - e) - s.height(x, z + e)).normalize();
   }
+  dig(x: number, z: number): number {
+    const s = this.snow, d = s.depthAt(x, z);
+    return Math.min(1, Math.max(0, (d - 0.03) / 0.12)) * (1 - 0.9 * (s.ice[s.index(x, z)] / 255));
+  }
   grip(x: number, z: number): number {
     const s = this.snow, k = s.index(x, z), d = s.depthAt(x, z);
     if (d < 0.03) return s.terrain.ground[k] === Ground.Asphalt ? 1.7 : 1.4;
@@ -228,10 +232,43 @@ export abstract class Machine {
     else if (b.up.y > 0.7 && deep > -0.5) { this.goodP.copy(o); this.goodQ.copy(b.q); this.good = true; }
   }
 
+  /** Half the width of a track or tyre, metres, for the snow it shoves aside when it slides. */
+  protected tread = 0.14;
+  private heaped = 0;
+  /** Sliding sideways, each track or tyre shoves the snow it slides into up against its side. That ridge is what stops it. */
+  private plough(): void {
+    const b = this.body, r = b.ridge, d = r - this.heaped;
+    if (Math.abs(r) < 0.05 || d * r <= 0) { this.heaped = Math.abs(r) < 0.05 ? 0 : r; return; }
+    if (Math.abs(d) < 0.03) return;
+    this.heaped = r;
+    const way = Math.sign(r), F = this.snow.fine, S = this.snow, cells = this.edgeCells;
+    cells.clear();
+    for (let n = 0; n < b.spec.contacts.length; n++) {
+      const c = b.spec.contacts[n];
+      if (c.unit < 0 || c.y > 0.1 || b.load[n] <= 0) continue;
+      for (let z = -0.3; z <= 0.31; z += 0.15) {
+        const a = b.at(c.x + way * (this.tread - 0.06), 0, c.z + z, this.a), i = FineSnow.cell(a.x), j = FineSnow.cell(a.z), k = j * 65536 + i;
+        if (cells.has(k)) continue;
+        cells.add(k);
+        const o = b.at(c.x + way * (this.tread + 0.24), 0, c.z + z, this.b), x = FineSnow.cell(o.x), y = FineSnow.cell(o.z);
+        if (x === i && y === j) continue;
+        // a thin bed is left alone: a turn must never wear a run through
+        const have = S.sample(S.depth, a.x, a.z) + F.h(i, j), m = Math.min(Math.abs(d) * 0.6, have - 0.3, 0.07);
+        if (m <= 0.003 || F.s(i, j) === BARE || F.s(x, y) > 0.4) continue;
+        const loose = F.s(i, j) > 0, kg = m * (loose ? WORKED : S.sample(S.density, a.x, a.z)), up = kg / WORKED;
+        F.set(i, j, F.h(i, j) - m, loose ? Math.max(0, F.s(i, j) - m) || -0.05 : F.s(i, j)); F.carry(i, j, -kg);
+        F.set(x, y, F.h(x, y) + up, Math.max(0, F.s(x, y)) + up); F.carry(x, y, kg);
+      }
+    }
+  }
+  private readonly edgeCells = new Set<number>();
+
   /** Snow work, done in short steps of distance so it does not depend on the frame rate. */
   work(marks: Marks, temp: number): void {
     const p = this.body.p, bare = this.kind === 'sled' || this.kind === 'mulcher' || !!this.blower;
     this.body.axes();
+    // a snowmobile is meant to carve and drift
+    if (this.kind !== 'sled') this.plough();
     const ds = this.fv.copy(p).sub(this.lastP).dot(this.body.forward);
     if (Math.abs(ds) < 0.12) { if (this.tiller) this.tiller.chime = false; return; }
     this.lastP.copy(p);
@@ -410,7 +447,7 @@ export class Snowcat extends Machine {
     }, 0.34, 470,
     new Blade({ half: M.blade, z: 3.16 * g, height: 1.12 * g, lo: -0.32, hi: 0.95, down: 0.085, up: 0.72, yaw: M.kind === 'mulcher' ? 0 : 0.42, swing: M.kind === 'mulcher' ? 0 : 0.7 * g, scrape: false, tilt: M.kind === 'mulcher' ? 0 : 0.2 }),
     M.tiller ? new Tiller(M.tiller, -3.6 * g, M.best) : undefined);
-    this.id = id; this.model = model; this.make = M; this.name = M.name; this.kind = M.kind; this.size = g;
+    this.id = id; this.model = model; this.make = M; this.name = M.name; this.kind = M.kind; this.size = g; this.tread = 0.6 * g;
     for (const b of this.bars) { b.x0 *= g; b.x1 *= g; b.z0 *= g; b.z1 *= g; b.r *= g; }
     const back = this.bars[1], w = M.tiller - back.r;
     if (M.tiller) { back.x0 = -w; back.x1 = w; } else { this.bars[7].x0 = -0.62 * g; this.bars[7].x1 = 0.62 * g; this.bars.splice(1, 1); this.bars[0].r = 0.62 * g; }

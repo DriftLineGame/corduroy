@@ -71,10 +71,13 @@ export class GridTextures {
     this.canopy = forest.canopy;
   }
   private readonly canopy: Float32Array;
+  /** Told how high the snow stands at every point that changes. */
+  tall: ((i: number, j: number, y: number) => void) | null = null;
 
   private cell(k: number, i: number, j: number, h: Float32Array, s: Uint8Array, l: Uint16Array, o: number): void {
     const g = this.snow, sf = g.surface;
     h[o * 2] = sf[k]; h[o * 2 + 1] = g.fine.mean(i, j);
+    this.tall?.(i, j, sf[k] + h[o * 2 + 1] + 2);
     s[o * 4] = g.quality[k];
     s[o * 4 + 1] = g.ice[k];
     s[o * 4 + 2] = g.bumps[k];

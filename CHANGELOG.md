@@ -1,5 +1,16 @@
 # Changelog
 
+## 15.2
+
+- **Machines dig in instead of sliding.** When the snowcat or a truck starts to slip sideways, it shoves up snow beside its tracks or tires, moves a little, then catches. Across a 25 degree slope the snowcat used to slip 23 m; now it is about 30 cm. Ice still slides.
+- Opening rush allows 10 more seconds for each medal but bronze, because the truck no longer drifts sideways under an angled plow.
+
+## 15.1
+
+- **Snow is smooth up close again.** Banks and ruts are rounded instead of showing flat facets and the lines of the grid.
+- **No more see-through snow.** Piles taller than 3 m could be left out of the picture, and snow beside a deep pile could look like bare ground.
+- Thin snow that a track or tire has packed no longer looks bare. Driving packs snow; it never takes it away.
+
 ## 15.0
 
 The overnight build. Old saves still load.

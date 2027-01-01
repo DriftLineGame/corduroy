@@ -56,6 +56,7 @@ export class World {
     this.fine = new FineTexture(this.snow.fine);
     this.stamps = new Stamps(this.log, q.stampRes, q.stampSpan, q.farRes);
     this.ground = new Ground(this.terrain, this.tex, this.stamps, this.fine, detail, noise, this.sky, { minLevel: q.minLevel, sparkle: q.sparkle, micro: true });
+    this.tex.tall = (a, b, y) => this.ground.raise(a, b, y);
     this.trees = await ForestMesh.create(this.forest, this.tex, q.treeNear, q.treeMesh, q.msaa, this.ground.farShadow, this.sky.lightDir);
     this.flakes = new Snowfall(this.sky, q.preset === 'low' ? 1400 : q.preset === 'medium' ? 3200 : 6000);
     const sun = this.sky.light;

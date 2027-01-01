@@ -39,6 +39,8 @@ export interface Surface {
   sink(x: number, z: number): number;
   /** 1 is packed snow; ice is far less, bare asphalt more. */
   grip(x: number, z: number): number;
+  /** How well an edge can dig in against a sideways slide, 0 on ice or bare ground to 1 in a good bed of snow. */
+  dig?(x: number, z: number): number;
 }
 
 const G = 9.81;
@@ -64,6 +66,8 @@ export class Body {
   readonly force = new Vector3();
   readonly torque = new Vector3();
   steer = 0;
+  /** How far it has slid sideways into the snow beside it, metres, and how hard that ridge holds, 0 to 1. Rolling on leaves the ridge behind. */
+  ridge = 0; bite = 0;
   /** Set for a track or wheel whose brake is holding it still. */
   readonly locked: Uint8Array;
   /** Share of contacts on the ground, 0 to 1. */
@@ -100,7 +104,7 @@ export class Body {
     }
     this.p.set(x, hi, z).add(this.t.copy(this.com).applyQuaternion(this.q));
     this.v.set(0, 0, 0); this.w.set(0, 0, 0);
-    this.unitV.fill(0); this.bf.fill(0); this.bs.fill(0);
+    this.unitV.fill(0); this.bf.fill(0); this.bs.fill(0); this.ridge = this.bite = 0;
   }
 
   /** Hold it still in an exact place: its model origin at p, turned by q. */
@@ -183,6 +187,11 @@ export class Body {
     let touching = 0, touched = 0;
     const cSt = Math.cos(this.steer), sSt = Math.sin(this.steer);
     const side = this.s;
+    // a sideways slide shoves up snow beside the tracks or tyres: it gives a little, then catches
+    const vs0 = this.v.dot(side.crossVectors(this.up, this.forward)), vf0 = Math.abs(this.v.dot(this.forward));
+    this.ridge = Math.max(-0.5, Math.min(0.5, (this.ridge + vs0 * dt) * Math.exp(-(vf0 * dt) / 2.2)));
+    const packed = Math.min(1, Math.abs(this.ridge) / 0.22);
+    this.bite = this.grounded ? packed * packed * (3 - 2 * packed) : 0;
     for (let i = 0; i < n; i++) {
       const ct = cs[i];
       const r = this.r.set(ct.x, ct.y, ct.z).sub(this.com).applyQuaternion(this.q);
@@ -232,7 +241,7 @@ export class Body {
       let ff = -(kb * this.bf[i] + cb * slipF), fs = -(kb * this.bs[i] + cb * vs);
       // what is not sliding holds better than what is
       const hold = 1 + 0.35 * Math.max(0, 1 - Math.hypot(slipF, vs) / 0.12);
-      const lf = Math.max(1, N * g * sp.gripLong * hold), ls = Math.max(1, N * g * sp.gripSide * hold);
+      const lf = Math.max(1, N * g * sp.gripLong * hold), ls = Math.max(1, N * (g * sp.gripSide * hold + (u >= 0 && vs0 * this.ridge >= 0 ? this.bite * Math.max(0, 0.98 - sp.gripSide) * (s.dig?.(P.x, P.z) ?? 0) : 0)));
       const over = Math.hypot(ff / lf, fs / ls);
       if (over > 1) {
         ff /= over; fs /= over;
