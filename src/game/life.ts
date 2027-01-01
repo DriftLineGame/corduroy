@@ -4,7 +4,8 @@ import { CELL, HALF, LOT, N, PATHS, PEAK, ROAD_PATH, nearest, type Path as RunPa
 import { GAUGE, ropeAt } from '../world/liftline';
 import { BOOTH, ENTRY, HANG, LINE, LOAD, OFF, SIT, beside, type Pt } from '../world/liftside';
 import { angDiff, clamp } from '../world/noise';
-import { Crowd, POSES, type Figure } from '../render/crowd';
+import { Crowd, POSES, STAFF, STRIDE, outfit, type Figure } from '../render/crowd';
+import { parts } from './rider';
 import type { Gear, Prop } from '../render/gear';
 import type { RiderKind } from './rider';
 import type { World } from './world';
@@ -37,6 +38,11 @@ const LODGE: Pt = [-40, 205];
 const B2 = PEAK.lift.bottom, U2 = (() => { const [a, b] = PEAK.lift.top, l = Math.hypot(a - B2[0], b - B2[1]); return [(a - B2[0]) / l, (b - B2[1]) / l]; })();
 const PAINT = [0x2f5d7c, 0x8e2f28, 0xd9dcdc, 0x23272b, 0x5c6b4a, 0xb8bcc0, 0xc98a2b, 0x3b3f63, 0x7a3b52, 0xe7e3d6].map((c) => new THREE.Color(c).multiplyScalar(1.9));
 const ROWS: [number, number, number][] = [[235.9, 242.3, 0], [248.7, 242.3, Math.PI], [254.2, 260.6, 0], [267.2, 260.6, Math.PI]];
+const ease = (t: number) => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
+const SKIS = parts('skis'), BOARD = parts('board'), HELD: Record<string, number> = { phone: parts('phone'), sip: parts('cup'), drink: parts('cup') };
+const IDLES: readonly (readonly [string, string])[] = [['stand', 'look'], ['phone', 'phone'], ['sip', 'drink'], ['pockets', 'pockets'], ['talk', 'talk2'], ['hips', 'hips'], ['cold', 'cold'], ['wave', 'wave2'], ['talk2', 'talk'], ['pockets', 'pockets']];
+const WAITS = ['stand', 'look', 'lean', 'back', 'stand'];
+const pick = (seed: number, k: number, n: number) => { const x = Math.sin(seed * 311.7 + k * 12.9898) * 43758.5453; return Math.floor((x - Math.floor(x)) * n); };
 const row = (() => { const out = {} as Record<RiderKind, Record<string, number>>; for (const k of ['ski', 'board', 'foot'] as const) out[k] = Object.fromEntries(POSES[k].map((n, i) => [n, i])); return out; })();
 const along = (p: RunPath, s: number) => { const f = clamp(s / p.len, 0, 1) * (p.n - 1), i = Math.min(p.n - 2, f | 0), t = f - i, dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], l = Math.hypot(dx, dz) || 1; return { x: p.x[i] + dx * t, z: p.z[i] + dz * t, dx: dx / l, dz: dz / l }; };
 const spot = (list: readonly Pt[], d: number): Pt => { for (let i = 1; i < list.length; i++) { const a = list[i - 1], b = list[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) return [a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l]; d -= l; } return list[list.length - 1]; };
@@ -55,7 +61,7 @@ export class Life {
   private wait = 0; private carWait = 0;
   private readonly prev: number[] = [];
   private readonly c: Chair = { p: new THREE.Vector3(), yaw: 0, d: 0, side: 1 };
-  private readonly fig: Figure = { kind: 'ski', x: 0, y: 0, z: 0, yaw: 0, a: 0, b: 0, t: 0, seed: 0, gx: 0, gz: 0 };
+  private readonly fig: Figure = { kind: 'ski', x: 0, y: 0, z: 0, yaw: 0, a: 0, b: 0, t: 0, seed: 0, gx: 0, gz: 0, held: 0 };
   private readonly slots: { x: number; z: number; yaw: number; lane: number }[] = [];
 
   constructor(private readonly w: World, private readonly r: Resort, readonly crowd: Crowd, private readonly gear: Gear, private readonly most: number) {
@@ -88,8 +94,7 @@ export class Life {
   private toLine(o: One, from: Pt[] = []): void {
     let n = 0; for (const p of this.people) if (p.state === 'line') n++;
     const back = Math.max(ENTRY, (n >> 1) * PAIR + 1);
-    o.kind = o.rides;
-    this.go(o, [...from, [-31.6 + (o.seed - 0.5) * 2, 194], spot(LINE, back)], () => { o.state = 'line'; o.q = ++this.joined; o.back = back; });
+    this.go(o, [...from, [-31.6 + (o.seed - 0.5) * 2, 194], spot(LINE, back)], () => { o.kind = o.rides; o.t = 0; o.state = 'line'; o.q = ++this.joined; o.back = back; });
   }
   /** Buy a ticket first. People with a season pass go straight to the lift. */
   private arrive(o: One): void {
@@ -176,6 +181,8 @@ export class Life {
       if (o.state === 'gone') { P.splice(k, 1); continue; }
       if (o.state === 'path') {
         const [x, z] = o.path[o.at], foot = o.kind === 'foot';
+        // give each other room
+        for (const q of P) { if (q === o || (q.state !== 'path' && q.state !== 'stand')) continue; const dx = o.x - q.x, dz = o.z - q.z, d = dx * dx + dz * dz, r = foot ? 0.9 : 1.5; if (d < r * r) { const l = Math.sqrt(d) || 1, m = ((r - l) * dt * 1.4) / l; o.x += (d ? dx : o.seed - q.seed) * m; o.z += dz * m; } }
         if (this.step(o, x, z, foot ? 1.45 : o.at === o.path.length - 1 ? 3 : 5.5, dt) < (foot ? 0.6 : 1.6) && ++o.at >= o.path.length) o.then();
       } else if (o.state === 'stand') { o.v = 0; if ((o.t -= dt) <= 0) { if (R.open.length) this.toLine(o); else this.home(o); } } else if (o.state === 'chair') {
         if (o.up) {
@@ -211,6 +218,8 @@ export class Life {
     // they see machines coming and swing round them
     let shy = 0;
     const A = along(p, o.s);
+    for (const q of this.people) { if (q === o || q.state !== 'ski') continue; const dx = o.x - q.x, dz = o.z - q.z, d2 = dx * dx + dz * dz; if (d2 < 20) { const w = dx * -A.dz + dz * A.dx; shy += (w > 0 || (w === 0 && o.seed > q.seed) ? 1 : -1) * (1 - Math.sqrt(d2 / 20)) * 3.2; } }
+    shy = clamp(shy, -3.5, 3.5);
     if (player) { const dx = o.x - player.x, dz = o.z - player.z; if (dx * dx + dz * dz < 196) shy = (dx * -A.dz + dz * A.dx > 0 ? 1 : -1) * 5; }
     o.shy += (shy - o.shy) * Math.min(1, dt * 1.6);
     const k = (Math.PI * 2) / o.wave;
@@ -239,7 +248,7 @@ export class Life {
       if (k >= want - buying) { const j = k - want + buying, [x, z] = BOOTH.windows[j % 2]; o.kind = 'foot'; o.state = 'tickets'; o.win = j % 2; o.q = ++this.joined; o.x = x; o.z = z - (j >> 1) * BOOTH.step; continue; }
       if (k < queue) { o.back = (k >> 1) * PAIR; [o.x, o.z] = this.inLine(o.back, k % 2 === 1); const [ax, az] = this.ahead(o.back); o.yaw = Math.atan2(ax, az); o.state = 'line'; o.q = ++this.joined; } else if (k < queue + lift) { const j = k - queue; o.state = 'chair'; o.chair = up[Math.floor((j / lift) * up.length)]; o.seat = j % 2; o.t = 9; } else {
         const run = this.open(o.skill);
-        if (!run) { o.x = LODGE[0] + (Math.random() - 0.5) * 10; o.z = LODGE[1]; o.state = 'stand'; o.t = Math.random() * 40; o.yaw = Math.random() * 6; continue; }
+        if (!run) { o.x = LODGE[0] + (Math.random() - 0.5) * 10; o.z = LODGE[1]; o.kind = 'foot'; o.state = 'stand'; o.t = Math.random() * 40; o.yaw = Math.random() * 6; continue; }
         this.start(o, run); o.s = Math.random() * (PATHS[run].len - 10) + 4; const A = along(PATHS[run], o.s); o.x = A.x; o.z = A.z; o.yaw = Math.atan2(A.dx, A.dz); o.v = 5;
       }
     }
@@ -280,10 +289,18 @@ export class Life {
   }
 
   // ------------------------------------------------------------------ drawing
+  private readonly eye = new THREE.Vector3(); private readonly looks = { mask: 0, pattern: 0, size: 1, wide: 1, head: 1, kid: false };
+  /** Standing about: every few seconds something else to do. */
+  private idle(o: One, K: Record<string, number>): void {
+    const f = this.fig, w = -o.t * 0.13 + o.seed * 40, k = Math.floor(w), e = ease(clamp((w - k) * 6, 0, 1)), was = IDLES[pick(o.seed, k - 1, IDLES.length)], now = IDLES[pick(o.seed, k, IDLES.length)];
+    f.a = K[was[0]]; f.b = K[now[0]]; f.t = e;
+    // what they hold appears and goes away while the hand is down, and busy hands keep moving
+    if (e >= 1) { f.a = K[now[0]]; f.b = K[now[1]]; f.t = 0.5 - 0.5 * Math.cos(((w - k) - 1 / 6) * 6 * Math.PI); f.held = HELD[now[0]] ?? 0; } else f.held = e < 0.5 ? HELD[was[0]] ?? 0 : HELD[now[0]] ?? 0;
+  }
   /** One person, posed from what they are doing. */
-  figure(kind: RiderKind, x: number, y: number, z: number, yaw: number, pose: string, seed: number, close: boolean, gx = 0, gz = 0): void {
-    const f = this.fig; f.kind = kind; f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.a = f.b = row[kind][pose] ?? 0; f.t = 0; f.seed = seed; f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8);
-    this.crowd.put(f, close);
+  figure(kind: RiderKind, x: number, y: number, z: number, yaw: number, pose: string, seed: number, gx = 0, gz = 0): void {
+    const f = this.fig; f.kind = kind; f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.a = f.b = row[kind][pose] ?? 0; f.t = 0; f.seed = seed; f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); f.held = HELD[pose] ?? (/^s(\d|kis)/.test(pose) ? SKIS : /^b(\d|oard)/.test(pose) ? BOARD : 0);
+    this.crowd.put(f, (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2);
   }
   /** Riders slide along boxes and rails, and fly a little off jumps that are in shape. */
   private hop(o: One): number {
@@ -303,37 +320,51 @@ export class Life {
   /** The boards in front of the ticket windows. */
   private porch(x: number, z: number): number { return Math.abs(x - BOOTH.x) < 2.95 && z > BOOTH.z - 3.2 && z < BOOTH.z + 1.6 ? this.w.terrain.height(BOOTH.x, BOOTH.z) + (z > BOOTH.z - 1.5 ? 0.22 : 0.14) : -1e9; }
   /** Whoever sells the tickets and runs the lift while the hill is open. */
-  private staff(eye: THREE.Vector3): void {
+  private staff(): void {
     if (!this.r.open.length && !this.people.some((o) => o.state === 'chair')) return;
-    const near = (x: number, z: number) => (x - eye.x) ** 2 + (z - eye.z) ** 2 < 900, g = this.w.snow;
-    for (const [k, [x, z]] of BOOTH.clerks.entries()) this.figure('foot', x, this.porch(x, z), z, Math.PI, k ? 'look' : 'stand', 0.13 + k * 0.4, near(x, z));
+    const g = this.w.snow;
+    for (const [k, [x, z]] of BOOTH.clerks.entries()) this.figure('foot', x, this.porch(x, z), z, Math.PI, this.r.hour % 0.5 < 0.25 === !k ? 'talk' : 'stand', STAFF + 0.13 + k * 0.4);
     for (const b of [this.w.base, this.w.base2]) {
       if (!b?.group.visible) continue;
-      for (const [d, lat, turn, seed] of [[5.7, GAUGE + 1.5, 0.75, 0.47], [b.line.len - 6.6, GAUGE + 1.5, 0.75, 0.86]]) { const [x, z] = beside(b.line, d, lat); this.figure('foot', x, g.height(x, z), z, b.line.heading + Math.PI + turn, 'look', seed, near(x, z)); }
+      for (const [d, lat, turn, seed] of [[5.7, GAUGE + 1.5, 0.75, 0.47], [b.line.len - 6.6, GAUGE + 1.5, 0.75, 0.86]]) { const [x, z] = beside(b.line, d, lat); this.figure('foot', x, g.height(x, z), z, b.line.heading + Math.PI + turn, 'look', STAFF + seed); }
     }
   }
   private draw(eye: THREE.Vector3): void {
+    this.eye.copy(eye);
     const f = this.fig, g = this.w.snow, base = this.w.base, wide = base.wide;
     for (const o of this.people) {
       const dx = o.x - eye.x, dz = o.z - eye.z, d2 = dx * dx + dz * dz;
-      if (d2 > 640 * 640) continue;
+      if (d2 > 1500 * 1500) continue;
       const K = row[o.kind];
-      f.kind = o.kind; f.x = o.x; f.z = o.z; f.seed = o.seed; f.gx = f.gz = 0; f.t = 0;
+      f.kind = o.kind; f.x = o.x; f.z = o.z; f.seed = o.seed; f.gx = f.gz = f.t = f.held = 0; const size = outfit(o.seed, this.looks).size;
       if (o.state === 'chair') {
         const c = (o.up ? this.w.base2! : base).chair(o.chair, this.c), k = Math.min(1, o.t / 0.7), s = (o.seat ? 0.29 : -0.29) * (o.up ? 1 : wide), y = c.p.y - HANG - 0.45, ground = g.height(c.p.x, c.p.z);
-        f.x = c.p.x + Math.cos(c.yaw) * s - Math.sin(c.yaw) * SIT; f.z = c.p.z - Math.sin(c.yaw) * s - Math.cos(c.yaw) * SIT; if (k < 1 && o.bx) { f.x = o.bx + (f.x - o.bx) * k; f.z = o.bz + (f.z - o.bz) * k; } f.y = ground + (y - ground) * k; f.yaw = c.yaw; f.a = K.stand; f.b = K.chair; f.t = k;
+        f.x = c.p.x + Math.cos(c.yaw) * s - Math.sin(c.yaw) * SIT; f.z = c.p.z - Math.sin(c.yaw) * s - Math.cos(c.yaw) * SIT; if (k < 1 && o.bx) { f.x = o.bx + (f.x - o.bx) * k; f.z = o.bz + (f.z - o.bz) * k; } f.y = ground + (y + 0.5 * (1 - size) - ground) * k; f.yaw = c.yaw; f.a = K.stand; f.b = K.chair; f.t = k;
       } else {
         // the drawn snow stands a little proud of the grid, so boards and skis ride just above it
         f.y = g.height(o.x, o.z) + this.hop(o) + (o.kind === 'board' ? 0.065 : o.kind === 'ski' ? 0.05 : 0);
         if (o.kind === 'foot') f.y = Math.max(f.y, this.porch(o.x, o.z));
         // skis and boots follow the slope; the board model stands sideways
-        if (d2 < 130 * 130) { const e = 0.7, gx = (g.height(o.x + e, o.z) - g.height(o.x - e, o.z)) / (2 * e), gz = (g.height(o.x, o.z + e) - g.height(o.x, o.z - e)) / (2 * e); f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); }
+        { const e = 0.7, gx = (g.height(o.x + e, o.z) - g.height(o.x - e, o.z)) / (2 * e), gz = (g.height(o.x, o.z + e) - g.height(o.x, o.z - e)) / (2 * e); f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); }
         f.yaw = o.yaw - (o.kind === 'board' ? Math.PI / 2 : 0);
-        if (o.kind === 'foot') { if (o.v > 0.15) { const u = (((o.walked / 1.44) % 1) + 1) % 1 * 8; f.a = u | 0; f.b = (f.a + 1) % 8; f.t = u - f.a; } else { f.a = K.stand; f.b = K.look; f.t = 0.5 + 0.5 * Math.sin(o.t * 0.4 + o.seed * 9); } } else if (o.state === 'ski') { const rest = o.skill === 0 ? K.wedge : K.glide; f.a = rest; f.b = o.lean > 0 ? K.left : K.right; f.t = Math.min(1, Math.abs(o.lean) * (o.skill ? 1 : 0.6)); } else { f.a = K.stand; f.b = o.v > 1 ? K.glide : K.look; f.t = o.v > 1 ? 1 : 0.5 + 0.5 * Math.sin(o.t * 0.5 + o.seed * 9); }
+        // skis go on the shoulder and boards under the arm, unless they were left on the rack
+        const free = o.state === 'stand' || (o.seed * 53) % 1 < 0.2, held = free ? 0 : o.rides === 'board' ? BOARD : SKIS;
+        if (o.kind === 'foot') {
+          f.held = held;
+          if (o.v > 0.1) {
+            const u = (((o.walked / (1.44 * size)) % 1) + 1) % 1 * STRIDE, k = u | 0, at = held === SKIS ? K.s0 : held === BOARD ? K.b0 : K.w0;
+            f.a = at + k; f.b = at + ((k + 1) % STRIDE); f.t = u - k;
+            // the last steps shorten into a stand
+            if (o.v < 0.5) { const e = o.v / 0.5; if (e < 0.5) { f.b = f.a; f.a = held === SKIS ? K.skis : held === BOARD ? K.board : K.stand; f.t = e * 2; } }
+          } else if (held) { f.a = f.b = held === SKIS ? K.skis : K.board; } else this.idle(o, K);
+        } else if (o.state === 'ski') { const rest = o.skill === 0 ? K.wedge : K.glide; f.a = rest; f.b = o.lean > 0 ? K.left : K.right; f.t = Math.min(1, Math.abs(o.lean) * (o.skill ? 1 : 0.6)); } else if (o.state === 'line' && o.t < 0.9) { f.a = K.tuck; f.b = K.stand; f.t = ease(o.t / 0.9); } else if (o.v > 0.2) { f.a = K.stand; f.b = K.glide; f.t = Math.min(1, o.v); } else {
+          // waiting: shift about, look round, lean on the poles
+          const w = o.t * 0.16 + o.seed * 30, k = Math.floor(w), e = ease(clamp((w - k) * 5, 0, 1)), L = WAITS, was = L[pick(o.seed, k - 1, L.length)], now = L[pick(o.seed, k, L.length)]; f.a = K[was]; f.b = K[now]; f.t = e;
+        }
       }
-      this.crowd.put(f, d2 < 30 * 30);
+      this.crowd.put(f, d2);
     }
-    this.staff(eye);
+    this.staff();
     for (const c of this.cars) { rest(g, c.x, c.z, c.yaw, 0.74, 1.3, 0, this.at, this.q); this.at.y += 0.005; this.gear.set(c.kind, this.at, this.q, c.color); }
   }
   private readonly at = new THREE.Vector3(); private readonly q = new THREE.Quaternion();

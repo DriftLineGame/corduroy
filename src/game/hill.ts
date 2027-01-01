@@ -290,8 +290,10 @@ export class Hill {
     if ((this.actWait -= dt) <= 0) { this.actWait = 0.15; this.act = this.live ? this.look() : null; }
   }
   private draw(eye: THREE.Vector3): void {
-    const G = this.gear, w = this.g.world, s = this.resort.s, y = (x: number, z: number) => w.snow.height(x, z), close = (x: number, z: number) => (x - eye.x) ** 2 + (z - eye.z) ** 2 < 26 * 26;
-    G.look(this.g.camera);
+    const G = this.gear, w = this.g.world, s = this.resort.s, y = (x: number, z: number) => w.snow.height(x, z);
+    G.look(this.g.camera); this.life.crowd.from(this.g.camera);
+    // both hands on the bar while rolling something by hand
+    const me = this.g.folk.all[0]; if (me) me.pose.act = this.tow && this.g.who === me && this.tow.kind !== 'car' ? 'push' : '';
     const L = this.load, e = s.event, W = this.tow, P = this.at, Q = this.turn, H = this.up, hauled = (uid: string) => !!W && L?.uid === uid;
     for (const o of s.guns) {
       const T = this.haul.has(o.uid) ? this.haul.trailer : null, k = o.model as 'gun' | 'gun2', yaw = o.at ?? o.yaw;
@@ -309,8 +311,8 @@ export class Hill {
     for (const o of s.park?.items ?? []) if (o.uid !== L?.uid) feature(o.kind, o.x, o.z, o.yaw);
     if (L && L.kind in FEATURE) feature(L.kind as FeatureKind, L.x, L.z, L.yaw);
     if (L?.kind === 'hydrant') G.put('hydrant', L.x, y(L.x, L.z), L.z, L.yaw);
-    if (L?.kind === 'patient') { if (W) { G.set('toboggan', W.at(0, 0, 1.4, P), W.q); const n = H.set(0, 1, 0).applyQuaternion(W.q); W.at(0, 0.3, 0, P); this.life.figure('foot', P.x, P.y, P.z, L.yaw, 'lie', 0.31, true, -n.x / n.y, -n.z / n.y); } }
-    if (e?.kind === 'rescue' && L?.kind !== 'patient') this.life.figure('foot', e.x, y(e.x, e.z), e.z, 0.7, 'lie', 0.31, close(e.x, e.z), (y(e.x + 0.8, e.z) - y(e.x - 0.8, e.z)) / 1.6, (y(e.x, e.z + 0.8) - y(e.x, e.z - 0.8)) / 1.6);
+    if (L?.kind === 'patient') { if (W) { G.set('toboggan', W.at(0, 0, 1.4, P), W.q); const n = H.set(0, 1, 0).applyQuaternion(W.q); W.at(0, 0.3, 0, P); this.life.figure('foot', P.x, P.y, P.z, L.yaw, 'lie', 0.31, -n.x / n.y, -n.z / n.y); } }
+    if (e?.kind === 'rescue' && L?.kind !== 'patient') this.life.figure('foot', e.x, y(e.x, e.z), e.z, 0.7, 'lie', 0.31, (y(e.x + 0.8, e.z) - y(e.x - 0.8, e.z)) / 1.6, (y(e.x, e.z + 0.8) - y(e.x, e.z - 0.8)) / 1.6);
     if (L?.kind === 'car' && W) { G.set('car_b', W.at(0, 0, 0, P), W.q, STUCK); } else if (e?.kind === 'tow') {
       // nose up in the snowbank it slid into
       rest(w.snow, e.x, e.z, e.yaw ?? 1.9, 0.74, 1.3, 0, P, Q); P.y -= 0.12; G.set('car_b', P, Q.multiply(this.q2.setFromAxisAngle(X, 0.1)), STUCK);

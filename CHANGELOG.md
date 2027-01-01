@@ -1,5 +1,14 @@
 # Changelog
 
+## 13.9 – People
+- Everyone walks properly: the heel lands first, the foot stays put on the snow, then the heel lifts over the toes. Arms swing against the legs, and you wear soft boots instead of ski boots on foot.
+- Guests all look different: helmets, beanies with and without pompoms, braids, scarves, sunglasses, backpacks and long coats, nine jacket patterns, more colours and skin tones, and children.
+- Guests carry their skis on a shoulder or their board under an arm, and put them on at the lift line.
+- People standing about check a phone, sip a hot drink, talk, wave, warm up or put their hands in their pockets. Lift and ticket staff wear a red uniform.
+- Skiers steer round each other, and people on foot no longer walk through one another.
+- Jackets and helmets no longer look speckled, and trouser cuffs no longer tear.
+- Nobody behind you is drawn, and people far up the runs now are.
+
 ## 13.8 – Nothing pops into view
 - Trees melt from one version into the next instead of switching, from much further away, and never go see-through or speckled. Distant trees no longer jump between angles as you drive past.
 - Snowbanks, berms and windrows keep their size at any distance. They used to grow out of the ground as you came closer.
