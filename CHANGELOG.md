@@ -1,5 +1,23 @@
 # Changelog
 
+## 13.5 – A clean edge at the blade
+- Snow meets the plow and blade in a straight line, with no saw teeth or dark gaps. The banks left beside the plow are smooth, not ribbed.
+
+## 13.4 – Less work for the graphics chip, same picture
+- A frame takes about a third less work on High. Shadows use about a quarter of the triangles, distant shadows take turns, and trees are drawn only where you look and cut to their shape.
+- The performance readout says when the device itself is holding the game to 30 frames a second, as an iPad does in Low Power Mode.
+
+## 13.3 – Swap machines with one button
+- L1 and R1 swap to the next or last machine, from anywhere on the hill.
+- Click the left stick (L3, or X on a keyboard) to get out. Click again for skis, then the snowboard, then boots. If you are moving, the machine brakes first.
+
+## 13.2 – A snowmobile on every mountain
+- Every hill comes with its own snowmobile, for quick trips and rescues. Older saves get one too, and so does the second mountain.
+- It takes no place in the garage, and it cannot be sold.
+
+## 13.1 – Soft snow spray
+- Fixed: thrown snow showed a grid of dots on sharp screens. It is soft powder again, and costs less to draw. The same goes for snow guns.
+
 ## 13.0 – A new lift, a real lift line and a ticket booth
 - The lift is remodelled from the ground up: rounded stations over a big wheel that turns, straight round towers with ladders and walkways, and padded chairs on a proper long hanger.
 - Seats come through at knee height at both ends. The ground there is level, and crews keep the snow at the right depth.

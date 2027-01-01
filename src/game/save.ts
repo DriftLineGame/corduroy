@@ -1,14 +1,14 @@
 import type { MachineId, MachineState } from '../sim/machines';
 import type { PersonId, PersonState } from '../sim/skier';
 import type { Speed } from './clock';
-import { STARTER } from '../resort/resort';
+import { GIFT, giftSled, STARTER } from '../resort/resort';
 import { newTrailer } from '../sim/trailer';
 
 /**
  * A save is a small JSON header plus named binary blocks, gzipped.
  * Raise VERSION and add a step to MIGRATE whenever the shape changes. Never edit an old step.
  */
-export const VERSION = 7;
+export const VERSION = 8;
 export const SLOTS = ['1', '2', '3', '4', '5'] as const;
 export type SlotId = (typeof SLOTS)[number] | 'auto';
 
@@ -47,6 +47,18 @@ export interface SlotInfo { id: SlotId; head: Header; thumb: string }
 export type Raw = { head: any; blocks: Record<string, Uint8Array> };
 /** Step n turns a version n save into version n + 1. */
 export const MIGRATE: Record<number, (s: Raw) => Raw> = {
+  // up to v13.0 snowmobiles were only bought or rented. Every mountain has its own now.
+  7: (s) => {
+    const r = s.head.resort?.s;
+    if (r?.rigs) for (const at of ['home', 'peak'] as const) {
+      if ((at === 'peak' && !r.peak) || r.rigs.some((o: { uid: string }) => o.uid === GIFT[at].uid)) continue;
+      const m = giftSled(at), busy = [...r.rigs, ...(s.head.machines ?? []).map((o: { p?: number[] }) => ({ x: o.p?.[0], z: o.p?.[2] }))];
+      // beside the garage, wherever nothing else is parked
+      if (at === 'home') for (const [x, z] of [[m.x, m.z], [14.4, 213], [43.6, 202.5], [52.6, 202], [14.4, 202]]) if (!busy.some((o) => Math.hypot(o.x - x, o.z - z) < 5)) { m.x = x; m.z = z; break; }
+      r.rigs.push(m);
+    }
+    return { head: { ...s.head, version: 8 }, blocks: s.blocks };
+  },
   // up to v12 a resort began with one snow gun and no trailer. Everyone has three guns and a trailer now.
   6: (s) => {
     const r = s.head.resort?.s;

@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { TSL } from './tsl';
 import { keepNormals } from './materials';
+import { puffTex } from './textures';
 import type { Sky } from './sky';
 
-const { attribute, cameraViewMatrix, mix, positionGeometry, sin, smoothstep, uv, vec3, vec4, varying, cameraProjectionMatrix } = TSL;
+const { attribute, cameraViewMatrix, cos, float, floor, hash, instanceIndex, mix, positionGeometry, sin, smoothstep, texture, uv, vec2, vec3, vec4, varying, cameraProjectionMatrix } = TSL;
+let sheet: THREE.Texture | null = null;
 
 /** Loose snow thrown up by tracks, plow and tiller. One pool, one draw call. */
 export class Spray {
@@ -34,15 +36,17 @@ export class Spray {
     const pa: any = attribute('pa', 'vec4'), pb: any = attribute('pb', 'vec2');
     m.vertexNode = cameraProjectionMatrix.mul((cameraViewMatrix as any).mul(vec4(pa.xyz, 1)).add(vec4(positionGeometry.xy.mul(pa.w), 0, 0)));
     const o = varying(pb.x);
-    const r = uv().sub(0.5).length().mul(2);
-    // ragged edges, different for every puff, so it reads as thrown snow and not as a ball. Puffs right in front of the camera thin out
-    const id = varying(pb.y), c = uv().sub(0.5).mul(6);
-    const torn = sin(c.x.mul(1.9).add(id.mul(41))).mul(sin(c.y.mul(2.3).add(id.mul(97)))).mul(0.5).add(sin(c.x.mul(4.7).sub(c.y.mul(3.1)).add(id.mul(211))).mul(0.3)).add(sin(c.y.mul(7.9).add(c.x.mul(5.3)).add(id.mul(61))).mul(0.2));
+    // every puff takes one of four painted clouds and turns it its own way, slowly while it hangs in the air
+    const seed = hash(instanceIndex.add(17)), kind = floor(hash(instanceIndex.add(911)).mul(3.999)), turn = seed.mul(Math.PI * 2).add(pa.w.mul(seed.sub(0.5)).mul(1.6));
+    const q = uv().sub(0.5), st = varying(vec2(q.x.mul(cos(turn)).sub(q.y.mul(sin(turn))), q.x.mul(sin(turn)).add(q.y.mul(cos(turn)))).add(0.5));
+    const cell = varying(vec2(kind.mod(2), floor(kind.div(2))));
+    const puff = texture((sheet ??= puffTex()), st.clamp(0.004, 0.996).add(cell).mul(0.5)).r;
+    // puffs right in front of the camera thin out
     const nearby = varying(smoothstep(1.2, 4.5, (cameraViewMatrix as any).mul(vec4(pa.xyz, 1)).z.negate()));
     // lit by the sky, a little by the sun, and by the machine's own lamps at night
-    const amb = mix((sky as any).horizon, (sky as any).zenith, 0.45).mul(0.72).add((sky.sunColor as any).mul(0.10));
+    const amb = mix((sky as any).horizon, (sky as any).zenith, 0.45).mul(0.72).add((sky.sunColor as any).mul(0.17));
     m.colorNode = amb.add(vec3(1.0, 0.86, 0.66).mul(this.lamp.mul(0.10)));
-    m.opacityNode = smoothstep(1.0, 0.1, r.add(torn.mul(0.45))).mul(smoothstep(1.0, 0.8, r)).mul(o).mul(nearby);
+    m.opacityNode = puff.mul(o).mul(nearby).mul(float(1.35)).min(1);
     m.mrtNode = keepNormals();
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;

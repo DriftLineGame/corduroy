@@ -31,8 +31,9 @@ export const TOPICS: Topic[] = [
   { id: 'open', title: 'Opening the hill and earning money', about: 'Guests buy tickets at the booth, wait for the lift, ride, and leave a review.',
     steps: [[[], 'Lantern needs 30 cm of snow with no bare patches'], [['options'], 'Open for the winter on the Runs page, and set the ticket price there'], [[], 'Have the lot plowed and the runs groomed before 9:00']],
     tips: ['Long lift lines, bare spots, a snowy lot and a high price bring bad reviews.', 'The Overview page lists what needs you today.'] },
-  { id: 'move', title: 'Getting around', about: 'Walk up to any machine to use it. Take skis or a board anywhere.',
-    steps: [[['triangle'], 'Get in or on what is next to you'], [['r1'], 'Get out. On foot: put on skis'], [['l1'], 'On foot: put on the snowboard'], [['circle'], 'Hold for the quick wheel: jump to a machine, reset, lights, map and this help']] },
+  { id: 'move', title: 'Getting around', about: 'Swap machines with one button, or walk up to one. A snowmobile comes with every mountain.',
+    steps: [[['triangle'], 'Get in or on what is next to you'], [['l1', 'r1'], 'Swap to another machine, from anywhere on the hill'], [['l3'], 'Click the left stick to get out. Click again for skis, the snowboard, and boots'], [['circle'], 'Hold for the quick wheel: reset, lights, map and this help']],
+    tips: ['If you are moving, the machine brakes first and then lets you out.', 'The snowmobile by the garage is the quickest way to a hurt skier. Stop beside them and load them on the rescue sled.'] },
 ];
 
 /** What is worth explaining right here. */

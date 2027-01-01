@@ -7,7 +7,7 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
   await k.down('w'); await g.p.waitForTimeout(2500); ok((await g.ev(() => game.machines[0].speed)) > 2, 'W drives'); await k.down('d'); await g.p.waitForTimeout(700); ok((await g.ev(() => game.machines[0].controls.steer)) > 0.5, 'D steers right'); await k.up('d'); await k.up('w');
   await k.press('f', { delay: 60 }); ok(await g.ev(() => game.machines[0].tiller.on), 'F starts the tiller');
   await g.p.waitForFunction(() => Math.abs(game.machines[0].speed) < 0.8, null, { timeout: 15000 });
-  await k.press('e', { delay: 60 }); await g.p.waitForTimeout(700); ok((await g.ev('game.at')) === -2, 'E gets out of the snowcat'); await g.ev(() => { game.at = 1; game.select(); }); await g.p.waitForTimeout(500); ok((await g.ev('game.at')) === 1, 'in the truck');
+  await k.press('x', { delay: 60 }); await g.p.waitForTimeout(700); ok((await g.ev('game.at')) === -2, 'X gets out of the snowcat'); await k.press('e', { delay: 60 }); await g.p.waitForTimeout(700); ok((await g.ev('game.at')) === 0, 'E on foot: back in the last machine'); await k.press('e', { delay: 60 }); await g.p.waitForTimeout(700); ok((await g.ev('game.at')) === 1, 'E swaps to the truck');
   await k.press('c', { delay: 60 }); ok((await g.ev(() => game.machines[1].view)) === 1, 'C changes view');
   const s = () => g.ev(() => ({ at: game.at, view: game.machines[1].view, p: game.machines[0].body.p.toArray().map((v) => Math.round(v * 20) / 20), marks: game.world.log.count, on: game.machines[0].tiller.on }));
   await k.press(' ', { delay: 60 }); await g.p.waitForTimeout(1500);

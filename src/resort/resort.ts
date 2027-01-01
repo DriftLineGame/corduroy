@@ -15,7 +15,7 @@ import { WINTER, Weather, rollWinter, type Now, type Winter, type WinterType } f
 const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
 export const STEP = 0.05;
 export const OPENS = 9, SHUTS = 15.5, EVE = 16, EVE_END = 21;
-export interface Rig { uid: string; model: string; cond: number; fuel: number; x: number; z: number; rent?: { until: number; rate: number }; busy?: number; broken?: boolean }
+export interface Rig { uid: string; model: string; cond: number; fuel: number; x: number; z: number; rent?: { until: number; rate: number }; busy?: number; broken?: boolean; /** Came with the hill: takes no place in the garage, and is never sold. */ gift?: boolean }
 export interface Gun { uid: string; model: string; x: number; z: number; yaw: number; on: boolean; auto: boolean; made: number; rent?: { until: number; rate: number } }
 export interface Tower { uid: string; x: number; z: number; rent?: { until: number; rate: number } }
 export type Task = 'groom' | 'plow' | 'clear' | 'lift' | 'fix' | 'spread' | 'park';
@@ -46,6 +46,10 @@ export interface Forecast { ok: string }
 const HOLIDAYS: [number, number, string][] = [[23, 32, 'Christmas holidays'], [75, 77, 'the February long weekend'], [102, 110, 'spring break']];
 const START_VALUE: Record<string, number> = { cat: 30000, truck: 12000 };
 export const POPULAR: [number, number][] = [[1, 22], [1.5, 40], [2, 120], [3, 300], [4, 600], [5, 1000]];
+
+/** The snowmobile that comes with a hill, for quick trips and rescues. Each mountain has its own. */
+export const GIFT = { home: { uid: 'sled', x: 43.6, z: 213 }, peak: { uid: 'sled-peak', x: -136, z: -326 } };
+export const giftSled = (at: 'home' | 'peak'): Rig => ({ ...GIFT[at], model: 'sled', cond: 0.8, fuel: 1, gift: true });
 
 /** What every new resort owns for making snow: three guns along the lower half of Lantern, off the edge where they are out of the snowcat's way, each beside its own water. */
 export const STARTER: { guns: Gun[]; hydrants: [number, number][] } = {
@@ -109,7 +113,7 @@ export class Resort {
     const D = DIFFICULTY[level];
     this.s = {
       seed, year: 0, level, off, t, phase: 'before', runs: ['green'], limit: 0, price: 45, evePrice: 28, evening: false, openDay: -1, daysOpen: 0, loan: LOAN.start, missed: 0, stars: 1.5, weight: 700, reviews: [],
-      lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }],
+      lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }, giftSled('home')],
       guns: STARTER.guns.map((g) => ({ ...g })), hydrants: STARTER.hydrants.map(([x, z]) => [x, z]), towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], trailer: newTrailer(), ignored: 0, dayFell: 0, starsAm: 1.5,
     };
     this.book.start(D.cash);
@@ -235,7 +239,7 @@ export class Resort {
     if (s.level === 'relaxed') { this.tell('You could not make the loan payment. The bank gave you another week', true); s.missed = 0; return; }
     if (s.missed < 3) { this.tell(`Loan payment missed, ${s.missed} of 3. ${s.level === 'hard' ? 'A third one closes the hill for good' : 'After a third one the bank sells a machine'}`, true); return; }
     if (s.level === 'hard') { s.phase = 'lost'; this.tell('Three payments missed. The bank has taken the hill', true); this.onLost?.(); return; }
-    const best = s.rigs.filter((m) => !m.rent && !m.busy && MODEL[m.model].buy > 0).sort((a, b) => MODEL[b.model].buy - MODEL[a.model].buy)[0];
+    const best = s.rigs.filter((m) => !m.rent && !m.gift && !m.busy && MODEL[m.model].buy > 0).sort((a, b) => MODEL[b.model].buy - MODEL[a.model].buy)[0];
     s.missed = 0;
     if (best) { const v = this.worth(best.uid); this.remove(best.uid); s.loan = Math.max(0, s.loan - v); this.tell(`The bank sold your ${MODEL[best.model].name.toLowerCase()} for ${money(v)} and took it off the loan`, true); } else { s.loan += 4000; this.tell('The bank found nothing to sell, so it added $4,000 to the loan and started again', true); }
   }
@@ -613,10 +617,12 @@ export class Resort {
   fixCost(m: Rig): number { return Math.round((((1 - m.cond) * (MODEL[m.model].buy || START_VALUE[m.model]) * 0.055 + (m.broken ? 350 : 60)) / 10)) * 10; }
   repair(uid: string): string { const m = this.s.rigs.find((x) => x.uid === uid); if (!m) return 'No such machine'; if (m.busy) return 'It is out on a job'; const no = this.spend('Repairs', this.fixCost(m)); if (!no) { m.cond = 1; m.broken = false; } return no; }
   worth(uid: string): number { const m = this.s.rigs.find((x) => x.uid === uid); return m ? Math.round(((MODEL[m.model].buy || START_VALUE[m.model] * 0.4) * (0.35 + 0.3 * m.cond)) / 100) * 100 : 0; }
+  /** Garage places in use. Snowmobiles that came with a mountain do not count. */
+  parked(): number { return this.s.rigs.filter((m) => !m.gift).length; }
   bays(): number { return 4 + (this.s.extras.bay ?? 0); }
   buy(what: 'rig' | 'gun' | 'tower' | 'hydrant' | 'extra' | 'lift', id: string): string {
     const s = this.s, late = this.day + 1;
-    if (what === 'rig') { if (s.rigs.length + s.orders.filter((o) => o.what === 'rig').length >= this.bays() + 2) return 'No bay left for it. Buy another garage bay first'; const no = this.spend('Machines', MODEL[id].buy); if (!no) { s.orders.push({ what, id, day: late }); this.tell(`${MODEL[id].name} ordered. It arrives tomorrow at 7:00`); } return no; }
+    if (what === 'rig') { if (this.parked() + s.orders.filter((o) => o.what === 'rig').length >= this.bays() + 2) return 'No bay left for it. Buy another garage bay first'; const no = this.spend('Machines', MODEL[id].buy); if (!no) { s.orders.push({ what, id, day: late }); this.tell(`${MODEL[id].name} ordered. It arrives tomorrow at 7:00`); } return no; }
     if (what === 'gun') { const no = this.spend('Machines', GUNS[id].buy); if (!no) { s.orders.push({ what, id, day: late }); this.tell('Snow gun ordered. It arrives tomorrow at 7:00'); } return no; }
     if (what === 'tower') { const no = this.spend('Machines', TOWER.buy); if (!no) { s.orders.push({ what, id: 'tower', day: late }); this.tell('Light tower ordered. It arrives tomorrow at 7:00'); } return no; }
     if (what === 'extra') { const E = EXTRAS[id as Extra], no = this.spend('Building', E.buy); if (!no) { s.extras[id as Extra] = (s.extras[id as Extra] ?? 0) + 1; this.tell(`${E.name}: done`); } return no; }
@@ -643,7 +649,7 @@ export class Resort {
     if (!rent) this.tell(`${this.nameOf(uid)} has arrived at the garage`);
   }
   private remove(uid: string): void { const s = this.s; s.rigs = s.rigs.filter((x) => x.uid !== uid); s.guns = s.guns.filter((x) => x.uid !== uid); s.towers = s.towers.filter((x) => x.uid !== uid); this.onGone?.(uid); }
-  sell(uid: string): string { const s = this.s, m = s.rigs.find((x) => x.uid === uid); if (!m) return 'No such machine'; if (m.rent) return 'It is rented. Return it instead'; if (m.busy) return 'It is out on a job'; if (s.rigs.filter((x) => MODEL[x.model].kind === MODEL[m.model].kind && !x.rent).length < 2) return 'You need at least one of these'; this.pay('Sales', this.worth(uid)); this.remove(uid); return ''; }
+  sell(uid: string): string { const s = this.s, m = s.rigs.find((x) => x.uid === uid); if (!m) return 'No such machine'; if (m.rent) return 'It is rented. Return it instead'; if (m.gift) return 'It belongs to the hill'; if (m.busy) return 'It is out on a job'; if (s.rigs.filter((x) => MODEL[x.model].kind === MODEL[m.model].kind && !x.rent).length < 2) return 'You need at least one of these'; this.pay('Sales', this.worth(uid)); this.remove(uid); return ''; }
   atGarage(x: number, z: number): boolean { return Math.abs(x - 34) < 32 && Math.abs(z - 222) < 28; }
   /** Late days are charged each morning, so there is nothing more to pay here. */
   giveBack(uid: string): string {
@@ -691,7 +697,9 @@ export class Resort {
     if (no) return no;
     s.peak = true;
     for (const r of PEAK.runs) { s.own.push(r); this.trails.add(r); s.runs.push(r.id); }
-    const cut = this.trails.openPeak(); this.onCut?.(cut); this.onRuns?.(); this.onPeak?.();
+    const cut = this.trails.openPeak(); this.onCut?.(cut); this.onRuns?.();
+    if (!s.rigs.some((m) => m.uid === GIFT.peak.uid)) s.rigs.push(giftSled('peak'));
+    this.onPeak?.();
     this.tell(`${PEAK.name} is yours. Its lift runs when the wind allows`, true);
     return '';
   }

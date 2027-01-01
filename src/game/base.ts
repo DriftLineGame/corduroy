@@ -31,6 +31,7 @@ export class BaseArea {
   readonly glow = TSL.uniform(0);
   private readonly look: MachineLook = { snow: TSL.uniform(0.16) };
   private readonly mats = new Map<string, THREE.Material>();
+  private readonly heavy: THREE.InstancedMesh[] = [];
   private chairs: { near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; at: THREE.Matrix4[] } = { near: [], far: [], at: [] };
   /** Metres the rope has gone round, and its speed now. */
   private rope = 0; ropeSpeed = 0;
@@ -64,6 +65,13 @@ export class BaseArea {
     await shadowStandIns(this.group);
     mergeStandIns(this.group);
     await this.chairLods();
+    // repeated parts cast a rough copy too: a shadow does not show every bolt, and the lift has thousands
+    for (const m of this.heavy) if (m.castShadow) {
+      const c = new THREE.InstancedMesh(await rough(m.geometry, 0.14, 0.12), new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), m.count);
+      c.instanceMatrix = m.instanceMatrix; c.boundingSphere = m.boundingSphere; c.castShadow = true; c.layers.mask = 0b110; m.castShadow = false;
+      this.group.add(c);
+    }
+    this.heavy.length = 0;
     this.group.add(this.side.group);
     this.lights();
   }
@@ -127,6 +135,7 @@ export class BaseArea {
       c.computeBoundingSphere();
       this.group.add(c);
       out.push(c);
+      if (c.castShadow && geo.index && geo.index.count > 600) this.heavy.push(c);
     });
     return out;
   }

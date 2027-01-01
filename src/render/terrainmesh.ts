@@ -7,13 +7,17 @@ import type { Stamps } from './stamps';
 import type { FineTexture } from './finetex';
 import type { Sky } from './sky';
 
-const { Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, float, floor, fract, fwidth, int, ivec2, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, textureLoad, uniform, vec2, vec3, hash, sin } = TSL;
+const { Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dot, float, floor, fract, fwidth, int, ivec2, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, textureLoad, uniform, varyingProperty, vec2, vec3, hash, sin } = TSL;
 
 const GRID = 16; // quads along a patch
 const ROOT = 256;
 const LEVELS = 8; // patches of 2, 4, ... 256 m
 const RANGE = 3.6;
 const MAXP = 900;
+/** The blade counts as this much further away than it is, so only the snow right round it gets the smallest triangles. */
+const TOOL = 3;
+/** How far the front of a blade is from the line of its edge. */
+const FACE = 0.1;
 const BC = 16; // cell of the height bounds used for culling
 
 export interface GroundOptions { minLevel: number; sparkle: boolean; micro: boolean }
@@ -27,6 +31,8 @@ export class Ground {
   private readonly inst: THREE.InstancedBufferAttribute;
   private readonly geo: THREE.InstancedBufferGeometry;
   private readonly eye = uniform(new THREE.Vector3());
+  /** A second place that needs small triangles: the blade at work. */
+  private readonly tool = uniform(new THREE.Vector3(0, 1e6, 0));
   /** Seconds, for drifting snow. */
   readonly time = uniform(0);
   /** How strongly the long-distance shadow map applies; zero at night so lamps are not dimmed. */
@@ -88,11 +94,13 @@ export class Ground {
     const pUV = (xz: Node) => xz.add(HALF).div(0.25).add(0.5).div(fine.res);
     const close = (xz: Node) => { const p = xz.sub(fine.centre).abs(); return smoothstep(fine.reach, fine.reach - 6, max(p.x, p.y)); };
     // a blade is a clean edge that 25 cm cells cannot follow: beside it, read the snow a little further from the face
-    const beside = (xz: Node) => {
+    const beside = (xz: Node, front: Node) => {
       const p = xz.sub(fine.blade.xy), n = fine.blade.zw, a = dot(p, n), u = p.x.mul(n.y).sub(p.y.mul(n.x)).abs();
-      const move = a.greaterThan(0.11).select(max(float(0.34).sub(a), 0), a.greaterThan(-0.44).select(float(-0.44).sub(a), 0));
+      const move = a.greaterThan(FACE + 0.01).or(front.greaterThan(0.12).and(a.greaterThan(-0.5))).select(max(float(0.34).sub(a), 0), a.greaterThan(-0.44).select(float(-0.44).sub(a), 0));
       return xz.add(n.mul(move).mul(step(u, fine.bladeHalf)));
     };
+    // 1 on the heap in front of the blade, 0 behind it
+    const heapSide = varyingProperty('float', 'vHeapSide');
     const LUMP = 1 / 1.3;
     const m = (this.material = new THREE.MeshStandardNodeMaterial({ metalness: 0, name: 'snow' }));
     const P = attribute('aPatch', 'vec4');
@@ -102,18 +110,23 @@ export class Ground {
       const gi = positionGeometry.xz;
       const w0 = P.xy.add(gi.mul(cell));
       const h0 = heightAt(w0);
-      const dist = vec3(w0.x, h0, w0.y).sub(this.eye).length();
+      const at0 = vec3(w0.x, h0, w0.y), dist = min(at0.sub(this.eye).length(), at0.sub(this.tool).length().add(TOOL));
       const range = size.mul(RANGE);
       // A finer patch can reach (RANGE + 2.83) / (2 RANGE) of the way into this one's range. Morphing any earlier would pull their shared edge apart.
       const k = smoothstep(range.mul((RANGE + 2.83) / (2 * RANGE) + 0.003), range.mul(0.995), dist);
       const snap = fract(gi.mul(0.5)).mul(2);
-      const w = P.xy.add(gi.sub(snap.mul(k)).mul(cell));
+      const w1 = P.xy.add(gi.sub(snap.mul(k)).mul(cell)).toVar();
+      // Triangles cannot follow a blade that lies across them, and leave teeth. So the points nearest its face move onto it.
+      const wide = cell.mul(k.add(1));
+      const bp = w1.sub(fine.blade.xy), bn_ = fine.blade.zw, ba = bp.dot(bn_).sub(FACE).toVar(), bu = bp.x.mul(bn_.y).sub(bp.y.mul(bn_.x)).abs();
+      const pull = step(bu, fine.bladeHalf).mul(step(ba.abs(), wide.mul(0.72))).mul(step(wide, 0.6)).toVar();
+      const w = w1.sub(bn_.mul(ba.mul(pull))).toVar();
+      heapSide.assign(max(pull, step(0, ba)));
       const h = heightAt(w);
       const uv = nUV(w);
       // detail fades with how far this vertex has morphed, so it matches the coarser patch next door exactly and no crack opens
-      const wide = cell.mul(k.add(1));
       const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, wide));
-      const f = texture(fine.tex, pUV(beside(w))).level(0).rg.mul(close(w)).mul(smoothstep(4.2, 1.6, wide)).toVar();
+      const f = texture(fine.tex, pUV(beside(w, heapSide))).level(0).rg.mul(close(w)).mul(smoothstep(4.2, 1.6, wide)).toVar();
       // turned snow is soft, with only a little unevenness
       const lump = texture(detail, w.mul(LUMP)).level(1).b.sub(0.45).mul(smoothstep(0.05, 0.35, f.g)).mul(0.07);
       return vec3(w.x, h.add(d.mul(smoothstep(0.12, 0.02, f.g))).add(f.r).add(lump), w.y);
@@ -130,7 +143,7 @@ export class Ground {
     // plain expressions: three keeps any node that is used twice in one temporary
     const q = surf.r, ice = surf.g, bump = surf.b;
     const shut = close(xz);
-    const near = beside(xz);
+    const near = beside(xz, heapSide);
     const f1 = texture(fine.tex, pUV(near)).rg.mul(shut);
     const loose = smoothstep(0.015, 0.12, f1.g), scraped = smoothstep(-0.55, -0.9, f1.g);
     const depth = max(surf.a.mul(2).add(f1.r), 0);
@@ -350,7 +363,7 @@ export class Ground {
     const e = this.eye.value;
     if (level > this.opt.minLevel) {
       const c = s / 2;
-      if (this.box.distanceToPoint(e) < c * RANGE) {
+      if (Math.min(this.box.distanceToPoint(e), this.box.distanceToPoint(this.tool.value) + TOOL) < c * RANGE) {
         this.visit(x, z, c, level - 1, cull);
         this.visit(x + c, z, c, level - 1, cull);
         this.visit(x, z + c, c, level - 1, cull);
@@ -363,6 +376,9 @@ export class Ground {
     a[o] = x; a[o + 1] = z; a[o + 2] = s; a[o + 3] = level;
     this.patches++;
   }
+
+  /** Where a blade is pushing snow, or null. */
+  work(at: THREE.Vector3 | null): void { if (at) this.tool.value.copy(at); else this.tool.value.set(0, 1e6, 0); }
 
   update(camera: THREE.PerspectiveCamera): void {
     this.eye.value.setFromMatrixPosition(camera.matrixWorld);

@@ -10,7 +10,8 @@ Both were built in one unattended night session, with the owner's permission to 
 v2.6 to v2.9 fix the owner's later bug reports: a bouncing plow, missing ground, tires that dug, stiff snow, a slow truck and an awkward snowcat.
 Chunk 3 (v3.0) is live: skis, snowboard and walking. The owner then said the game kept crashing, and that skiing is a side quest, not the main game. v3.1 (live) cuts graphics memory by a third.
 Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. v12.0 is the public build, and the owner has played it on an iPad ("so fun", 30 fps).
-v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. They are on the branch and not public yet.
+v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.0 is the public build.
+v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. They are on the branch and not public yet.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -65,7 +66,7 @@ Models face +Z, and their +X is the machine's **left**.
 - **Anti-aliasing on High is MSAA**, not the TAA in the brief. TAA was not tried, so compare the two on the iPad if fine lines shimmer.
 - **See-through materials** must blend into the normals target (`setBlendMode` in `pipeline.ts`), or they leave dark squares.
 - **Machine sounds** are CC0 recordings (`public/audio`, 1.1 MB), made into steady loops by `tools/sound/build.py` and mixed in `src/audio/sound.ts`: idle, load and high layers per engine, plus tracks or tires, hydraulics and snow. Wind, chimes and menu sounds are still synthesized. OpenGameArt blocks AI tools and Freesound blocks automated search, so find sounds by web search and check each page's licence. Browsers only allow it after a tap, click or key. A controller press may not count, so the game asks for one tap if needed.
-- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 7, and old versions step up through `MIGRATE` in `save.ts`.
+- **Saves** are packed in a worker (`pack.worker.ts`). Save version is 8, and old versions step up through `MIGRATE` in `save.ts`.
 - **The to-do list** is `src/game/jobs.ts`. Add a job there when a chunk adds something to do, and take its line out of `LATER`. Finished jobs stay finished.
 - **Frame rate** is never limited by the game. `perf.ts` shrinks the picture when frames are slow, but if that does not help and frames sit at 33 ms, the device is holding the page to 30, so it aims for 30 at full sharpness.
 - **Tires and tracks only press snow.** They never dig (`SnowSurface` in `machines.ts`). A fully raised blade never cuts (`Blade.stowed`), and it is drawn where its edge really is (`Blade.shown`).
@@ -95,6 +96,12 @@ Models face +Z, and their +X is the machine's **left**.
 - **The trailer** (`sim/trailer.ts`) follows the ball on its truck and has no rigid body of its own. Its weight is taken out of the truck's change of speed. `game/haul.ts` hitches, loads and pins what is on the deck; loaded machines are skipped by the physics.
 - **Lift ends** share one file, `world/liftside.ts`: where people get on and off, the roped line, the booth windows, signs and fences. Drawing, collisions, guests and tests all read it. The rope is level for `LEVEL` metres at each end, the terrain is flat there, and `Hill.pads` keeps the snow `PAD_SNOW` deep so seats meet people at knee height.
 - **Signs, nets and rope posts** are one mesh (`game/liftside.ts`) whose pieces stand on whatever snow is there.
+- **L1 and R1 swap machines and L3 changes gear**, from anywhere (`cycle` and `gear` in `game.ts`). A stick click while steering at speed is ignored, as it is nearly always an accident.
+- **Each mountain's own snowmobile** (`GIFT` in `resort.ts`) takes no garage place and cannot be sold, by the player or the bank.
+- **Shadows take turns** (`render/shadows.ts`). The near ring is drawn every frame, the middle one every second and the far one every third, sooner if the view turns or jumps. Parts cast rough copies, so add one (`rough` in `casters.ts`) for anything with more than a few hundred triangles.
+- **Trees** are drawn nearest first and only where the camera looks. Distant ones are cards cut to each tree's outline, measured from the picture when the game loads (`outline.ts`). Trees and their shadows are the biggest cost in the game, so start there when looking for speed.
+- **Snow spray** is a sheet of four painted puffs (`puffTex`), one picture read each. Patterns made from sine waves showed as a grid on a sharp screen.
+- **The snow's edge at a blade** is straight because the nearest points of the snow mesh move onto the blade (`terrainmesh.ts`), and the smallest triangles follow it.
 - **Help** is `ui/help.ts`. `topicHere` picks the page from what is close by. Add a topic when something new needs explaining.
 - **Shaping a jump** (`shape` in `park.ts`) finds how much of the snow beside it to use, then levels the rest. An older version balanced weight instead of height and got stuck near 88% in deep snow.
 - **The snow shader is at its limit** of 16 textures on High. One more and the ground vanishes on WebGPU, while WebGL shows nothing wrong. Put new data in a spare channel, as the slope map does.

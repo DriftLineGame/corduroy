@@ -61,7 +61,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'lot', title: `Plow ${LOT_DONE}% of the parking lot`, machine: 'truck',
-    how: [[['r1'], 'Get out, walk to the truck, then press the button below to get in'], [['triangle'], 'Get in'], [['cross'], 'Plow down'], [['dpadh'], 'Angle the plow so snow slides off to one side'], [[], 'Push the snow to the edges of the lot']],
+    how: [[['r1'], 'Swap to the truck. Or get out, walk over and get in'], [['cross'], 'Plow down'], [['dpadh'], 'Angle the plow so snow slides off to one side'], [[], 'Push the snow to the edges of the lot']],
     done: (f) => f.lot >= LOT_DONE, progress: (f) => (f.lot / LOT_DONE) * 100,
     line: (f) => (!f.blade ? 'Plow the lot: lower the plow' : `Plow the lot: ${whole(f.lot)}% of ${LOT_DONE}%`),
   },
@@ -127,7 +127,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'run', extra: true, title: 'Ride Lantern from top to bottom', machine: 'ski',
-    how: [[['r1'], 'Get out of the machine, then walk to the lift and ride up'], [['r1', 'l1'], 'On foot: put on skis, or the snowboard'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
+    how: [[['l3'], 'Click the left stick to get out, then walk to the lift and ride up'], [['l3'], 'Click it again for skis, and again for the snowboard'], [['lstick'], 'Turn'], [['l2'], 'Brake'], [['circle'], 'Hold, then pick Back to the top for another go']],
     done: (f) => f.ran > 0,
     line: (f) => (f.onTop ? 'Ride to the bottom of the run' : 'To ride it all: open the quick wheel, then Back to the top'),
   },

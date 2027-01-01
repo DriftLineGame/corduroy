@@ -5,15 +5,15 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 const KEEP = 0.14;
 const cache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
-/** A cheap version of a mesh keeping about this share of its triangles. */
-export async function rough(src: THREE.BufferGeometry, keep: number): Promise<THREE.BufferGeometry> {
+/** A cheap version of a mesh keeping about this share of its triangles, or more if that would bend it by over 'error' of its size. */
+export async function rough(src: THREE.BufferGeometry, keep: number, error = 0.05): Promise<THREE.BufferGeometry> {
   await MeshoptSimplifier.ready;
   const p = src.getAttribute('position') as THREE.BufferAttribute;
   const xyz = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) xyz.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
   const idx = src.index ? Uint32Array.from(src.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
   const want = Math.max(36, Math.floor((idx.length * keep) / 3) * 3);
-  let out = idx.length <= want ? idx : MeshoptSimplifier.simplifySloppy(idx, xyz, 3, null, want, 0.05)[0];
+  let out = idx.length <= want ? idx : MeshoptSimplifier.simplifySloppy(idx, xyz, 3, null, want, error)[0];
   if (out.length < 12) out = idx;
   const g = new THREE.BufferGeometry();
   for (const k in src.attributes) g.setAttribute(k, src.getAttribute(k));

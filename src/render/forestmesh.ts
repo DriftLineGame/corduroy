@@ -3,6 +3,7 @@ import { TSL } from './tsl';
 import { HALF, SIZE } from '../world/layout';
 import { Forest } from '../world/forest';
 import { image, model } from './assets';
+import { ROWS, outlines } from './outline';
 import type { GridTextures } from './groundtex';
 import type { Machine } from '../sim/machines';
 
@@ -10,6 +11,8 @@ const { Fn, attribute, cameraPosition, cameraViewMatrix, atan, cos, float, floor
 
 const CHUNK = 288;
 const CASTERS = 6000;
+/** How far the view can turn, in radians, before the trees near its edges are picked again. */
+const ROOM = 0.3;
 
 /** Nearby trees as meshes in two levels of detail, everything else as lit billboards. */
 export class ForestMesh {
@@ -31,6 +34,11 @@ export class ForestMesh {
   private readonly s = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
   private stale = true;
+  /** The way the detailed trees were picked for, and the far trees in blocks. */
+  private readonly look = new THREE.Vector3();
+  private readonly from = new THREE.Vector2(1e9, 1e9);
+  private readonly dir = new THREE.Vector3();
+  private readonly far: THREE.Mesh[] = [];
   near = 0;
 
   private constructor(private readonly forest: Forest, private readonly r0: number, private readonly r1: number) {
@@ -75,6 +83,7 @@ export class ForestMesh {
         m.castShadow = false;
         m.receiveShadow = true;
         m.frustumCulled = false;
+        m.renderOrder = 1;
         row.push(m);
         f.group.add(m);
       }
@@ -129,6 +138,9 @@ export class ForestMesh {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
     const A = attribute('tA', 'vec4'), B = attribute('tB', 'vec3');
     const H = B.z.mul(1.05);
+    // most of a square card would be empty, and still cost as much to draw, so each is cut to the shape of its tree
+    const wide = TSL.uniformArray(outlines(col.image as CanvasImageSource, 5, 8).flat(), 'float');
+    const cutX = positionGeometry.x.mul(wide.element(TSL.int(B.x.add(0.5)).mul(ROWS.length).add(TSL.int(positionGeometry.z.add(0.5)))));
     const to = cameraPosition.sub(A.xyz);
     const flat = normalize(vec3(to.x, 0, to.z));
     const right = vec3(flat.z, 0, flat.x.negate());
@@ -137,14 +149,14 @@ export class ForestMesh {
     m.positionNode = Fn(() => {
       const g = positionGeometry;
       // lean the card back a little when seen from above so crowns keep their height
-      const w = H.mul(0.5).mul(g.x).mul(show), h = H.mul(g.y).sub(0.4).mul(show);
+      const w = H.mul(0.5).mul(cutX).mul(show), h = H.mul(g.y).sub(0.4).mul(show);
       return A.xyz.add(right.mul(w)).add(vec3(0, h, 0));
     })();
     const az = atan(to.x, to.z).sub(A.w).div(Math.PI * 2).mul(8);
     const view = varying(mod(floor(az.add(0.5)).add(16), 8));
     const kind = varying(B.x);
     const yaw = varying(A.w);
-    const st = vec2(positionGeometry.x.add(0.5).mul(0.98).add(0.01).add(floor(view.add(0.5))).div(8), float(1).sub(float(1).sub(positionGeometry.y).add(floor(kind.add(0.5))).div(5)));
+    const st = vec2(varying(cutX).add(0.5).mul(0.98).add(0.01).add(floor(view.add(0.5))).div(8), float(1).sub(float(1).sub(positionGeometry.y).add(floor(kind.add(0.5))).div(5)));
     const c = texture(col, st), n = texture(nrm, st);
     const tint = varying(hash(A.x.mul(3.1).add(A.z.mul(17.7)).add(9000)));
     const shade = mix(0.42, 1.0, smoothstep(0.0, 0.6, positionGeometry.y));
@@ -164,7 +176,8 @@ export class ForestMesh {
     const sh = texture(tex.shadow, base.add(HALF).div(SIZE)).r;
     m.receivedShadowNode = Fn(([s]: any) => s.mul(mix(float(1), max(sh, positionGeometry.y.mul(0.55).sub(0.05)), farShadow)));
 
-    const quad = new Float32Array([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0]);
+    // two corners at each row; z holds the row's number
+    const card = new Float32Array(ROWS.flatMap((y, k) => [-0.5, y, k, 0.5, y, k])), face = new Float32Array(ROWS.flatMap(() => [0, 0, 1, 0, 0, 1])), tris = ROWS.slice(1).flatMap((_, k) => [k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 2, k * 2 + 1, k * 2 + 3]);
     const cn = Math.ceil(SIZE / CHUNK);
     const lists: number[][] = Array.from({ length: cn * cn }, () => []);
     for (let i = 0; i < fo.n; i++) lists[Math.min(cn - 1, Math.floor((fo.z[i] + HALF) / CHUNK)) * cn + Math.min(cn - 1, Math.floor((fo.x[i] + HALF) / CHUNK))].push(i);
@@ -179,9 +192,9 @@ export class ForestMesh {
         box.expandByPoint(this.p.set(fo.x[t], fo.y[t] + 20, fo.z[t]));
       });
       const g = new THREE.InstancedBufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(quad, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
-      g.setIndex([0, 1, 2, 2, 1, 3]);
+      g.setAttribute('position', new THREE.BufferAttribute(card, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(face, 3));
+      g.setIndex(tris);
       g.setAttribute('tA', new THREE.InstancedBufferAttribute(a, 4));
       const tb = new THREE.InstancedBufferAttribute(b, 3);
       tb.setUsage(THREE.DynamicDrawUsage);
@@ -193,6 +206,7 @@ export class ForestMesh {
       const mesh = new THREE.Mesh(g, m);
       mesh.receiveShadow = true;
       this.group.add(mesh);
+      this.far.push(mesh);
     }
   }
 
@@ -261,16 +275,21 @@ export class ForestMesh {
     this.stale = true;
   }
 
-  update(cam: THREE.Vector3): void {
-    const c = this.centre.value;
-    if (!this.stale && Math.hypot(cam.x - c.x, cam.z - c.y) < 5) return;
-    this.stale = false;
-    c.set(cam.x, cam.z);
+  update(camera: THREE.PerspectiveCamera): void {
+    const cam = camera.position, c = this.centre.value, D = camera.getWorldDirection(this.dir), moved = this.stale || Math.hypot(cam.x - c.x, cam.z - c.y) >= 5, went = Math.hypot(cam.x - this.from.x, cam.z - this.from.y) > 2;
+    // Detailed trees are only kept where the camera looks, with room to turn a little before they are picked again.
+    const flat = Math.hypot(D.x, D.z), steep = flat < 0.5, turned = this.look.dot(D) < Math.cos(ROOM * 0.6);
+    if (!moved && !turned && !went) return;
+    const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect)) / Math.max(0.5, flat) + ROOM, least = steep || half > 1.5 ? -2 : Math.cos(half), lx = D.x / (flat || 1), lz = D.z / (flat || 1);
+    this.look.copy(D); this.from.set(cam.x, cam.z); this.stale = false;
+    if (moved) { c.set(cam.x, cam.z); for (const m of this.far) { const o = m.geometry.boundingSphere!.center; m.renderOrder = 2 + Math.min(1, Math.hypot(o.x - cam.x, o.z - cam.z) / 4000); } }
     for (const row of this.lods) for (const m of row) m.count = 0;
     const f = this.forest;
     this.near = 0;
-    f.around(cam.x, cam.z, this.r1, (i, dx, dz) => {
-      const l = dx * dx + dz * dz < this.r0 * this.r0 ? 0 : 1;
+    f.around(c.x, c.y, this.r1, (i, dx, dz) => {
+      const d2 = dx * dx + dz * dz, ex = f.x[i] - cam.x, ez = f.z[i] - cam.z, e2 = ex * ex + ez * ez;
+      if (e2 > 400 && ex * lx + ez * lz < least * Math.sqrt(e2)) return;
+      const l = d2 < this.r0 * this.r0 ? 0 : 1;
       let m = this.lods[f.kind[i]][l];
       if (m.count >= m.instanceMatrix.count) m = this.lods[f.kind[i]][1];
       if (m.count >= m.instanceMatrix.count) return;
@@ -284,7 +303,7 @@ export class ForestMesh {
       m.instanceMatrix.needsUpdate = m.geometry.getAttribute('aBase').needsUpdate = true;
       m.visible = m.count > 0;
     }
-    for (const c of this.casters) {
+    if (moved) for (const c of this.casters) {
       const a = c.a.array as Float32Array, b = c.b.array as Float32Array;
       let n = 0;
       f.around(cam.x, cam.z, c.r, (i) => {

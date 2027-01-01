@@ -77,7 +77,7 @@ export class Hill {
     R.onReport = (r) => g.onReport(r);
     R.onSeason = (s) => g.onSeason(s);
     R.onLost = () => g.onLost();
-    R.onPeak = () => { this.stale = true; };
+    R.onPeak = () => { this.stale = true; void this.match(); };
   }
 
   async build(most: number): Promise<void> {
@@ -150,7 +150,7 @@ export class Hill {
       if (!v.root.parent) g.world.scene.add(v.root);
       if (v instanceof SledModel) { v.toboggan.visible = false; }
     }
-    // in the order they are listed, so R1 always goes round the same way
+    // in the order they are listed, so L1 and R1 always go round the same way
     const at = g.at >= 0 ? g.machines[g.at]?.id : null, order = g.machines.map((m, i) => [R.findIndex((r) => r.uid === m.id), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), M = order.map((i) => g.machines[i]), V = order.map((i) => g.views[i]);
     g.machines.splice(0, 99, ...M); g.views.splice(0, 99, ...V);
     if (at) g.at = g.machines.findIndex((m) => m.id === at);

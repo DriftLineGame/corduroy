@@ -2,7 +2,7 @@ import { svg } from './dom';
 
 export type Glyph = 'cross' | 'circle' | 'square' | 'triangle' | 'l1' | 'r1' | 'l2' | 'r2' | 'l3' | 'r3' | 'dpadv' | 'dpadh' | 'options' | 'lstick' | 'rstick';
 const KEY: Record<Glyph, string> = {
-  cross: 'F', circle: 'Space', square: 'G', triangle: 'T', l1: 'Q', r1: 'E', l2: 'S', r2: 'W', l3: '', r3: 'C', dpadv: '↑ ↓', dpadh: '← →', options: 'Esc', lstick: 'A D', rstick: 'Mouse',
+  cross: 'F', circle: 'Space', square: 'G', triangle: 'T', l1: 'Q', r1: 'E', l2: 'S', r2: 'W', l3: 'X', r3: 'C', dpadv: '↑ ↓', dpadh: '← →', options: 'Esc', lstick: 'A D', rstick: 'Mouse',
 };
 const S = 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
 const ring = '<circle cx="16" cy="16" r="14" fill="rgba(8,14,26,.55)" stroke="currentColor" stroke-width="1.6"/>';
