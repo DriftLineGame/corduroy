@@ -35,8 +35,8 @@ The terrain park and the second mountain already exist from v12.0. They are left
 - [x] Options: gameplay, realism, controls, camera, graphics, sound, accessibility
 
 ## 6. Final polish
-- [ ] Menus, HUD, sounds, camera, transitions
-- [ ] Controller feel: curves, dead zones, sensitivity, rumble
+- [x] Menus, HUD, sounds, camera, transitions
+- [x] Controller feel: curves, dead zones, sensitivity, rumble
 - [ ] Full play-through with the simulated controller
 
 ## 7. Extras, only after 1 to 6
@@ -50,7 +50,7 @@ The terrain park and the second mountain already exist from v12.0. They are left
 ## Before stopping
 - [ ] All tests, an old save, the production build
 - [ ] Pictures in `docs/night-build`, with before and after pairs
-- [ ] Version, CHANGELOG, DESIGN
+- [x] Version, CHANGELOG, DESIGN
 - [ ] Pull request (not merged) and report
 
 ## Log
