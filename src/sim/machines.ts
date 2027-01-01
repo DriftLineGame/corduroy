@@ -275,7 +275,7 @@ export abstract class Machine {
   }
   /** The bar along a blade, wherever it is swung to. */
   protected bladeBar(o: Bar): void {
-    const s = this.blade.spec, c = Math.cos(this.blade.yaw), n = Math.sin(this.blade.yaw), h = s.half - o.r * 0.5;
+    const s = this.blade.spec, c = Math.cos(this.blade.yaw), n = Math.sin(this.blade.yaw), h = s.half - o.r;
     o.x0 = -h * c; o.z0 = s.z + h * n; o.x1 = h * c; o.z1 = s.z - h * n;
   }
 
@@ -293,13 +293,13 @@ export abstract class Machine {
     return this.boxes;
   }
 
-  /** Put the machine back on safe, open snow nearby. */
-  reset(): void {
-    const s = safeSpot(this.body.p.x, this.body.p.z);
+  /** Put the machine down on open snow with its tools up: at a given place, or the middle of the nearest run. */
+  reset(at?: { x: number; z: number }): void {
+    const h = this.body.heading, s = at ? { ...at, heading: Number.isFinite(h) ? h : 0 } : safeSpot(this.body.p.x, this.body.p.z);
     this.blade.idle();
     this.blade.goal = this.blade.set = this.blade.spec.up;
     if (this.tiller) { this.tiller.on = false; this.tiller.drop = 0; }
-    this.place(s.x, s.z, s.heading);
+    this.place(s.x, s.z, s.heading); this.settle();
   }
 
   save(): MachineState {
@@ -368,9 +368,10 @@ export class Snowcat extends Machine {
   /** The mulcher's drum: turning or not, and how fast it is going, 0 to 1. */
   drum = false; spin = 0;
   override readonly bars: Bar[] = [
-    { x0: -1.05, z0: 1.55, x1: 1.05, z1: 1.55, r: 0.95 }, { x0: -1.05, z0: 0, x1: 1.05, z1: 0, r: 0.95 }, { x0: -1.05, z0: -1.55, x1: 1.05, z1: -1.55, r: 0.95 },
-    { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.3 }, { x0: -3.95, z0: -3.75, x1: 3.95, z1: -3.75, r: 0.4 }];
-  protected shape(): void { this.bladeBar(this.bars[3]); }
+    { x0: 0, z0: 0, x1: 0, z1: 0, r: 0.3 }, { x0: -1, z0: -3.58, x1: 1, z1: -3.58, r: 0.52 }, // blade, tiller
+    ...[1.85, 0.62, -0.62, -1.85].map((z) => ({ x0: -1.36, z0: z, x1: 1.36, z1: z, r: 0.65 })),
+    { x0: -0.7, z0: 2.65, x1: 0.7, z1: 2.65, r: 0.4 }, { x0: -0.5, z0: -2.75, x1: 0.5, z1: -2.75, r: 0.4 }]; // the arms that carry them
+  protected shape(): void { this.bladeBar(this.bars[0]); }
   static readonly TOP = 5.56;
   private get heft(): number { return this.body.spec.mass / 6800; }
   private cmd = 0;
@@ -394,7 +395,8 @@ export class Snowcat extends Machine {
     M.tiller ? new Tiller(M.tiller, -3.6 * g, M.best) : undefined);
     this.id = id; this.model = model; this.make = M; this.name = M.name; this.kind = M.kind; this.size = g;
     for (const b of this.bars) { b.x0 *= g; b.x1 *= g; b.z0 *= g; b.z1 *= g; b.r *= g; }
-    const back = this.bars[4], w = M.tiller ? M.tiller - 0.13 : 1; back.x0 = -w; back.x1 = w; if (!M.tiller) back.z0 = back.z1 = -2;
+    const back = this.bars[1], w = M.tiller - back.r;
+    if (M.tiller) { back.x0 = -w; back.x1 = w; } else { this.bars[7].x0 = -0.62 * g; this.bars[7].x1 = 0.62 * g; this.bars.splice(1, 1); this.bars[0].r = 0.62 * g; }
   }
 
   protected control(dt: number): void {

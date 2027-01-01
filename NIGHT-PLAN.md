@@ -5,8 +5,8 @@ The terrain park and the second mountain already exist from v12.0. They are left
 
 ## 1. Bugs and physics
 - [x] Snowcat on slopes: tracks, body, blade and tiller follow the visible snow; weight, tilt, suspension, grip, sliding
-- [ ] Collision shapes match what is drawn, for every object and machine, with a debug view
-- [ ] Unstuck option that always works
+- [x] Collision shapes match what is drawn, for every object and machine, with a debug view
+- [x] Unstuck option that always works
 - [ ] Bug scan of every system, worst first
 - [ ] Long play over several in-game days: memory, slowdown, saves, errors
 

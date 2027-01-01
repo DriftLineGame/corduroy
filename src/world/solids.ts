@@ -2,7 +2,7 @@ import { BUILDINGS, GARAGE, WORKSHOP } from './layout';
 import type { LiftLine } from './liftline';
 import { liftThings } from './liftside';
 
-/** How wide each sign is, metres. Its legs stand 12 cm in from the ends. */
+/** How wide each sign is, metres. */
 const SIGN: Record<string, number> = { sign_line: 2.3, sign_wait: 0.86, sign_load: 0.86, sign_unload: 1.05, sign_tips: 1.35, sign_slow: 1.5 };
 
 /** Something solid to bump into: a circle at x, z. */
@@ -24,6 +24,7 @@ export function baseSolids(line: LiftLine, alone = false): { posts: Post[]; wall
     if (b.w < 0.6) { posts.push({ x: b.x, z: b.z, r: 0.2 }); continue; }
     box(b.x, b.z, b.w, b.d, b.rot);
     if (b.part === 'lodge') { part(b, 0, 7.6, 14, 4.4); part(b, 0, 10.2, 4, 1.6); part(b, -9, -1, 1, 2); } // deck, steps, chimney
+    if (b.part === 'booth') part(b, 0, 1.95, 5.0, 0.28); // the counter
     if (b.part === 'booth') for (const x of [-2.82, 2.82]) { const c = Math.cos(b.rot), s = Math.sin(b.rot); posts.push({ x: b.x + x * c + 2.87 * s, z: b.z - x * s + 2.87 * c, r: 0.12 }); } // the porch posts
   }
   // the garage is hollow: machines can use the open bay. Local x runs west once it faces the hill.
@@ -33,6 +34,7 @@ export function baseSolids(line: LiftLine, alone = false): { posts: Post[]; wall
   wall(5, 0, 12, 14); // the closed bays are full
   wall(-10.65, 6.9, 1.1, 0.8);
   if (!alone) box(WORKSHOP.x, WORKSHOP.z, WORKSHOP.w, WORKSHOP.d);
+  if (!alone) box(46.45, 240.55, 1.35, 1.35); // the stack of pallets
   const s = line.supports, end = s[s.length - 1], low = { x: s[0].x, z: s[0].z, rot: line.heading };
   for (const t of s.slice(1, -1)) posts.push({ x: t.x, z: t.z, r: 0.6 });
   const top = { x: end.x, z: end.z, rot: line.heading + Math.PI };
@@ -42,7 +44,7 @@ export function baseSolids(line: LiftLine, alone = false): { posts: Post[]; wall
     if (t.part === 'fence') box(t.x, t.z, 3, 0.12, t.yaw);
     else if (t.part === 'post') posts.push({ x: t.x, z: t.z, r: 0.1 });
     else if (t.part === 'bin') posts.push({ x: t.x, z: t.z, r: 0.3 });
-    else if (t.part.startsWith('sign_')) { const w = SIGN[t.part] / 2 - 0.12; for (const s of [-w, w]) posts.push({ x: t.x + s * Math.cos(t.yaw), z: t.z - s * Math.sin(t.yaw), r: 0.12 }); }
+    else if (t.part.startsWith('sign_')) box(t.x, t.z, SIGN[t.part], 0.14, t.yaw);
   }
   return { posts, walls };
 }

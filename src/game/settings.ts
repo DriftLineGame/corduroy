@@ -6,12 +6,12 @@ export interface Settings {
   machines: number; ambience: number; interface: number;
   look: number; invertY: boolean; rumble: boolean;
   slowClock: boolean; textScale: number; reduceMotion: boolean;
-  debug: boolean;
+  debug: boolean; shapes: boolean;
   music: number; steady: boolean;
 }
 export const DEFAULTS: Settings = {
   preset: null, dynamicRes: true, machines: 0.8, ambience: 0.7, interface: 0.7, look: 1, invertY: false, rumble: true,
-  slowClock: true, textScale: 1, reduceMotion: false, debug: false, music: 0.5, steady: true,
+  slowClock: true, textScale: 1, reduceMotion: false, debug: false, shapes: false, music: 0.5, steady: true,
 };
 const KEY = 'corduroy.settings';
 

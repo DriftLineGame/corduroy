@@ -26,7 +26,7 @@ export class Obstacles {
       if (h < BENDS) return;
       const p = (this.pool[n] ??= { x: 0, z: 0, r: 0 });
       n++;
-      p.x = f.x[i]; p.z = f.z[i]; p.r = 0.12 + 0.024 * h; // trunk, and the stiff lower branches round it
+      p.x = f.x[i]; p.z = f.z[i]; p.r = 0.06 + 0.0145 * h; // the trunk as it is drawn; the boughs bend out of the way
       out.push(p);
     });
     for (const p of this.w.base.posts) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p);
@@ -35,6 +35,15 @@ export class Obstacles {
   }
 
   get walls(): Wall[] { return this.w.base.walls; }
+  /** Guests' cars, and anything else with sides that comes and goes. */
+  cars: (x: number, z: number, out: Wall[]) => void = () => {};
+
+  /** Every box near a place, added to out: buildings, fences, cabins at both lifts, and cars. */
+  boxes(x: number, z: number, out: Wall[]): Wall[] {
+    for (const b of [this.w.base, this.w.base2]) if (b) for (const w of b.walls) if (Math.hypot(w.x - x, w.z - z) < 26) out.push(w);
+    this.cars(x, z, out);
+    return out;
+  }
 
   floor(x: number, z: number): number { return this.w.snow.height(x, z); }
 

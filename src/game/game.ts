@@ -14,6 +14,8 @@ import { Hill } from './hill';
 import { FlyCam } from './flycam';
 import { MachineCam } from './machinecam';
 import { Obstacles } from './obstacles';
+import { openSpot } from './unstuck';
+import { ShapeView } from '../render/shapeview';
 import { Perf } from './perf';
 import { snowKind } from '../sim/tools';
 import { SLOTS, VERSION, decode, store, type SaveData, type SlotId, type SlotInfo } from './save';
@@ -41,6 +43,8 @@ import { Folk, PEOPLE, PERSON_NAME, type Person } from './folk';
 import { RiderCam, VIEW_NAME } from './ridercam';
 import type { PersonId, SkiEvent } from '../sim/skier';
 
+/** Places kept open, for when nowhere nearby is. */
+const KEPT: [number, number][] = [[33, 200], [-34, 196], [24, 214.5], [33.7, 214], [60, 245], [95, 251], [...['green', 'blue', 'black'].map((r) => PATHS[r]).map((p) => [p.x[10], p.z[10]])][0] as [number, number]];
 const AUTOSAVE = 120;
 export const RELOAD = 'corduroy.reload';
 
@@ -600,6 +604,7 @@ export class Game {
     if (p) return [
       { label: 'Headlamp', state: () => (this.torch ? 'On' : 'Off'), run: () => { this.torch = !this.torch; } },
       ...(p.ski ? [{ label: 'Back to the top', state: () => `${this.home(p).name}, 10 minutes`, run: () => this.lift(p) }] : [{ label: 'Back to the garage', state: () => 'Takes 5 minutes', run: () => this.lift(p) }]),
+      { label: 'Get unstuck', state: () => 'Nearest open snow', run: () => this.unstick() },
       { label: 'Fly camera', run: () => this.go(-1) },
     ];
     if (!m) return [{ label: 'Back to where you were', run: () => this.go(this.before) }];
@@ -608,7 +613,7 @@ export class Game {
       { label: 'Wipers', state: () => (v.wipers ? 'On' : 'Off'), run: () => { v.wipers = !v.wipers; } },
       { label: 'Fly camera', run: () => this.go(-1) },
       ...(m.kind === 'truck' && this.hill.haul.s.on !== m.id && this.hill.haul.near(m.body.p.x, m.body.p.z) > 12 ? [{ label: 'Fetch the trailer', state: () => 'Costs 15 minutes', run: () => this.jumpTo(() => { this.hill.haul.fetch(m); this.clock.add(0.25); }) }] : []),
-      { label: 'Reset vehicle', state: () => 'Costs 10 minutes', run: () => this.unstick() },
+      { label: 'Get unstuck', state: () => 'Nearest open snow', run: () => this.unstick() },
     ];
   }
   /** The run a person is on, or the closest one they can ride. */
@@ -632,14 +637,29 @@ export class Game {
       this.timeJumped();
     } };
   }
-  private unstick(): void {
-    this.hill.haul.release(this.me!.id);
-    this.me!.reset();
-    if (this.hill.haul.s.on === this.me!.id) this.hill.haul.trailer.behind(this.me!);
-    this.clock.add(1 / 6);
-    this.timeJumped();
-    this.mcam.reset();
-    this.hud.toast('Back on open snow. 10 minutes passed.');
+  private stuckAt = -1e9; private stuckTries = 0;
+  /** Out of any trouble, every time: the nearest open snow, and if that did not help, a little further each time, then the base. */
+  unstick(): void {
+    const now = performance.now(), again = now - this.stuckAt < 45000;
+    this.stuckTries = again ? this.stuckTries + 1 : 0; this.stuckAt = now;
+    if (this.swap) { this.swap.then?.(); if (this.swap.to !== this.at) this.at = this.swap.to; this.swap = null; }
+    if (this.hill.ride) this.hill.off();
+    if (this.at === -1) { this.go(this.before); return; }
+    const m = this.me, p = this.who, n = this.stuckTries, H = this.hill.haul;
+    const at = m ? m.body.p : p!.sim.p, r = m ? Math.max(3.4 * m.size, (m.tiller?.half ?? 0) + 0.3) : 0.6;
+    const boxes: Wall[] = [];
+    const spot = openSpot({
+      posts: (x, z, q) => this.ob.near(x, z, q),
+      boxes: (x, z) => { boxes.length = 0; this.ob.boxes(x, z, boxes); for (const o of this.machines) if (o !== m && Math.hypot(o.body.p.x - x, o.body.p.z - z) < 20) boxes.push(...o.solids()); if (!m || H.s.on !== m.id) boxes.push(...H.trailer.solids()); return boxes; },
+      height: (x, z) => this.world.snow.height(x, z),
+    }, n < 3 ? at.x : 33, n < 3 ? at.z : 200, r, KEPT, n < 3 ? n * 6 : 0);
+    if (m) {
+      if (this.hill.load) this.hill.drop2();
+      H.release(m.id); m.reset(spot);
+      if (H.s.on === m.id) H.trailer.behind(m);
+      this.mcam.reset();
+    } else { p!.sim.place(spot.x, spot.z, p!.sim.facing); p!.settle(); this.lap.run = ''; this.rcam.reset(); }
+    this.hud.toast(spot.near ? 'Moved to open snow. Still stuck? Use it again' : 'Moved to a clear spot', 2.6);
   }
   /** Fade across to another machine, or to the fly camera with -1. */
   go(to: number): void {
@@ -662,7 +682,7 @@ export class Game {
   /** Where someone stands after leaving a machine or changing what is on their feet: right there. */
   private spotFrom(k: number): { x: number; z: number; yaw: number } | null {
     const m = this.machines[k];
-    if (m) { const walls = [...this.ob.walls]; for (const o of this.machines) if (o !== m) walls.push(...o.solids()); const H = this.hill.haul, on = H.trailer.solids(); walls.push(...on); return door(m, (x, z) => this.ob.near(x, z, 4), walls, H.has(m.id) ? on : []); }
+    if (m) { const walls = this.ob.boxes(m.body.p.x, m.body.p.z, []); for (const o of this.machines) if (o !== m) walls.push(...o.solids()); const H = this.hill.haul, on = H.trailer.solids(); walls.push(...on); return door(m, (x, z) => this.ob.near(x, z, 4), walls, H.has(m.id) ? on : []); }
     const p = this.folk.all[-2 - k];
     return p ? { x: p.sim.p.x, z: p.sim.p.z, yaw: p.sim.facing } : null;
   }
@@ -852,7 +872,7 @@ export class Game {
   /** Machines parked close by, as boxes to bump into. */
   private parked(x: number, z: number, r: number): Wall[] {
     this.boxes.length = 0;
-    for (const w of this.ob.walls) if (Math.hypot(w.x - x, w.z - z) < 26) this.boxes.push(w);
+    this.ob.boxes(x, z, this.boxes);
     for (const o of this.machines) if (Math.hypot(o.body.p.x - x, o.body.p.z - z) < r) this.boxes.push(...o.solids());
     if (this.hill.haul.near(x, z) < r) this.boxes.push(...this.hill.haul.solids());
     return this.boxes;
@@ -920,7 +940,7 @@ export class Game {
       if (k !== this.at && m.hand && m.body.v.lengthSq() < 0.0004 && m.body.w.lengthSq() < 0.0004 && Math.abs(m.blade.goal - m.blade.set) < 0.001 && !m.lifted()) return;
       const p = m.body.p, posts = this.ob.near(p.x, p.z, 7);
       this.boxes.length = 0;
-      for (const w of this.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.boxes.push(w);
+      this.ob.boxes(p.x, p.z, this.boxes);
       for (const o of this.machines) if (o !== m && o.body.p.distanceToSquared(p) < 200 && !this.hill.haul.has(o.id)) this.boxes.push(...o.solids());
       const H = this.hill.haul, tows = H.s.on === m.id, W = k === this.at ? this.hill.tow : null;
       if (W) this.hill.gather(m);
@@ -1109,9 +1129,19 @@ export class Game {
     (this.spray.lamp as any).value = on && dark < 2 ? 1 : 0;
   }
 
+  private shapes: ShapeView | null = null;
+  /** The solid shapes round you, when they are switched on in Settings. */
+  private outline(): void {
+    if (!this.settings.shapes) { if (this.shapes) this.shapes.lines.visible = false; return; }
+    if (!this.shapes) { this.shapes = new ShapeView((x, z) => this.world.snow.height(x, z)); this.world.scene.add(this.shapes.lines); }
+    const p = this.at === -1 ? this.camera.position : this.focusOn, me = this.me, H = this.hill.haul, near = (m: Machine) => Math.hypot(m.body.p.x - p.x, m.body.p.z - p.z) < 60;
+    this.shapes.update(this.ob.near(p.x, p.z, 40), [...this.ob.boxes(p.x, p.z, []), ...H.trailer.solids()], this.machines.filter((m) => m !== me && near(m)).flatMap((m) => [...m.solids()]), me ? me.solids() : []);
+  }
+
   protected place(dt: number): void {
     const live = !this.menus.open, m = this.me;
     this.sync(live ? dt : 0);
+    this.outline();
     if (m) {
       this.mcam.tow = this.hill.haul.s.on === m.id ? 7.5 : this.hill.tow && this.hill.load?.kind !== 'gun' ? 4.5 : this.hill.tow ? 2.5 : 0;
       if (live) this.mcam.update(dt, this.camera, m, this.views[this.at], this.input, this.settings);

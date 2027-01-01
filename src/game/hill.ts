@@ -25,6 +25,7 @@ import { HOOK, Tow, rest } from './tow';
 import type { Game } from './game';
 import type { Person } from './folk';
 import type { Chair } from './base';
+import { gap } from './hop';
 import type { SaveData } from './save';
 
 /** Open places on the garage apron to leave a machine: x, z. */
@@ -90,6 +91,12 @@ export class Hill {
     this.mist = new Spray(w.sky, this.g.q.preset === 'low' ? 260 : 620, 1.15, 0.75, 0.85, 70);
     w.scene.add(this.gear.group, crowd.group, this.mist.mesh);
     this.g.ob.more = () => this.posts;
+    this.g.ob.cars = (x, z, out) => {
+      this.life.solids(x, z, out);
+      const e = this.resort.s.event; // the one stuck in the snowbank
+      if (e?.kind === 'tow' && this.load?.kind !== 'car' && Math.hypot(e.x - x, e.z - z) < 20) out.push({ x: e.x, z: e.z, w: 1.72, d: 3.8, rot: e.yaw ?? 1.9 });
+    };
+    this.life.inWay = (x, z, r) => (!!this.g.who && Math.hypot(this.g.focusOn.x - x, this.g.focusOn.z - z) < r + 0.3) || this.g.machines.some((m) => m.body.p.x < x + 12 && m.body.p.x > x - 12 && Math.abs(m.body.p.z - z) < 12 && gap(m, x, z) < r);
   }
 
   // ------------------------------------------------------------------ starting and saving
@@ -328,7 +335,7 @@ export class Hill {
       for (const [x, z] of s.hydrants) this.posts.push({ x, z, r: 0.22 });
       for (const t of s.towers) if (t.uid !== held) this.posts.push({ x: t.x, z: t.z, r: 0.75 });
       this.slides = slidesOf(s.park?.items ?? []); for (const o of this.slides) { o.rest(w.snow); this.posts.push(...o.posts()); }
-      if (s.peak && w.base2) { this.posts.push(...w.base2.posts); for (const q of w.base2.walls) this.posts.push({ x: q.x, z: q.z, r: Math.min(q.w, q.d) / 2 }); }
+      if (s.peak && w.base2) this.posts.push(...w.base2.posts);
       w.tex.setLights(this.resort.lights());
       w.base.towers = s.towers.filter((t) => (this.masts.get(t.uid) ?? 1) > 0.99).map((t) => { const a = this.aim(t); return { p: new THREE.Vector3(t.x + Math.sin(a) * 1.5, y(t.x, t.z) + 6.3, t.z + Math.cos(a) * 1.5), power: 220 }; });
     }
@@ -404,7 +411,7 @@ export class Hill {
     const W = this.tow!, g = this.g, p = W.cart.p;
     W.posts.length = W.walls.length = 0;
     for (const o of g.ob.near(p.x, p.z, 6)) W.posts.push({ ...o });
-    for (const w of g.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 24) W.walls.push(w);
+    g.ob.boxes(p.x, p.z, W.walls);
     for (const o of g.machines) if (o !== m && !this.haul.has(o.id) && o.body.p.distanceToSquared(p) < 180) W.walls.push(...o.solids().map((b) => ({ ...b })));
     if (this.haul.trailer.p.distanceToSquared(p) < 180) W.walls.push(...this.haul.trailer.solids().map((b) => ({ ...b })));
   }

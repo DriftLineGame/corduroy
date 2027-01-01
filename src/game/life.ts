@@ -2,6 +2,7 @@ import { FEATURE, deckAt, isJump } from '../resort/park';
 import * as THREE from 'three/webgpu';
 import { CELL, HALF, LOT, N, PATHS, PEAK, ROAD_PATH, nearest, type Path as RunPath } from '../world/layout';
 import { GAUGE, ropeAt } from '../world/liftline';
+import type { Wall } from '../world/solids';
 import { BOOTH, ENTRY, HANG, LINE, LOAD, OFF, SIT, beside, type Pt } from '../world/liftside';
 import { angDiff, clamp } from '../world/noise';
 import { Crowd, POSES, STAFF, STRIDE, outfit, type Figure } from '../render/crowd';
@@ -51,6 +52,8 @@ const spot = (list: readonly Pt[], d: number): Pt => { for (let i = 1; i < list.
  * The people and cars you can see. The resort decides how many there are and which runs are open;
  * here each one rides, waits and skis at a natural pace, however fast the clock runs.
  */
+/** How big each kind of car is: width and length. */
+const CAR: Partial<Record<Prop, [number, number]>> = { car_a: [1.82, 4.5], car_b: [1.72, 3.8], car_c: [1.92, 4.7] };
 export class Life {
   readonly people: One[] = [];
   readonly cars: Car[] = [];
@@ -73,6 +76,12 @@ export class Life {
   /** Forget everyone; after a jump in time the hill fills straight away. */
   clear(): void { this.people.length = 0; this.cars.length = 0; this.seats.clear(); this.jump = true; }
   private jump = true;
+  /** Is a machine, or you, within r metres of this point? */
+  inWay: (x: number, z: number, r: number) => boolean = () => false;
+  /** Guests' cars near a place, as boxes to bump into. */
+  solids(x: number, z: number, out: Wall[]): void {
+    for (const c of this.cars) if (Math.abs(c.x - x) < 16 && Math.abs(c.z - z) < 16) { const [w, d] = CAR[c.kind]!; out.push({ x: c.x, z: c.z, w, d, rot: c.yaw }); }
+  }
 
   private open(skill: number, peak = false): string {
     const O = peak ? this.r.open.filter((o) => o.peak) : this.r.high || !this.w.base2 ? this.r.open.filter((o) => !o.peak) : this.r.open;
@@ -196,7 +205,20 @@ export class Life {
       } else if (o.state === 'ski') this.ski(o, dt, player);
     }
     this.drive(dt);
+    this.aside(dt);
     this.draw(eye);
+  }
+
+  /** People on their feet get out of the way of machines, and of you. */
+  private aside(dt: number): void {
+    for (const o of this.people) {
+      if (o.state === 'chair' || o.state === 'load' || o.state === 'gone' || !this.inWay(o.x, o.z, 0.45)) continue;
+      // whichever way leads out soonest
+      let bx = 0, bz = 0, k = o.seed * 6.28;
+      for (let i = 0; i < 8; i++, k += Math.PI / 4) { const x = Math.sin(k), z = Math.cos(k); for (const d of [0.5, 1.2, 2.4]) if (!this.inWay(o.x + x * d, o.z + z * d, 0.45)) { const w = 1 / d; if (w > Math.hypot(bx, bz)) { bx = x * w; bz = z * w; } break; } }
+      const l = Math.hypot(bx, bz) || 1, v = 3.2 * dt;
+      o.x += (bx / l) * v; o.z += (bz / l) * v; o.walked += v;
+    }
   }
 
   /** Move towards a point at up to this speed. Returns how far is left. */
@@ -282,6 +304,9 @@ export class Life {
       const [x, z] = c.path[c.at], dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), slow = c.at > c.path.length - 3 || (c.state === 'out' && c.at < 3), v = slow ? 3 : 7.5;
       // leave a gap to whoever is in front
       if (this.cars.some((o) => o !== c && o.state !== 'parked' && Math.hypot(o.x - c.x - Math.sin(c.yaw) * 6, o.z - c.z - Math.cos(c.yaw) * 6) < 3.4 && this.cars.indexOf(o) < i)) continue;
+      // and never drive into a machine or a person
+      const a = Math.sin(c.yaw), b = Math.cos(c.yaw);
+      if (this.inWay(c.x + a * 3.4, c.z + b * 3.4, 1.5) || this.inWay(c.x + a * 5.2, c.z + b * 5.2, 1.2)) continue;
       c.x += (dx / d) * Math.min(d, v * dt); c.z += (dz / d) * Math.min(d, v * dt);
       if (d > 0.4) c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * (slow ? 2.6 : 4));
       if (d < 0.5 && ++c.at >= c.path.length) { if (c.state === 'in') { c.state = 'parked'; c.x = this.slots[c.slot].x; c.z = this.slots[c.slot].z; } else this.cars.splice(i, 1); }

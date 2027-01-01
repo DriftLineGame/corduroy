@@ -575,7 +575,7 @@ export class Walker {
   collide(posts: readonly Post[], walls: readonly Wall[]): void {
     const p = this.p, R = 0.3;
     const out = (nx: number, nz: number, d: number) => { p.x += nx * d; p.z += nz * d; const vn = this.v.x * nx + this.v.z * nz; if (vn < 0) { this.v.x -= nx * vn; this.v.z -= nz * vn; } };
-    for (const o of posts) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = R + o.r * 0.7; if (d < min && d > 1e-4) out(dx / d, dz / d, min - d); }
+    for (const o of posts) { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = R + o.r; if (d < min && d > 1e-4) out(dx / d, dz / d, min - d); }
     for (const w of walls) {
       const c = Math.cos(w.rot), s = Math.sin(w.rot), dx = p.x - w.x, dz = p.z - w.z, lx = dx * c - dz * s, lz = dx * s + dz * c, ox = w.w / 2 + R - Math.abs(lx), oz = w.d / 2 + R - Math.abs(lz);
       if (ox <= 0 || oz <= 0) continue;

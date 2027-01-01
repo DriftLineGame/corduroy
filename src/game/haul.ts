@@ -46,7 +46,7 @@ export class Haul {
     const p = this.trailer.p;
     this.near5.length = 0; this.near5.push(...this.g.ob.near(p.x, p.z, 7).map((o) => ({ ...o })));
     this.walls.length = 0;
-    for (const w of this.g.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.walls.push(w);
+    this.g.ob.boxes(p.x, p.z, this.walls);
     for (const o of this.g.machines) if (o !== m && !this.has(o.id) && o.body.p.distanceToSquared(p) < 200) this.walls.push(...o.solids().map((b) => ({ ...b })));
   }
 

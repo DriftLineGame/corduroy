@@ -115,7 +115,6 @@ function settingsPage(g: Game): HTMLElement {
     choice('Graphics', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as [typeof s.preset, string][], s.preset, (v) => { g.wantPreset(v!); }, 'Applied when you leave this screen. The game saves and reloads.'),
     toggle('Lower the resolution to keep it smooth', s.dynamicRes, on('dynamicRes')),
     h('div.list.inset', null, button('Test this device again', () => g.retest(), { note: 'Picks the graphics level for you' })),
-    toggle('Performance readout', s.debug, on('debug')),
     h('h3', null, 'Sound'),
     slider('Machines', s.machines, 0, 1, 0.05, pct, on('machines')),
     slider('Wind and snow', s.ambience, 0, 1, 0.05, pct, on('ambience')),
@@ -131,6 +130,10 @@ function settingsPage(g: Game): HTMLElement {
     slider('Text size', s.textScale, 0.8, 1.4, 0.05, pct, on('textScale')),
     toggle('Show speed, info and buttons', !g.hud.hidden, (v) => { g.hud.hidden = !v; }, 'Turning this off lasts until the game is next opened. The quick wheel has it too'),
     toggle('Reduce camera motion', s.reduceMotion, on('reduceMotion')),
+    h('h3', null, 'If something goes wrong'),
+    ...(g.playing ? [h('div.list.inset', null, button('Get unstuck', () => { g.resume(); g.unstick(); }, { note: 'Puts you, or what you are driving, on the nearest open snow' }))] : []),
+    toggle('Performance readout', s.debug, on('debug')),
+    toggle('Show solid shapes', s.shapes, on('shapes'), 'Draws a line round everything that can stop you'),
     ...(BlackBox.past().length ? [h('h3', null, 'If the game closed by itself'), h('p.quiet', { style: 'line-height:1.5' }, 'Send this to whoever looks after the game:'), ...BlackBox.past().slice(0, 3).map((c) => h('p.quiet', { style: 'line-height:1.5' }, BlackBox.text(c)))] : []));
 }
 
