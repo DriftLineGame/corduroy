@@ -42,11 +42,18 @@ export async function lean(src: THREE.BufferGeometry, off: number): Promise<THRE
  * shadow cameras see (layers 1 and 2), and stop the full mesh from casting.
  * Works on any model, so swapped-in ones need nothing extra.
  */
-export async function shadowStandIns(root: THREE.Object3D): Promise<void> {
+/** Lighter copies of a machine's parts, for when it stands far off. */
+export const LEAN = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** The distance past which nobody can tell a lean copy, and how far off its surface may be. */
+export const LEAN_AT = 56, LEAN_OFF = 0.02;
+
+export async function shadowStandIns(root: THREE.Object3D, leaner = false): Promise<void> {
+  root.updateWorldMatrix(true, true);
   const todo: THREE.Mesh[] = [];
   root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow && !(m as any).isInstancedMesh) todo.push(m); });
   for (const m of todo) {
     const src = m.geometry;
+    if (leaner && !LEAN.has(src)) LEAN.set(src, await lean(src, LEAN_OFF / m.matrixWorld.getMaxScaleOnAxis()));
     let g = cache.get(src);
     if (!g) {
       g = await rough(src, KEEP);

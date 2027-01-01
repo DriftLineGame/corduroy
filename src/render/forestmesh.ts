@@ -3,25 +3,36 @@ import { TSL } from './tsl';
 import { HALF, SIZE } from '../world/layout';
 import { Forest } from '../world/forest';
 import { image, model } from './assets';
+import { keepNormals } from './materials';
 import { ROWS, outlines } from './outline';
 import type { GridTextures } from './groundtex';
 import type { Machine } from '../sim/machines';
 
-const { Fn, attribute, cameraPosition, cameraViewMatrix, atan, cos, float, floor, hash, mix, normalize, positionGeometry, sin, smoothstep, texture, uniform, varying, vec2, vec3, vertexColor, uv, max, mod, normalViewGeometry } = TSL;
+const { Fn, If, attribute, dFdx, dFdy, fract, fwidth, cameraPosition, cameraViewMatrix, atan, cos, float, floor, hash, mix, normalize, positionGeometry, sin, smoothstep, texture, uniform, varying, vec2, vec3, vertexColor, uv, max, mod, normalViewGeometry } = TSL;
 
 const CHUNK = 288;
 const CASTERS = 6000;
 /** How far the view can turn, in radians, before the trees near its edges are picked again. */
 const ROOM = 0.3;
+/**
+ * One version of a tree hands over to the next in two halves of this many metres. Coming closer, the better one first fades in over
+ * the plain one, then the plain one fades out behind it. So a tree never switches, and is never see-through.
+ */
+const SOFT0 = 5, SOFT1 = 11;
+/** How far the camera moves before trees are picked again. */
+const STEP = 2;
 
 /** Nearby trees as meshes in two levels of detail, everything else as lit billboards. */
 export class ForestMesh {
   readonly group = new THREE.Group();
   private readonly lods: THREE.InstancedMesh[][] = [];
+  /** The same shapes while they fade in or out. */
+  private readonly fades: THREE.InstancedMesh[][] = [];
+  /** Cards on their way out as the real tree takes over. */
+  private ghosts!: { geo: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute };
   /** Cards turned to face the light that only cast shadows: sun and moon (layer 1), machine lamps (layer 2). */
   private readonly casters: { geo: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; r: number }[] = [];
-  private readonly centre = uniform(new THREE.Vector2(1e9, 1e9));
-  private readonly radius = uniform(70);
+  private readonly centre = new THREE.Vector2(1e9, 1e9);
   /** Where each tree sits in the billboard buffers, so it can be taken out. */
   private readonly spot: { b: THREE.InstancedBufferAttribute; k: number }[] = [];
   /** Each machine's place (x, z, heading cos and sin) and size (half width, front, back, way it is going). */
@@ -41,9 +52,7 @@ export class ForestMesh {
   private readonly far: THREE.Mesh[] = [];
   near = 0;
 
-  private constructor(private readonly forest: Forest, private readonly r0: number, private readonly r1: number) {
-    this.radius.value = r1;
-  }
+  private constructor(private readonly forest: Forest, private readonly r0: number, private readonly r1: number) {}
 
   static async create(forest: Forest, tex: GridTextures, r0: number, r1: number, msaa: boolean, farShadow: any, lightDir: any): Promise<ForestMesh> {
     const f = new ForestMesh(forest, r0, r1);
@@ -61,8 +70,19 @@ export class ForestMesh {
     if (msaa) mat.alphaToCoverage = true;
     mat.normalNode = normalViewGeometry;
     mat.positionNode = f.bend();
+    // By its real distance this frame, each instance is drawn solid, drawn fading, or folded away to nothing.
+    const away = (attribute('aBase', 'vec4') as any).xz.sub(cameraPosition.xz).length(), bent = mat.positionNode as any, within = (a: number, b: number) => away.greaterThanEqual(a).and(away.lessThan(b));
+    const version = (shown: any, fade: any): THREE.MeshStandardNodeMaterial => {
+      const q = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+      q.colorNode = mat.colorNode; q.normalNode = mat.normalNode; q.positionNode = shown.select(bent, vec3(0, -1e4, 0));
+      if (!fade) { q.opacityNode = t.a; q.alphaTest = 0.42; q.alphaToCoverage = msaa; return q; }
+      q.opacityNode = smoothstep(0.42, float(0.42).add(fwidth(t.a).max(0.02)), t.a).mul(varying(fade)); q.transparent = q.forceSinglePass = true; q.alphaTest = 0.004; q.mrtNode = keepNormals();
+      return q;
+    };
+    const mats = [version(within(0, r0 - SOFT0), null), version(within(r0 - 2 * SOFT0, r1 - SOFT1).and(away.greaterThanEqual(r0 - SOFT0)), null)];
+    const soft = [version(within(r0 - SOFT0, r0), smoothstep(r0, r0 - SOFT0, away)), version(within(r0 - 2 * SOFT0, r0 - SOFT0).or(within(r1 - SOFT1, r1)), away.lessThan(r0).select(smoothstep(r0 - 2 * SOFT0, r0 - SOFT0, away), smoothstep(r1, r1 - SOFT1, away)))];
     for (let v = 0; v < 5; v++) {
-      const row: THREE.InstancedMesh[] = [];
+      const row: THREE.InstancedMesh[] = [], ghost: THREE.InstancedMesh[] = [];
       for (let l = 0; l < 2; l++) {
         const g = src.get(`tree${v}_lod${l}`)!;
         // meshopt stores positions quantised, with the scale on the node
@@ -74,20 +94,24 @@ export class ForestMesh {
           geo.setAttribute(k, new THREE.BufferAttribute(out, 3));
         }
         geo.applyMatrix4(g.matrixWorld);
-        const base = new THREE.InstancedBufferAttribute(new Float32Array((l ? 260 : 90) * 4), 4);
-        base.setUsage(THREE.DynamicDrawUsage);
-        geo.setAttribute('aBase', base);
-        const m = new THREE.InstancedMesh(geo, mat, l ? 260 : 90);
-        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        m.count = 0;
-        m.castShadow = false;
-        m.receiveShadow = true;
-        m.frustumCulled = false;
-        m.renderOrder = 1;
-        row.push(m);
-        f.group.add(m);
+        for (const fading of [false, true]) {
+          const most = l ? (fading ? 260 : 460) : 160, own = geo.clone(), base = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4);
+          for (const k in geo.attributes) own.setAttribute(k, geo.getAttribute(k));
+          own.setIndex(geo.index);
+          base.setUsage(THREE.DynamicDrawUsage);
+          own.setAttribute('aBase', base);
+          const m = new THREE.InstancedMesh(own, (fading ? soft : mats)[l], most);
+          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          m.count = 0;
+          m.castShadow = false;
+          m.receiveShadow = true;
+          m.frustumCulled = false;
+          m.renderOrder = 1;
+          (fading ? ghost : row).push(m);
+          f.group.add(m);
+        }
       }
-      f.lods.push(row);
+      f.lods.push(row); f.fades.push(ghost);
     }
     f.buildImpostors(tex, col, nrm, msaa, farShadow);
     f.buildCasters(col, lightDir);
@@ -135,6 +159,7 @@ export class ForestMesh {
 
   private buildImpostors(tex: GridTextures, col: THREE.Texture, nrm: THREE.Texture, msaa: boolean, farShadow: any): void {
     const fo = this.forest;
+    for (const fading of [false, true]) {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
     const A = attribute('tA', 'vec4'), B = attribute('tB', 'vec3');
     const H = B.z.mul(1.05);
@@ -144,8 +169,8 @@ export class ForestMesh {
     const to = cameraPosition.sub(A.xyz);
     const flat = normalize(vec3(to.x, 0, to.z));
     const right = vec3(flat.z, 0, flat.x.negate());
-    const near = A.xz.sub(this.centre).length();
-    const show = near.greaterThan(this.radius).select(float(1), float(0)).mul(float(1).sub(B.y));
+    const near = A.xz.sub(cameraPosition.xz).length(), r1 = this.r1;
+    const show = (fading ? near.lessThan(r1 - SOFT1).and(near.greaterThan(r1 - 2 * SOFT1)) : near.greaterThanEqual(r1 - SOFT1)).select(float(1), float(0)).mul(float(1).sub(B.y));
     m.positionNode = Fn(() => {
       const g = positionGeometry;
       // lean the card back a little when seen from above so crowns keep their height
@@ -153,19 +178,20 @@ export class ForestMesh {
       return A.xyz.add(right.mul(w)).add(vec3(0, h, 0));
     })();
     const az = atan(to.x, to.z).sub(A.w).div(Math.PI * 2).mul(8);
-    const view = varying(mod(floor(az.add(0.5)).add(16), 8));
+    // one of eight pictures of it, melting into the next as the camera moves round
+    const turn = varying(az).add(0.5), part = fract(turn), view = mod(floor(turn).add(16), 8), next = mod(floor(turn).add(part.greaterThan(0.5).select(17, 15)), 8), melt = max(smoothstep(0.78, 1, part), smoothstep(0.22, 0, part)).mul(0.5);
     const kind = varying(B.x);
     const yaw = varying(A.w);
     const st = vec2(varying(cutX).add(0.5).mul(0.98).add(0.01).add(floor(view.add(0.5))).div(8), float(1).sub(float(1).sub(positionGeometry.y).add(floor(kind.add(0.5))).div(5)));
-    const c = texture(col, st), n = texture(nrm, st);
+    const s2 = vec2(st.x.add(next.sub(view).div(8)), st.y), gx = dFdx(st), gy = dFdy(st);
+    const both = (map: THREE.Texture) => Fn(() => { const v = texture(map, st).toVar(); If(melt.greaterThan(0.002), () => { v.assign(mix(v, (texture(map, s2) as any).grad(gx, gy), melt)); }); return v; })();
+    const c = both(col), n = both(nrm);
     const tint = varying(hash(A.x.mul(3.1).add(A.z.mul(17.7)).add(9000)));
     const shade = mix(0.42, 1.0, smoothstep(0.0, 0.6, positionGeometry.y));
     // each tree carries its own load of snow; the rest shows as dark needles, or a far forest turns to frost
     const lum = c.rgb.dot(vec3(0.3, 0.5, 0.2)), lo = tint.mul(0.24).add(0.10);
     m.colorNode = mix(vec3(0.014, 0.030, 0.023).add(c.rgb.mul(0.10)), c.rgb, smoothstep(lo, lo.add(0.36), lum)).mul(shade);
-    m.opacityNode = c.a;
-    m.alphaTest = 0.4;
-    if (msaa) m.alphaToCoverage = true;
+    if (fading) { m.opacityNode = smoothstep(0.4, float(0.4).add(fwidth(c.a).max(0.02)), c.a).mul(varying(smoothstep(r1 - 2 * SOFT1, r1 - SOFT1, near))); m.transparent = m.forceSinglePass = true; m.alphaTest = 0.004; m.mrtNode = keepNormals(); } else { m.opacityNode = c.a; m.alphaTest = 0.4; if (msaa) m.alphaToCoverage = true; }
     // baked normals are in the tree's own frame (Blender axes)
     const e = n.xyz.mul(2).sub(1);
     const lx = e.x, ly = e.z, lz = e.y.negate();
@@ -178,6 +204,13 @@ export class ForestMesh {
 
     // two corners at each row; z holds the row's number
     const card = new Float32Array(ROWS.flatMap((y, k) => [-0.5, y, k, 0.5, y, k])), face = new Float32Array(ROWS.flatMap(() => [0, 0, 1, 0, 0, 1])), tris = ROWS.slice(1).flatMap((_, k) => [k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 2, k * 2 + 1, k * 2 + 3]);
+    if (fading) {
+      const g = new THREE.InstancedBufferGeometry(), a = new THREE.InstancedBufferAttribute(new Float32Array(900 * 4), 4), b = new THREE.InstancedBufferAttribute(new Float32Array(900 * 3), 3);
+      a.setUsage(THREE.DynamicDrawUsage); b.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('position', new THREE.BufferAttribute(card, 3)); g.setAttribute('normal', new THREE.BufferAttribute(face, 3)); g.setIndex(tris); g.setAttribute('tA', a); g.setAttribute('tB', b); g.instanceCount = 0;
+      const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 1; this.group.add(mesh);
+      this.ghosts = { geo: g, a, b }; continue;
+    }
     const cn = Math.ceil(SIZE / CHUNK);
     const lists: number[][] = Array.from({ length: cn * cn }, () => []);
     for (let i = 0; i < fo.n; i++) lists[Math.min(cn - 1, Math.floor((fo.z[i] + HALF) / CHUNK)) * cn + Math.min(cn - 1, Math.floor((fo.x[i] + HALF) / CHUNK))].push(i);
@@ -207,6 +240,7 @@ export class ForestMesh {
       mesh.receiveShadow = true;
       this.group.add(mesh);
       this.far.push(mesh);
+    }
     }
   }
 
@@ -276,31 +310,39 @@ export class ForestMesh {
   }
 
   update(camera: THREE.PerspectiveCamera): void {
-    const cam = camera.position, c = this.centre.value, D = camera.getWorldDirection(this.dir), moved = this.stale || Math.hypot(cam.x - c.x, cam.z - c.y) >= 5, went = Math.hypot(cam.x - this.from.x, cam.z - this.from.y) > 2;
+    const cam = camera.position, c = this.centre, D = camera.getWorldDirection(this.dir), moved = this.stale || Math.hypot(cam.x - c.x, cam.z - c.y) >= 5, went = Math.hypot(cam.x - this.from.x, cam.z - this.from.y) > STEP;
     // Detailed trees are only kept where the camera looks, with room to turn a little before they are picked again.
     const flat = Math.hypot(D.x, D.z), steep = flat < 0.5, turned = this.look.dot(D) < Math.cos(ROOM * 0.6);
     if (!moved && !turned && !went) return;
     const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect)) / Math.max(0.5, flat) + ROOM, least = steep || half > 1.5 ? -2 : Math.cos(half), lx = D.x / (flat || 1), lz = D.z / (flat || 1);
     this.look.copy(D); this.from.set(cam.x, cam.z); this.stale = false;
     if (moved) { c.set(cam.x, cam.z); for (const m of this.far) { const o = m.geometry.boundingSphere!.center; m.renderOrder = 2 + Math.min(1, Math.hypot(o.x - cam.x, o.z - cam.z) / 4000); } }
-    for (const row of this.lods) for (const m of row) m.count = 0;
+    for (const row of [...this.lods, ...this.fades]) for (const m of row) m.count = 0;
     const f = this.forest;
     this.near = 0;
-    f.around(c.x, c.y, this.r1, (i, dx, dz) => {
-      const d2 = dx * dx + dz * dz, ex = f.x[i] - cam.x, ez = f.z[i] - cam.z, e2 = ex * ex + ez * ez;
+    const more = STEP + 0.5, { r0, r1 } = this, G = this.ghosts, ga = G.a.array as Float32Array, gb = G.b.array as Float32Array;
+    let ghosts = 0;
+    f.around(cam.x, cam.z, this.r1 + more, (i, ex, ez) => {
+      const e2 = ex * ex + ez * ez;
       if (e2 > 400 && ex * lx + ez * lz < least * Math.sqrt(e2)) return;
-      const l = d2 < this.r0 * this.r0 ? 0 : 1;
-      let m = this.lods[f.kind[i]][l];
-      if (m.count >= m.instanceMatrix.count) m = this.lods[f.kind[i]][1];
-      if (m.count >= m.instanceMatrix.count) return;
       this.q.setFromAxisAngle(this.up, f.yaw[i]);
       this.mtx.compose(this.p.set(f.x[i], f.y[i], f.z[i]), this.q, this.s.setScalar(f.scale[i]));
-      (m.geometry.getAttribute('aBase') as THREE.BufferAttribute).setXYZW(m.count, f.x[i], f.y[i], f.z[i], f.height(i));
-      m.setMatrixAt(m.count++, this.mtx);
+      // whatever it could be drawn as before trees are picked again; the graphics chip decides which
+      const d = Math.sqrt(e2), k = f.kind[i], put = (m: THREE.InstancedMesh, a: number, b: number) => {
+        if (d < a - more || d > b + more || m.count >= m.instanceMatrix.count) return;
+        (m.geometry.getAttribute('aBase') as THREE.BufferAttribute).setXYZW(m.count, f.x[i], f.y[i], f.z[i], f.height(i));
+        m.setMatrixAt(m.count++, this.mtx);
+      };
+      put(this.lods[k][0], 0, r0 - SOFT0); put(this.lods[k][1], r0 - SOFT0, r1 - SOFT1); put(this.fades[k][0], r0 - SOFT0, r0);
+      if (d < r0 + more) put(this.fades[k][1], r0 - 2 * SOFT0, r0 - SOFT0); else put(this.fades[k][1], r1 - SOFT1, r1);
+      if (d > r1 - 2 * SOFT1 - more && d < r1 - SOFT1 + more && ghosts < 900) { ga.set([f.x[i], f.y[i], f.z[i], f.yaw[i]], ghosts * 4); gb.set([k, f.gone[i], f.height(i)], ghosts++ * 3); }
       this.near++;
     });
-    for (const row of this.lods) for (const m of row) {
-      m.instanceMatrix.needsUpdate = m.geometry.getAttribute('aBase').needsUpdate = true;
+    G.geo.instanceCount = ghosts;
+    for (const [a, n] of [[G.a, 4], [G.b, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, ghosts * n); a.needsUpdate = ghosts > 0; }
+    for (const row of [...this.lods, ...this.fades]) for (const m of row) {
+      const b = m.geometry.getAttribute('aBase') as THREE.BufferAttribute;
+      for (const [a, n] of [[m.instanceMatrix, 16], [b, 4]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * n); a.needsUpdate = m.count > 0; }
       m.visible = m.count > 0;
     }
     if (moved) for (const c of this.casters) {

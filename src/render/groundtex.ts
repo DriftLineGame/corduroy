@@ -12,6 +12,7 @@ const STAGE = 64;
  * through a small staging texture, so driving never re-uploads the whole mountain.
  */
 export class GridTextures {
+  /** R is the height of the 2 m grid. G is the average height of the piles on top of it. */
   readonly height: THREE.DataTexture;
   readonly surf: THREE.DataTexture;
   /** RG is the smoothed slope. BA is the step up to the next grid point in x and z, for lighting heaps as they are drawn. */
@@ -40,14 +41,14 @@ export class GridTextures {
       t.needsUpdate = true;
       return t;
     };
-    this.height = f(new Float32Array(N * N), N, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+    this.height = f(new Float32Array(N * N * 2), N, THREE.RGFormat, THREE.FloatType, THREE.NearestFilter);
     this.surf = f(new Uint8Array(N * N * 4), N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
     this.slope = f(new Uint16Array(N * N * 4), N, THREE.RGBAFormat, THREE.HalfFloatType, THREE.LinearFilter);
-    this.sh = f(new Float32Array(STAGE * STAGE), STAGE, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+    this.sh = f(new Float32Array(STAGE * STAGE * 2), STAGE, THREE.RGFormat, THREE.FloatType, THREE.NearestFilter);
     this.ss = f(new Uint8Array(STAGE * STAGE * 4), STAGE, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
     this.sl = f(new Uint16Array(STAGE * STAGE * 4), STAGE, THREE.RGBAFormat, THREE.HalfFloatType, THREE.LinearFilter);
 
-    this.long = [f(new Float32Array(N * STAGE), N, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter, STAGE), f(new Uint8Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter, STAGE), f(new Uint16Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.HalfFloatType, THREE.LinearFilter, STAGE)];
+    this.long = [f(new Float32Array(N * STAGE * 2), N, THREE.RGFormat, THREE.FloatType, THREE.NearestFilter, STAGE), f(new Uint8Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter, STAGE), f(new Uint16Array(N * STAGE * 4), N, THREE.RGBAFormat, THREE.HalfFloatType, THREE.LinearFilter, STAGE)];
 
     // what shows where the snow is thin: heath, rock, asphalt, gravel; alpha is forest shade
     const g = new Uint8Array(N * N * 4);
@@ -73,7 +74,7 @@ export class GridTextures {
 
   private cell(k: number, i: number, j: number, h: Float32Array, s: Uint8Array, l: Uint16Array, o: number): void {
     const g = this.snow, sf = g.surface;
-    h[o] = sf[k];
+    h[o * 2] = sf[k]; h[o * 2 + 1] = g.fine.mean(i, j);
     s[o * 4] = g.quality[k];
     s[o * 4 + 1] = g.ice[k];
     s[o * 4 + 2] = g.bumps[k];
@@ -92,7 +93,7 @@ export class GridTextures {
     const j0 = b * STAGE, n = Math.min(STAGE, N - j0), H = this.height.image.data as Float32Array, S = this.surf.image.data as Uint8Array, L = this.slope.image.data as Uint16Array;
     for (let j = j0; j < j0 + n; j++) for (let i = 0; i < N; i++) this.cell(j * N + i, i, j, H, S, L, j * N + i);
     const [h, s, l] = this.long;
-    (h.image.data as Float32Array).set(H.subarray(j0 * N, (j0 + n) * N)); (s.image.data as Uint8Array).set(S.subarray(j0 * N * 4, (j0 + n) * N * 4)); (l.image.data as Uint16Array).set(L.subarray(j0 * N * 4, (j0 + n) * N * 4));
+    (h.image.data as Float32Array).set(H.subarray(j0 * N * 2, (j0 + n) * N * 2)); (s.image.data as Uint8Array).set(S.subarray(j0 * N * 4, (j0 + n) * N * 4)); (l.image.data as Uint16Array).set(L.subarray(j0 * N * 4, (j0 + n) * N * 4));
     h.needsUpdate = s.needsUpdate = l.needsUpdate = true;
     this.region.min.set(0, 0); this.region.max.set(N, n); this.at.set(0, j0);
     renderer.copyTextureToTexture(h, this.height, this.region, this.at);
@@ -102,7 +103,9 @@ export class GridTextures {
 
   update(renderer: THREE.WebGPURenderer): void {
     if (!this.first) this.strip(renderer);
-    const d = this.snow.dirty;
+    const d = this.snow.dirty, q = this.snow.fine.dirty;
+    // the average height of the piles is kept here too, so they stand at any distance
+    if (q.i1 >= q.i0) { d.i0 = Math.min(d.i0, Math.max(0, (q.i0 >> 3) - 1)); d.j0 = Math.min(d.j0, Math.max(0, (q.j0 >> 3) - 1)); d.i1 = Math.max(d.i1, Math.min(N - 1, (q.i1 >> 3) + 2)); d.j1 = Math.max(d.j1, Math.min(N - 1, (q.j1 >> 3) + 2)); }
     if (d.i1 < 0) return;
     const i0 = Math.max(0, d.i0 - 1), j0 = Math.max(0, d.j0 - 1), i1 = Math.min(N - 1, d.i1 + 1), j1 = Math.min(N - 1, d.j1 + 1);
     const big = this.first || (i1 - i0 + 1) * (j1 - j0 + 1) > STAGE * STAGE * 6;
@@ -118,7 +121,7 @@ export class GridTextures {
         const w = Math.min(STAGE, i1 - bi + 1), hh = Math.min(STAGE, j1 - bj + 1);
         for (let j = 0; j < hh; j++) {
           const from = (bj + j) * N + bi, to = j * STAGE;
-          sh.set(H.subarray(from, from + w), to);
+          sh.set(H.subarray(from * 2, (from + w) * 2), to * 2);
           ss.set(S.subarray(from * 4, (from + w) * 4), to * 4);
           sl.set(L.subarray(from * 4, (from + w) * 4), to * 4);
         }

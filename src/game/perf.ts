@@ -6,6 +6,16 @@ export class Perf {
   private at = 0;
   private filled = 0;
   scale = 1;
+  /** Milliseconds a frame takes the processor, and roughly the graphics chip. Zero until measured. */
+  work = 0; draw = 0;
+  private asked = 0;
+  /** How long the graphics chip needs for what it was just given, looked at twice a second. */
+  clock(renderer: unknown, now: number): void {
+    const q = (renderer as { backend?: { device?: { queue?: { onSubmittedWorkDone?: () => Promise<void> } } } }).backend?.device?.queue;
+    if (!q?.onSubmittedWorkDone || now - this.asked < 500) return;
+    this.asked = now; const t = performance.now();
+    q.onSubmittedWorkDone().then(() => { const ms = performance.now() - t; this.draw = this.draw ? this.draw + (ms - this.draw) * 0.3 : ms; }, () => {});
+  }
   /** Fixes the scale, or stops drawing altogether below zero. Only tests use this. */
   pin = 0;
   private wait = 2;

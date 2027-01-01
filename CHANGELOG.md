@@ -1,5 +1,12 @@
 # Changelog
 
+## 13.8 – Nothing pops into view
+- Trees melt from one version into the next instead of switching, from much further away, and never go see-through or speckled. Distant trees no longer jump between angles as you drive past.
+- Snowbanks, berms and windrows keep their size at any distance. They used to grow out of the ground as you came closer.
+- Chairs, cars, snow guns, signs, fences and parked machines are drawn in full until they are so far off that the lighter copy is less than a pixel different. Machines and lift fences are visible from much further away.
+- Equipment that is out of view is no longer drawn at all.
+- The performance readout in Settings shows how long the game and the graphics each take.
+
 ## 13.7 – Real towing
 - Light towers, snow guns and stuck cars are properly hitched now. They roll to your hook, click on, and follow on their own wheels. They used to slide along behind you without touching.
 - A new light tower model: a coupler with chains, a jack, four legs that lift, and a mast that folds down for the road and goes up when you put it down. Its lamps turn towards the nearest run.

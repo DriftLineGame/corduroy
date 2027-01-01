@@ -65,8 +65,10 @@ export class FineSnow {
     }
     return t;
   }
+  /** Its average height is gone from the picture too: redraw the band of the hill it was in. */
+  private level(k: number): void { const j = (Math.floor(k / TN) * T) / PER; this.g.bands[(j - 1 < 0 ? 0 : j - 1) >> 6] = 1; this.g.bands[Math.min(this.g.bands.length - 1, (j + T / PER) >> 6)] = 1; }
   /** Forget a tile whose shape no longer shows. */
-  drop(k: number): void { this.tiles.delete(k); this.lastKey = -1; this.last = undefined; this.all = true; }
+  drop(k: number): void { this.tiles.delete(k); this.level(k); this.lastKey = -1; this.last = undefined; this.all = true; }
   /**
    * Too many tiles: fold the oldest into the grid for good, far from the camera and from the work at tile (a, b).
    * Folding here must never make a tile, or one fold would start the next without end.
@@ -80,7 +82,7 @@ export class FineSnow {
     for (const k of go) {
       const i0 = ((k % TN) * T) / PER, j0 = (Math.floor(k / TN) * T) / PER;
       for (let y = 0; y <= T / PER; y++) for (let x = 0; x <= T / PER; x++) this.fold((j0 + y) * N + i0 + x, false);
-      this.tiles.delete(k);
+      this.tiles.delete(k); this.level(k);
       this.lastKey = -1; this.last = undefined;
     }
     // nothing of it was in the close-up picture, so that need not be drawn again
@@ -97,6 +99,16 @@ export class FineSnow {
   s(i: number, j: number): number { const t = this.tile(i, j); return t ? t.s[loc(i, j)] : 0; }
   state(x: number, z: number): number { return this.s(FineSnow.cell(x), FineSnow.cell(z)); }
 
+  /** Average height of the piles and ruts round a grid point, metres. */
+  mean(i: number, j: number): number {
+    if (!this.tiles.size) return 0;
+    const a = i * PER, b = j * PER;
+    // most of the hill has none: look at the corners' tiles first
+    if (!this.tile(a - 3, b - 3) && !this.tile(a + 3, b - 3) && !this.tile(a - 3, b + 3) && !this.tile(a + 3, b + 3)) return 0;
+    let s = 0;
+    for (let y = -3; y <= 3; y += 2) for (let x = -3; x <= 3; x += 2) s += this.h(a + x, b + y);
+    return s / 16;
+  }
   /** Smooth fine height at a point. */
   height(x: number, z: number): number {
     if (!this.tiles.size) return 0;

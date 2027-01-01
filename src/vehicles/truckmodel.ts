@@ -54,7 +54,7 @@ export class TruckModel implements MachineView {
 
   static async create(id = 'truck'): Promise<TruckModel> {
     const t = new TruckModel((await model('truck')).scene, id);
-    await shadowStandIns(t.root);
+    await shadowStandIns(t.root, true);
     return t;
   }
 

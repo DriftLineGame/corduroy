@@ -3,7 +3,7 @@ import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { keepNormals, machineMaterial, type MachineLook } from '../render/materials';
 import { unpack } from '../vehicles/snowcatmodel';
-import { mergeStandIns, rough, shadowStandIns } from '../render/casters';
+import { mergeStandIns, rough, shadowStandIns, LEAN_AT, LEAN_OFF, lean } from '../render/casters';
 import { BUILDINGS, LIFT } from '../world/layout';
 import { GAUGE, liftLine, ropeAt, type LiftLine, type LiftPlace } from '../world/liftline';
 import type { Terrain } from '../world/terrain';
@@ -229,7 +229,7 @@ export class BaseArea {
 
   private async chairLods(): Promise<void> {
     for (const m of this.chairs.near) {
-      const f = new THREE.InstancedMesh(await rough(m.geometry, 0.1), m.material as THREE.Material, this.chairs.at.length);
+      const f = new THREE.InstancedMesh(await lean(m.geometry, LEAN_OFF), m.material as THREE.Material, this.chairs.at.length);
       f.castShadow = false;
       f.frustumCulled = m.frustumCulled = false;
       m.castShadow = false;
@@ -264,7 +264,7 @@ export class BaseArea {
         let na = 0, nb = 0;
         for (let i = 0; i < this.chairs.at.length; i++) {
           const m = this.chairs.at[i], e = m.elements;
-          if (this.tmp.set(e[12], e[13], e[14]).distanceToSquared(camera) < 45 * 45) a.setMatrixAt(na++, m);
+          if (this.tmp.set(e[12], e[13], e[14]).distanceToSquared(camera) < LEAN_AT * LEAN_AT) a.setMatrixAt(na++, m);
           else b.setMatrixAt(nb++, m);
         }
         a.count = na; b.count = nb;

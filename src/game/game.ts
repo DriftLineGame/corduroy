@@ -744,7 +744,7 @@ export class Game {
   }
   private turn(raw: number): void {
     if (raw > 0) this.perf.frame(raw);
-    const dt = Math.min(0.066, Math.max(0.001, raw / 1000)), i = this.input;
+    const dt = Math.min(0.066, Math.max(0.001, raw / 1000)), i = this.input, began = performance.now();
     i.poll(dt);
     if (this.menus.open) this.menus.update(dt);
     else if (this.summer) { this.warm(dt); this.hud.update(dt); }
@@ -756,6 +756,8 @@ export class Game {
     this.fade(dt);
     this.hear(dt);
     if (this.perf.pin >= 0) this.draw(dt);
+    const P = this.perf, used = performance.now() - began; P.work += (used - P.work) * 0.05;
+    if (this.settings.debug) P.clock(this.renderer, began);
     if (this.perf.adapt(dt, this.settings.dynamicRes)) this.resize();
     const info = this.renderer.info.render as any;
     this.bar.update(dt, this.settings.debug, this.perf, info.drawCalls, info.triangles, (this.dpr() * this.perf.scale).toFixed(2), this.clock.time);
@@ -1069,7 +1071,7 @@ export class Game {
     let merged = false;
     this.machines.forEach((m, k) => {
       const v = this.views[k], b = m.blade, s = this.world.snow, d = m.body.p.distanceToSquared(eye);
-      v.root.visible = k === this.at || d < 480 * 480;
+      v.root.visible = k === this.at || d < 1500 * 1500;
       if (!v.root.visible) return;
       const edge = b.shown(m.body, s);
       v.sync(m, dt, edge);
@@ -1081,7 +1083,7 @@ export class Game {
       if (busy) { c.still = 0; c.pose = pose; c.touch(); } else c.still += dt;
       const far = !busy && c.still > 0.7 && d > (c.on ? 100 : 144);
       if (!far) c.show(false);
-      else if (!c.cold || !merged) { merged ||= c.cold; c.show(true); }
+      else { const thin = d > (c.thin ? 62 * 62 : 68 * 68), cold = c.cold(thin); if (!cold || !merged) { merged ||= cold; c.show(true, thin); } }
       const roll = k === this.at ? this.rolls[0] : k === this.before ? this.rolls[1] : null;
       if (roll && m.kind !== 'sled' && m.kind !== 'mulcher') { roll.mesh.visible = true; roll.update(dt, b, m.body, edge); }
       glow(v, m.lights && (k === this.at || !!this.hill.taken(k)));

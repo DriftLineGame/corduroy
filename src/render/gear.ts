@@ -2,13 +2,10 @@ import * as THREE from 'three/webgpu';
 import { TSL } from './tsl';
 import { model } from './assets';
 import { keepNormals, machineMaterial, type MachineLook } from './materials';
-import { lean, rough } from './casters';
+import { LEAN_AT, LEAN_OFF, lean, rough } from './casters';
 import { unpack } from '../vehicles/snowcatmodel';
 
 const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
-
-/** The lighter copies are off by at most this, which is under a pixel from NEAR metres away on a big tablet. */
-const OFF = 0.02, NEAR = 56;
 
 /** Many copies of one part, drawn in full unless they are so far away that nobody could tell. Only what is in view is drawn; shadows come from a light version. */
 class Stock {
@@ -34,7 +31,7 @@ class Stock {
   put(m: THREE.Matrix4, eye: THREE.Vector3, view: THREE.Frustum, color?: THREE.Color): void {
     if (this.all >= this.max) return;
     this.cast.setMatrixAt(this.all++, m);
-    const b = this.b.copy(this.ball).applyMatrix4(m), close = b.center.distanceTo(eye) - b.radius < NEAR;
+    const b = this.b.copy(this.ball).applyMatrix4(m), close = b.center.distanceTo(eye) - b.radius < LEAN_AT;
     if (!view.intersectsSphere(b)) return;
     const a = close ? this.near[0] : this.far[0], i = close ? this.n++ : this.f++;
     a.setMatrixAt(i, m);
@@ -122,7 +119,7 @@ export class Gear {
         const geo = m.geometry.clone();
         unpack(geo, new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
         geo.computeBoundingSphere();
-        parts.push({ geo, lite: await lean(geo, OFF), cast: await rough(geo, k.startsWith('car') ? 0.09 : 0.16), mat: material(m.material as THREE.MeshStandardMaterial, k), solid: true });
+        parts.push({ geo, lite: await lean(geo, LEAN_OFF), cast: await rough(geo, k.startsWith('car') ? 0.09 : 0.16), mat: material(m.material as THREE.MeshStandardMaterial, k), solid: true });
       }
       parts.sort((a, b) => b.geo.index!.count - a.geo.index!.count);
       this.stock[k] = new Stock(MOST[k], parts, this.group, k.startsWith('car'));

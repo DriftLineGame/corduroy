@@ -156,7 +156,7 @@ export class SnowcatModel implements MachineView {
 
   static async create(id = 'cat'): Promise<SnowcatModel> {
     const c = new SnowcatModel((await model('snowcat')).scene, id, DRESS[id].part ? (await model('props')).scene : undefined);
-    await shadowStandIns(c.root);
+    await shadowStandIns(c.root, true);
     return c;
   }
 
