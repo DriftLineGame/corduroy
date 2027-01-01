@@ -199,7 +199,7 @@ export class Hill {
   private readonly from = new Map<string, number>();
   /** Crew machines move smoothly between the resort's three-minute steps. */
   private crewDrive(m: Machine, r: Rig, j: Job, dt: number): void {
-    const b = m.body, R = this.resort, late = Math.min(0.05, Math.max(0, this.g.clock.day * 24 + this.g.clock.hour - R.s.t)), u = clamp((j.done + (j.held ? 0 : late)) / j.hours, 0, 1);
+    const g = this.g, b = m.body, R = this.resort, late = Math.min(0.05, Math.max(0, this.g.clock.day * 24 + this.g.clock.hour - R.s.t)), u = clamp((j.done + (j.held ? 0 : late)) / j.hours, 0, 1);
     let x = r.x, z = r.z, yaw = b.heading, tool = !j.held;
     if ((j.task === 'groom' || j.task === 'spread') && PATHS[j.target]) {
       const p = PATHS[j.target], run = RUNS.find((q) => q.id === j.target)!, q = (u * 3) % 2, f = q > 1 ? 2 - q : q, n = Math.min(p.n - 2, f * (p.n - 1)), i = Math.max(0, Math.floor(n)), t = n - i, dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], l = Math.hypot(dx, dz) || 1, lane = (Math.min(2, Math.floor(u * 3)) - 1) * run.width * 0.3;
@@ -213,8 +213,9 @@ export class Hill {
     m.place(x, z, turn);
     for (let i = 0; i < m.travel.length; i++) m.travel[i] += dist;
     m.lights = R.dark; m.hand = true;
-    if (m.tiller) { m.tiller.on = tool; m.tiller.drop += ((tool ? 1 : 0) - m.tiller.drop) * Math.min(1, dt * 3); }
-    const S = m.blade.spec; m.blade.goal = tool ? S.down : S.up; m.blade.set += (m.blade.goal - m.blade.set) * Math.min(1, dt * 2); m.blade.load = 0; m.blade.yaw = j.task === 'plow' && tool ? 0.3 : 0;
+    b.feel(m.surface);
+    if (m.tiller) { m.tiller.on = tool; m.tiller.move(dt, b, g.world.snow); }
+    const S = m.blade.spec; m.blade.goal = tool ? S.down : S.up; m.blade.move(dt, 0, 0, b, g.world.snow); m.blade.load = 0; m.blade.yaw = j.task === 'plow' && tool ? 0.3 : 0;
     if (m instanceof Snowcat) { m.drum = tool && m.kind === 'mulcher'; m.spin += ((m.drum ? 1 : 0) - m.spin) * Math.min(1, dt * 2); }
     m.rpm = tool ? 0.75 : 0.25;
   }

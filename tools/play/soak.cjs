@@ -16,11 +16,18 @@
       if (k % 30 === 0) {
         const c = game.camera; for (const v of [c.position.x, c.position.y, c.position.z, c.quaternion.x, ...game.machines.flatMap((m) => [m.body.p.x, m.body.p.y, m.body.p.z]), ...game.folk.all.flatMap((p) => [p.sim.p.x, p.sim.p.y, p.sim.p.z])]) if (!Number.isFinite(v)) note('not a number');
         for (const p of game.folk.all) if (Math.abs(p.sim.p.y - game.world.snow.height(p.sim.p.x, p.sim.p.z)) > 12) note('person far from the snow');
+        for (const m of game.machines) {
+          // no part of a machine deep in the snow, and none of it inside a building
+          const b = m.body, V = b.p.constructor, q = new V(); let deep = 0, n = 0; if (b.up.y > 0.7) for (const c of b.spec.contacts) if (c.unit >= 0) { b.at(c.x, c.y, c.z, q); deep += game.world.snow.height(q.x, q.z) - q.y; n++; }
+          if (n && deep / n > 0.4) { note(`${m.id} sunk in`); if (!window.sunk) window.sunk = `${m.id} ${(deep / n).toFixed(2)} at ${b.p.x.toFixed(0)},${b.p.z.toFixed(0)} up ${b.up.y.toFixed(2)} speed ${m.speed.toFixed(1)} up-speed ${b.v.y.toFixed(1)}`; }
+          if (m.rescued) { note(`${m.id} dug out ${m.caught}`); m.rescued = 0; }
+          for (const w of game.ob.walls) { const k = Math.cos(w.rot), s = Math.sin(w.rot), x = b.p.x - w.x, z = b.p.z - w.z; if (w.w > 2 && w.d > 2 && Math.abs(x * k - z * s) < w.w / 2 && Math.abs(x * s + z * k) < w.d / 2) note(`${m.id} inside a wall at ${w.x.toFixed(0)},${w.z.toFixed(0)}`); }
+        }
         for (const m of game.machines) if (Math.abs(m.body.p.y - game.world.snow.height(m.body.p.x, m.body.p.z)) > 6) note(m.id + ' far from the snow');
       }
       if (k % 3000 === 0) { out.push(`${Math.round(t / 60)} min: heap ${Math.round(performance.memory.usedJSHeapSize / 1e6)} MB`); await new Promise((r) => setTimeout(r, 0)); }
     }
-    return { out, bad, mins: t / 60, falls, ski: ski / 60 };
+    if (window.sunk) bad.first = window.sunk; return { out, bad, mins: t / 60, falls, ski: ski / 60 };
   }, [seed, mins]);
   console.log(r.out.join('; ')); console.log(`played ${r.mins.toFixed(1)} min; ${r.falls} falls in ${r.ski.toFixed(1)} min on snow; problems ${JSON.stringify(r.bad, null, 1)}`); console.log('logs', g.logs.slice(0, 6).join(' ') || 'clean');
   await g.close();

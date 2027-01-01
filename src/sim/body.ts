@@ -166,6 +166,11 @@ export class Body {
     T.addScaledVector(f, -w * sp.inertia[2] * 5 * Math.min(1, (lean - 0.12) * 4));
   }
 
+  /** Measure how deep every contact is without moving, for a machine that is carried along a path. */
+  feel(s: Surface): void {
+    this.spec.contacts.forEach((c, i) => { const p = this.at(c.x, c.y, c.z, this.P); this.pen[i] = c.top ? 0 : s.height(p.x, p.z) - p.y; });
+  }
+
   step(dt: number, s: Surface, drive: (unit: number, v: number) => number): void {
     const sp = this.spec, cs = sp.contacts, n = cs.length;
     this.axes();

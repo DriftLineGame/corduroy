@@ -44,6 +44,7 @@ export function baseSolids(line: LiftLine, alone = false): { posts: Post[]; wall
     if (t.part === 'fence') box(t.x, t.z, 3, 0.12, t.yaw);
     else if (t.part === 'post') posts.push({ x: t.x, z: t.z, r: 0.1 });
     else if (t.part === 'bin') posts.push({ x: t.x, z: t.z, r: 0.3 });
+    else if (t.part === 'sign_line') for (const s of [-1.03, 1.03]) posts.push({ x: t.x + s * Math.cos(t.yaw), z: t.z - s * Math.sin(t.yaw), r: 0.12 }); // people walk in under this one
     else if (t.part.startsWith('sign_')) box(t.x, t.z, SIGN[t.part], 0.14, t.yaw);
   }
   return { posts, walls };

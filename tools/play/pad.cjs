@@ -5,7 +5,7 @@ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2
 module.exports = async function play({ preset = process.env.PRESET || 'low', size = process.env.SIZE || '640x360', query = 'webgl&test', settings = {}, ctx, gpu = false, init, arg } = {}) {
   const [width, height] = size.split('x').map(Number);
   const args = gpu ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-  const b = await chromium.launch({ args });
+  const b = await chromium.launch({ args: [...args, '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   const c = await b.newContext({ viewport: { width, height }, acceptDownloads: true, ...(ctx || {}) });
   const p = await c.newPage();
   const logs = [];

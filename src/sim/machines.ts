@@ -48,12 +48,12 @@ export class SnowSurface implements Surface {
     return this.snow.height(x, z) - this.give(x, z);
   }
   /** Squash the snow under a track or tyre, so the rut you see is the one it stands in. top is as high as the snow may stay. */
-  press(x: number, z: number, top: number): void {
+  press(x: number, z: number, top: number, lumps = false): void {
     const f = this.snow.fine, i = FineSnow.cell(x), j = FineSnow.cell(z), s = f.s(i, j);
     if (s === BARE) return;
     const px = FineSnow.pos(i), pz = FineSnow.pos(j), h = f.h(i, j);
     const surface = this.snow.sample(this.snow.surface, px, pz) + h, depth = this.snow.sample(this.snow.depth, px, pz) + h;
-    let by = this.give(px, pz);
+    let by = lumps ? 0 : this.give(px, pz);
     // lumps that stick up through the belt or tyre are crushed as well
     // Pressing packs snow, it never takes any away: it stops where this much snow is as dense as a machine can make it.
     // Without that stop, every pass digs the bed a little deeper until the tracks run on bare ground.
@@ -134,6 +134,10 @@ export abstract class Machine {
   protected abstract drive(unit: number, v: number): number;
   protected abstract control(dt: number): void;
   protected abstract tracks(marks: Marks, ds: number): void;
+  /** The underside flattens whatever stands up between the wheels or tracks: x to either side, z from back to front, y high. */
+  protected belly(x: number, back: number, front: number, y: number): void {
+    for (let z = back; z <= front; z += 0.24) for (let u = -x; u <= x + 0.01; u += 0.24) { const p = this.body.at(u, y, z, this.a); if (this.snow.height(p.x, p.z) > p.y) this.surface.press(p.x, p.z, p.y, true); }
+  }
 
   /** Forget what the driver was asking for. */
   protected rest(): void {}
@@ -198,7 +202,7 @@ export abstract class Machine {
 
   private readonly goodP = new Vector3(); private readonly goodQ = new Quaternion(); private good = false;
   /** How many times the net below has caught it. For tests and the crash notes. */
-  rescued = 0;
+  rescued = 0; caught = '';
   /** A net under everything: whatever goes wrong, a machine is never left inside the ground or thrown off the map. */
   private rescue(): void {
     const b = this.body, p = b.p;
@@ -208,8 +212,14 @@ export abstract class Machine {
       this.lastP.copy(p);
       return;
     }
-    const o = b.at(0, 0, 0, this.a), deep = this.snow.height(o.x, o.z) - o.y;
-    if (b.up.y > 0.5 && deep > 0.75) { this.rescued++; p.y += deep; if (b.v.y < 0) b.v.y = 0; this.lastP.y += deep; }
+    const o = b.at(0, 0, 0, this.a);
+    let deep = this.snow.height(o.x, o.z) - o.y;
+    if (deep > 0.5) { // a ridge between the wheels is not the same as being under the snow
+      let sum = 0, n = 0;
+      for (const c of b.spec.contacts) if (c.unit >= 0) { const q = b.at(c.x, c.y, c.z, this.b); sum += this.snow.height(q.x, q.z) - q.y; n++; }
+      deep = sum / n;
+    }
+    if (b.up.y > 0.5 && deep > 0.75) { this.rescued++; this.caught = `${deep.toFixed(2)} m in at ${o.x.toFixed(0)}, ${o.z.toFixed(0)}, speed ${b.v.length().toFixed(1)}, lean ${b.up.y.toFixed(2)}`; p.y += deep; if (b.v.y < 0) b.v.y = 0; this.lastP.y += deep; }
     else if (b.up.y > 0.7 && deep > -0.5) { this.goodP.copy(o); this.goodQ.copy(b.q); this.good = true; }
   }
 
@@ -438,6 +448,7 @@ export class Snowcat extends Machine {
 
   protected tracks(marks: Marks, ds: number): void {
     const b = this.body, hidden = !!this.tiller && this.tiller.drop > 0.95 && ds > 0, g = this.size;
+    this.belly(0.72 * g, -2 * g, 2 * g, 0.36 * g);
     for (const u of [0, 1]) {
       const x = (u ? -1.36 : 1.36) * g, t = u ? this.tr : this.tl;
       if (b.load[u * 7] <= 0) { t.lift(); continue; }
@@ -528,6 +539,7 @@ export class Truck extends Machine {
 
   protected tracks(marks: Marks, ds: number): void {
     const b = this.body;
+    this.belly(0.84 * this.size, -2.4 * this.size, 2.3 * this.size, 0.36 * this.size);
     for (let w = 0; w < 4; w++) if (b.load[w] > 0) {
       const c = b.spec.contacts[w], up = b.pen[w] - SQUASH_TRUCK, R = 0.405 * this.size;
       for (let z = -0.24; z <= 0.25; z += 0.12) for (const dx of [-0.1, 0.1]) {
