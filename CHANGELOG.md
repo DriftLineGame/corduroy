@@ -1,9 +1,19 @@
 # Changelog
 
+## 15.9
+
+- **Guests arrive by bus and by car.** Nobody appears out of nowhere any more. A resort bus comes up the road, stops beside the lot and lets people off at its doors. Others get out of the cars they came in. They walk to the tickets from there, and go home the same way.
+- The bus keeps to its lane, slows for corners, waits for cars and for you, and is as solid as it looks. If the road is buried or you block it for long, people walk up instead.
+- Cars coming and going now keep to their own side of the road.
+
+## 15.8
+
+- **The parking lot can grow three times.** Each step paves real ground on the north side: trees come down, the slope is leveled, the map changes, and 30 to 40 more cars fit. It is more to plow, too, and plowing jobs and prices count the new part.
+
 ## 15.7
 
 - **More money to start with.** New worlds begin with $250,000 on Normal, $350,000 on Relaxed and $180,000 on Hard. Every world you already have gets a grant of $200,000, once, when you load it.
-- Terrain park features last longer under traffic, and young guests care more about a good park.
+- Terrain park features last longer under traffic. Guests who give a middling review now name whatever they felt most, good or bad, so a good park gets mentioned.
 
 ## 15.6
 

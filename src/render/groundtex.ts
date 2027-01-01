@@ -52,8 +52,9 @@ export class GridTextures {
 
     // what shows where the snow is thin: heath, rock, asphalt, gravel; alpha is forest shade
     const g = new Uint8Array(N * N * 4);
+    this.bare = (i0, j0, i1, j1) => {
     const pal = { [Ground.Grass]: [72, 64, 40], [Ground.Asphalt]: [46, 47, 50], [Ground.Gravel]: [92, 86, 78], [Ground.Rock]: [84, 82, 82] } as Record<number, number[]>;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = j * N + i, c = pal[terrain.ground[k]];
       const x = i * CELL - HALF, z = j * CELL - HALF;
       const v = 0.72 + 0.5 * vnoise(x / 3.1, z / 3.1, 401) + fbm(x / 17, z / 17, 2, 403) * 0.25;
@@ -63,6 +64,8 @@ export class GridTextures {
       g[k * 4] = clamp(c[0] * v, 0, 255); g[k * 4 + 1] = clamp(c[1] * v, 0, 255); g[k * 4 + 2] = clamp(c[2] * v, 0, 255);
       g[k * 4 + 3] = clamp(can / 16, 0, 1) * 255;
     }
+    };
+    this.bare(0, 0, N - 1, N - 1);
     this.ground = f(g, N, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
 
     this.occl = new Float32Array(this.SN * this.SN);
@@ -71,6 +74,9 @@ export class GridTextures {
     this.canopy = forest.canopy;
   }
   private readonly canopy: Float32Array;
+  private readonly bare: (i0: number, j0: number, i1: number, j1: number) => void;
+  /** Some ground was paved or dug up: paint it again. */
+  repave(i0: number, j0: number, i1: number, j1: number): void { this.bare(i0, j0, i1, j1); this.ground.needsUpdate = true; }
   /** Told how high the snow stands at every point that changes. */
   tall: ((i: number, j: number, y: number) => void) | null = null;
 

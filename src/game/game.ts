@@ -7,7 +7,7 @@ import { Pipeline } from '../render/pipeline';
 import { Guard } from '../render/guard';
 import { QUALITY, type Preset, type Quality } from '../render/quality';
 import type { Wall } from '../world/solids';
-import { LIFT, LOT, PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
+import { LIFT, LOT, lotGap, PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import { RunScorer, packSnow, unpackSnow } from '../world/snow';
 import { BlackBox, faultText } from './blackbox';
 import { Clock } from './clock';
@@ -59,7 +59,6 @@ export const RELOAD = 'corduroy.reload';
 /** Where Lantern opens out, past the ropes of the ski line. */
 const FOOT = { x: -72, z: 181 };
 /** Metres outside the parking lot, or 0 and less inside it. */
-const lotGap = (x: number, z: number): number => Math.max(Math.abs(x - LOT.x) - LOT.w / 2, Math.abs(z - LOT.z) - LOT.d / 2);
 export class Game {
   readonly world = new World();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.12, 60000);

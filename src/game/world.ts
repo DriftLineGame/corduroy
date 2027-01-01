@@ -1,3 +1,4 @@
+import { PAVED } from '../resort/lot';
 import * as THREE from 'three/webgpu';
 import { ShadowTurns } from '../render/shadows';
 import { CSMShadowNode } from 'three/examples/jsm/csm/CSMShadowNode.js';
@@ -89,6 +90,8 @@ export class World {
     if (on && !this.base2) { this.making ??= (async () => { const b = new BaseArea(this.terrain, PEAK.lift, true); await b.build(); this.scene.add(b.group); this.base2 = b; })(); await this.making; }
     if (this.base2) this.base2.group.visible = on;
   }
+  /** The parking lot was made bigger, or put back. */
+  repave(): void { this.tex.repave(PAVED.i0, PAVED.j0, PAVED.i1, PAVED.j1); }
   /** Forget every tool mark, for a new game or before loading one. */
   clearMarks(): void { this.log.clear(); this.stamps.invalidate(); }
 

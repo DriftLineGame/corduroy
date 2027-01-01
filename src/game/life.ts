@@ -1,6 +1,6 @@
 import { FEATURE, deckAt, isJump } from '../resort/park';
 import * as THREE from 'three/webgpu';
-import { CELL, HALF, LOT, N, PATHS, PEAK, ROAD_PATH, RUNS, nearest, ratingOf, type Path as RunPath } from '../world/layout';
+import { CELL, HALF, N, PATHS, PEAK, ROAD_PATH, RUNS, nearest, ratingOf, type Path as RunPath } from '../world/layout';
 import { GAUGE, ropeAt } from '../world/liftline';
 import type { Wall } from '../world/solids';
 import { BOOTH, ENTRY, HANG, LINE, LOAD, OFF, SIT, beside, type Pt } from '../world/liftside';
@@ -13,8 +13,9 @@ import type { World } from './world';
 import type { Resort } from '../resort/resort';
 import type { Chair } from './base';
 import { rest } from './tow';
+import { BUS, SHELTER, Shuttle, places, type Place } from './shuttle';
 
-type State = 'path' | 'tickets' | 'line' | 'load' | 'wait' | 'chair' | 'ski' | 'stand' | 'gone';
+type State = 'path' | 'tickets' | 'line' | 'load' | 'wait' | 'chair' | 'ski' | 'stand' | 'bus' | 'gone';
 interface One {
   kind: RiderKind; rides: 'ski' | 'board'; state: State; x: number; z: number; y: number; yaw: number; v: number;
   seed: number; skill: number;
@@ -29,7 +30,7 @@ interface One {
   /** Where they stood when the chair picked them up. */
   bx: number; bz: number;
 }
-interface Car { slot: number; kind: Prop; color: THREE.Color; path: Pt[]; at: number; x: number; z: number; yaw: number; state: 'in' | 'parked' | 'out' }
+interface Car { slot: number; kind: Prop; color: THREE.Color; path: Pt[]; at: number; x: number; z: number; yaw: number; state: 'in' | 'parked' | 'out'; /** Its people are back. */ full?: boolean }
 
 export { LOAD, OFF };
 /** Metres between pairs in the lift line. */
@@ -41,7 +42,8 @@ const TOP: Pt[] = [[-19, -268], [-13, -277]];
 const LODGE: Pt = [-40, 205];
 const B2 = PEAK.lift.bottom, U2 = (() => { const [a, b] = PEAK.lift.top, l = Math.hypot(a - B2[0], b - B2[1]); return [(a - B2[0]) / l, (b - B2[1]) / l]; })();
 const PAINT = [0x2f5d7c, 0x8e2f28, 0xd9dcdc, 0x23272b, 0x5c6b4a, 0xb8bcc0, 0xc98a2b, 0x3b3f63, 0x7a3b52, 0xe7e3d6].map((c) => new THREE.Color(c).multiplyScalar(1.9));
-const ROWS: [number, number, number][] = [[235.9, 242.3, 0], [248.7, 242.3, Math.PI], [254.2, 260.6, 0], [267.2, 260.6, Math.PI]];
+/** Points along one side of the road, from far off down to the lot. */
+const roadSide = (o: number): Pt[] => { const P: Pt[] = []; for (let i = 46; i >= 4; i -= 6) { const k = Math.min(ROAD_PATH.n - 2, i), dx = ROAD_PATH.x[k + 1] - ROAD_PATH.x[k], dz = ROAD_PATH.z[k + 1] - ROAD_PATH.z[k], l = Math.hypot(dx, dz); P.push([ROAD_PATH.x[k] + (dz / l) * o, ROAD_PATH.z[k] - (dx / l) * o]); } return P; };
 const ease = (t: number) => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
 const SKIS = parts('skis'), BOARD = parts('board'), HELD: Record<string, number> = { phone: parts('phone'), sip: parts('cup'), drink: parts('cup') };
 const IDLES: readonly (readonly [string, string])[] = [['stand', 'look'], ['phone', 'phone'], ['sip', 'drink'], ['pockets', 'pockets'], ['talk', 'talk2'], ['hips', 'hips'], ['cold', 'cold'], ['wave', 'wave2'], ['talk2', 'talk'], ['pockets', 'pockets']];
@@ -68,21 +70,27 @@ export class Life {
   private readonly prev: number[] = [];
   private readonly c: Chair = { p: new THREE.Vector3(), yaw: 0, d: 0, side: 1 };
   private readonly fig: Figure = { kind: 'ski', x: 0, y: 0, z: 0, yaw: 0, a: 0, b: 0, t: 0, seed: 0, gx: 0, gz: 0, held: 0 };
-  private readonly slots: { x: number; z: number; yaw: number; lane: number }[] = [];
+  private readonly slots: Place[] = [];
 
   constructor(private readonly w: World, private readonly r: Resort, readonly crowd: Crowd, private readonly gear: Gear, private readonly most: number) {
-    for (const [z, lane, yaw] of ROWS) for (let x = LOT.x - LOT.w / 2 + 4; x < LOT.x + LOT.w / 2 - 4; x += 2.95) this.slots.push({ x, z, yaw: yaw + Math.PI, lane });
-    // fill the lot in an order that looks unplanned
-    this.slots.sort((a, b) => Math.sin(a.x * 12.9 + a.z * 7.7) - Math.sin(b.x * 12.9 + b.z * 7.7));
+    this.bus = new Shuttle((x, z, r) => this.inWay(x, z, r) || (this.bus.held < 6 && this.cars.some((c) => c.state !== 'parked' && Math.hypot(c.x - x, c.z - z) < r + 1)));
+    this.mark();
+  }
+  readonly bus: Shuttle;
+  /** Mark out the parking places. Strips that were added come last, so cars that are here keep theirs. */
+  mark(): void {
+    this.slots.length = 0; this.slots.push(...places());
+    for (let i = this.cars.length - 1; i >= 0; i--) if (this.cars[i].slot >= this.slots.length) this.cars.splice(i, 1);
   }
 
   /** Forget everyone; after a jump in time the hill fills straight away. */
-  clear(): void { this.people.length = 0; this.cars.length = 0; this.seats.clear(); this.jump = true; }
-  private jump = true;
+  clear(): void { this.bus.clear(); this.people.length = 0; this.cars.length = 0; this.seats.clear(); this.jump = true; }
+  private jump = true; private due = 0;
   /** Is a machine, or you, within r metres of this point? */
   inWay: (x: number, z: number, r: number) => boolean = () => false;
   /** Guests' cars near a place, as boxes to bump into. */
   solids(x: number, z: number, out: Wall[]): void {
+    const b = this.bus; if (b.here && Math.abs(b.x - x) < 24 && Math.abs(b.z - z) < 24) out.push({ x: b.x, z: b.z, w: BUS.w, d: BUS.d, rot: b.yaw });
     for (const c of this.cars) if (Math.abs(c.x - x) < 16 && Math.abs(c.z - z) < 16) { const [w, d] = CAR[c.kind]!; out.push({ x: c.x, z: c.z, w, d, rot: c.yaw }); }
   }
 
@@ -162,7 +170,18 @@ export class Life {
   /** Off the second mountain: across to Lantern and down. */
   private toLantern(o: One): void { o.up = false; this.go(o, [[-176, -302], [-194, -262]], () => { this.start(o, 'green'); o.s = nearest(PATHS.green, o.x, o.z).s; }); }
   private toLodge(o: One): void { this.go(o, [[LODGE[0] + (Math.random() - 0.5) * 9, LODGE[1] + (Math.random() - 0.5) * 3]], () => { o.state = 'stand'; o.t = 20 + Math.random() * 50; }); }
-  private home(o: One): void { o.leaving = true; o.kind = 'foot'; this.go(o, [[-14, 199], ...[...FROM_LOT].reverse()], () => { o.state = 'gone'; }); }
+  private home(o: One): void { o.leaving = true; o.kind = 'foot'; this.go(o, [[-14, 199], ...[...FROM_LOT].reverse()], () => this.away(o)); }
+  /** Back at the lot: into a parked car, or over to the bus. */
+  private away(o: One): void {
+    const c = o.seed < 0.5 ? this.cars.find((q) => q.state === 'parked' && !q.full) : undefined;
+    if (c) { if (o.seed < 0.25) c.full = true; const S = this.slots[c.slot], side = S.lane > S.z ? -1.6 : 1.6; this.go(o, [[c.x + 1.5, S.lane + side], [c.x + 1.35, c.z]], () => { o.state = 'gone'; }); return; }
+    const k = Math.floor(o.seed * 14); this.go(o, [[SHELTER[0] - 4 + k * 0.8, SHELTER[1] - (k % 2) * 0.9]], () => { o.state = 'bus'; o.t = 120; });
+  }
+  /** Someone who has just come, by bus or by car, walks over to the tickets. */
+  private come(x: number, z: number, lane: number): void {
+    const o = this.make(); o.x = x; o.z = z; this.people.push(o);
+    this.go(o, [[x, lane], [66, lane], ...FROM_LOT].map(([a, b], i) => [a + (i > 1 ? (Math.random() - 0.5) * 3 : 0), b + (i > 1 ? (Math.random() - 0.5) * 3 : 0)]), () => this.arrive(o));
+  }
   private start(o: One, run: string): void {
     const p = PATHS[run], w = this.r.open.find((q) => q.id === run);
     void w;
@@ -177,7 +196,11 @@ export class Life {
     if (this.jump) { this.jump = false; this.fill(want); }
     let here = 0; for (const o of P) if (!o.leaving) here++;
     this.wait -= dt;
-    if (here < want && this.wait <= 0) { this.wait = 0.75; const o = this.make(); o.x += Math.random() * 4; P.push(o); this.go(o, FROM_LOT.map(([x, z]) => [x + (Math.random() - 0.5) * 3, z + (Math.random() - 0.5) * 3]), () => this.arrive(o)); }
+    // they come by bus and in their own cars. Only if neither can get through does anyone walk up the road
+    const due = (this.due = want - here), going = P.reduce((n, o) => n + (o.state === 'bus' ? 1 : 0), 0);
+    this.bus.often = !!R.s.extras.bus; this.bus.update(dt, due, going, R.roadOpen(), (x, z) => { if (this.due-- > 0) this.come(x, z, x < 78 ? 239.6 : 239.2); });
+    if (this.bus.loading && going) P.forEach((o, i) => { if (o.state === 'bus') this.go(o, [this.bus.outside(i, 0.2)], () => { o.state = 'gone'; }); });
+    if (due > 0 && this.wait <= 0 && (this.bus.held > 30 || !R.roadOpen())) { this.wait = 0.75; this.come(66 + Math.random() * 4, 240, 240); }
     if (here > want && this.wait <= 0) { const o = P.find((q) => !q.leaving && q.state === 'stand') ?? P.filter((q) => !q.leaving && q.state === 'line').sort((a, b) => b.q - a.q)[0]; if (o) { this.wait = 0.4; this.home(o); } }
     // ---- the lift
     const base = this.w.base, n = base.chairCount, off = base.line.len - OFF;
@@ -198,7 +221,7 @@ export class Life {
         // give each other room
         for (const q of P) { if (q === o || (q.state !== 'path' && q.state !== 'stand')) continue; const dx = o.x - q.x, dz = o.z - q.z, d = dx * dx + dz * dz, r = foot ? 0.9 : 1.5; if (d < r * r) { const l = Math.sqrt(d) || 1, m = ((r - l) * dt * 1.4) / l; o.x += (d ? dx : o.seed - q.seed) * m; o.z += dz * m; } }
         if (this.step(o, x, z, foot ? 1.45 : o.at === o.path.length - 1 ? 3 : 5.5, dt) < (foot ? 0.6 : 1.6) && ++o.at >= o.path.length) o.then();
-      } else if (o.state === 'stand') { o.v = 0; if ((o.t -= dt) <= 0) { if (R.open.length || R.waiting) this.toLine(o); else this.home(o); } } else if (o.state === 'chair') {
+      } else if (o.state === 'stand') { o.v = 0; if ((o.t -= dt) <= 0) { if (R.open.length || R.waiting) this.toLine(o); else this.home(o); } } else if (o.state === 'bus') { o.v = 0; o.yaw += angDiff(0, o.yaw) * Math.min(1, dt * 3); if ((o.t -= dt) <= 0) o.state = 'gone'; } else if (o.state === 'chair') {
         if (o.up) {
           const b = this.w.base2!, c = b.chair(o.chair, this.c); o.t += dt; o.v = 0; o.x = c.p.x; o.z = c.p.z; o.yaw = c.yaw;
           if (c.side !== 1 || c.d > b.line.len - OFF) { const run = (PATHS[o.goal] && o.goal) || this.open(o.skill, true) || 'peak1'; o.chair = -1; this.go(o, [[PATHS[run].x[2], PATHS[run].z[2]]], () => this.start(o, run)); }
@@ -291,9 +314,7 @@ export class Life {
     return -1;
   }
   private car(slot: number): Car {
-    const S = this.slots[slot], n = 46, path: Pt[] = [];
-    for (let i = n; i >= 0; i -= 6) path.push([ROAD_PATH.x[Math.min(ROAD_PATH.n - 1, i)] + 1.6, ROAD_PATH.z[Math.min(ROAD_PATH.n - 1, i)] - 1.6]);
-    path.push([126, S.lane], [S.x + 3, S.lane], [S.x, S.z]);
+    const S = this.slots[slot], path: Pt[] = [...roadSide(1.6), [127.6, 258], [127.6, S.lane], [S.x + 3, S.lane], [S.x, S.z]];
     return { slot, kind: (['car_a', 'car_b', 'car_c'] as Prop[])[Math.floor(Math.random() * 3)], color: PAINT[Math.floor(Math.random() * PAINT.length)], path, at: 1, x: path[0][0], z: path[0][1], yaw: 0, state: 'in' };
   }
   private drive(dt: number): void {
@@ -301,7 +322,7 @@ export class Life {
     if ((this.carWait -= dt) <= 0) {
       this.carWait = 1.6;
       if (here < need && this.r.roadOpen()) { const s = this.free(); if (s >= 0) this.cars.push(this.car(s)); }
-      if (here > need) { const c = this.cars.find((q) => q.state === 'parked'); if (c) { c.state = 'out'; c.path.reverse(); c.at = 1; } }
+      if (here > need) { const c = this.cars.find((q) => q.state === 'parked' && q.full) ?? this.cars.find((q) => q.state === 'parked'); if (c) { const S = this.slots[c.slot]; c.state = 'out'; c.path = [[S.x, S.z], [S.x + 3, S.lane], [124.2, S.lane], ...(S.lane < 250 ? [[124.4, 257] as Pt] : []), ...roadSide(-1.6).reverse()]; c.at = 1; } }
     }
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i];
@@ -311,10 +332,14 @@ export class Life {
       if (this.cars.some((o) => o !== c && o.state !== 'parked' && Math.hypot(o.x - c.x - Math.sin(c.yaw) * 6, o.z - c.z - Math.cos(c.yaw) * 6) < 3.4 && this.cars.indexOf(o) < i)) continue;
       // and never drive into a machine or a person
       const a = Math.sin(c.yaw), b = Math.cos(c.yaw);
+      const B = this.bus;
+      // the bus pulls out first: cars coming up wait on the road until it has gone
+      if (c.state === 'in' && B.state === 'out' && B.x > 84 && B.x < 150 && B.z > 250 && c.x > 139 && c.x < 148) continue;
+      if (B.here && B.v > 0.3 && Math.hypot(B.x - c.x, B.z - c.z) < 14 && [3.6, 5.5].some((q) => { const x = c.x + a * q - B.x, z = c.z + b * q - B.z, s = Math.sin(B.yaw), k = Math.cos(B.yaw); return Math.abs(x * k - z * s) < 2.3 && Math.abs(x * s + z * k) < 6.3; })) continue;
       if (this.inWay(c.x + a * 3.4, c.z + b * 3.4, 1.5) || this.inWay(c.x + a * 5.2, c.z + b * 5.2, 1.2)) continue;
       c.x += (dx / d) * Math.min(d, v * dt); c.z += (dz / d) * Math.min(d, v * dt);
       if (d > 0.4) c.yaw += angDiff(Math.atan2(dx, dz), c.yaw) * Math.min(1, dt * (slow ? 2.6 : 4));
-      if (d < 0.5 && ++c.at >= c.path.length) { if (c.state === 'in') { c.state = 'parked'; c.x = this.slots[c.slot].x; c.z = this.slots[c.slot].z; } else this.cars.splice(i, 1); }
+      if (d < 0.5 && ++c.at >= c.path.length) { if (c.state === 'in') { c.state = 'parked'; c.x = this.slots[c.slot].x; c.z = this.slots[c.slot].z; for (let n = 1 + Math.floor(Math.random() * 3); n > 0 && this.due > 0; n--, this.due--) { const S = this.slots[c.slot]; this.come(S.x + (n % 2 ? 1.35 : -1.35), S.z + n * 0.4 - 0.8, S.lane + (S.lane > S.z ? -1.6 : 1.6)); } } else this.cars.splice(i, 1); }
     }
   }
 
@@ -378,7 +403,7 @@ export class Life {
         { const e = 0.7, gx = (g.height(o.x + e, o.z) - g.height(o.x - e, o.z)) / (2 * e), gz = (g.height(o.x, o.z + e) - g.height(o.x, o.z - e)) / (2 * e); f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); }
         f.yaw = o.yaw - (o.kind === 'board' ? Math.PI / 2 : 0);
         // skis go on the shoulder and boards under the arm, unless they were left on the rack
-        const free = o.state === 'stand' || (o.seed * 53) % 1 < 0.2, held = free ? 0 : o.rides === 'board' ? BOARD : SKIS;
+        const free = o.state === 'stand' || (o.state === 'bus' && !(o.seed > 0.6)) || (o.seed * 53) % 1 < 0.2, held = free ? 0 : o.rides === 'board' ? BOARD : SKIS;
         if (o.kind === 'foot') {
           f.held = held;
           if (o.v > 0.1) {
@@ -395,6 +420,7 @@ export class Life {
       this.crowd.put(f, d2);
     }
     this.staff();
+    const B = this.bus; if (B.here) { rest(g, B.x, B.z, B.yaw, 1.05, 2.64, 0, this.at, this.q); this.at.y += 0.005; this.gear.set('bus', this.at, this.q); }
     for (const c of this.cars) { rest(g, c.x, c.z, c.yaw, 0.74, 1.3, 0, this.at, this.q); this.at.y += 0.005; this.gear.set(c.kind, this.at, this.q, c.color); }
   }
   private readonly at = new THREE.Vector3(); private readonly q = new THREE.Quaternion();

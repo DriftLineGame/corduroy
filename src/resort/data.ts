@@ -57,8 +57,8 @@ export const LIFTMODEL = Object.fromEntries(LIFTS.map((l) => [l.id, l])) as Reco
 
 /** Things that are bought once for the base. */
 export const EXTRAS = {
-  lot: { name: 'Bigger parking lot', buy: 26000, note: 'Room for 40 more cars' },
-  bus: { name: 'Shuttle bus', buy: 42000, note: 'Brings up to 260 more guests a day' },
+  lot: { name: 'Bigger parking lot', buy: 26000, note: 'Paves 20 m more on the north side, with room for 40 more cars. It is more to plow, too' },
+  bus: { name: 'More buses from town', buy: 42000, note: 'The bus runs twice as often and brings up to 260 more guests a day' },
   bay: { name: 'Another garage bay', buy: 18000, note: 'Shelter for one more machine' },
   cafe: { name: 'Better lodge kitchen', buy: 34000, note: 'Guests spend more and leave happier' },
   sign: { name: 'New trail signs', buy: 6000, note: 'Fewer lost and unhappy beginners' },

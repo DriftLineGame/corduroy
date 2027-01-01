@@ -37,7 +37,7 @@ export const SAY: Record<Cause, Say> = {
   lodge: { cap: 0.3, text: ['Hot chocolate in the lodge was lovely', 'Friendly little lodge'] },
   parking: { cap: 0.6, text: ['Took forever to find a parking spot', 'The parking lot was full of snow'] },
   closed: { cap: 0.6, text: ['A run I wanted was closed'] },
-  park: { cap: 0.9, text: ['The jumps are so good', 'Best little terrain park around'] },
+  park: { cap: 0.6, text: ['The jumps are so good', 'Best little terrain park around'] },
   worn: { cap: 0.5, text: ['The jumps on {run} were falling apart', 'The park on {run} needs reshaping'] },
 };
 
@@ -107,11 +107,12 @@ export function rate(g: Guest, base: number): number { let v = base; for (const 
 
 /** One short sentence about the thing that mattered most. */
 export function write(g: Guest, score: number, day: number, S: Scene, r: () => number, local?: Local): Review {
-  const good = score >= 3.4;
+  // a happy guest praises, an unhappy one complains, and one in between names whatever they felt most
+  const good = score >= 3.4, mixed = !good && score >= 2;
   let pick: Cause | null = null, big = 0;
   // nobody writes about a run that is closed
   const shut = (f: Felt) => !!f.run && !S.runs.some((o) => o.id === f.run);
-  for (const [c, f] of g.felt) { if (shut(f)) continue; const w = (f.v > 0) === good ? Math.abs(f.v) * (0.75 + r() * 0.5) : 0; if (w > big) { big = w; pick = c; } }
+  for (const [c, f] of g.felt) { if (shut(f)) continue; const w = mixed || (f.v > 0) === good ? Math.abs(f.v) * (0.75 + r() * 0.5) : 0; if (w > big) { big = w; pick = c; } }
   if (!pick) for (const [c, f] of g.felt) if (!shut(f) && Math.abs(f.v) > big) { big = Math.abs(f.v); pick = c; }
   const c: Cause = pick ?? (S.runs.length > 2 ? 'choice' : 'lodge'), f = g.felt.get(c), o = S.runs.find((x) => x.id === f?.run) ?? S.runs[0], T = SAY[c].text;
   const seg = f && f.seg >= 0 && o ? o.c.segs[Math.min(f.seg, o.c.segs.length - 1)] : o?.c.segs[(o.c.segs.length / 2) | 0];

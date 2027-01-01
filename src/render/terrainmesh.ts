@@ -52,6 +52,7 @@ export class Ground {
   raise(i: number, j: number, y: number): void {
     const bn = this.bn, k = Math.min(bn - 1, j >> 3) * bn + Math.min(bn - 1, i >> 3);
     if (y > this.hi[k]) this.hi[k] = y;
+    if (y - 2.6 < this.lo[k]) this.lo[k] = y - 2.6; // ground that was dug out
   }
 
   constructor(terrain: Terrain, tex: GridTextures, stamps: Stamps, fine: FineTexture, detail: THREE.Texture, noise: THREE.Texture, sky: Sky, private readonly opt: GroundOptions) {

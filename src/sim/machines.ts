@@ -749,7 +749,7 @@ const clampF = (f: number, m: number) => Math.max(-m, Math.min(m, f));
 export function lotCleared(snow: SnowGrid): number {
   let n = 0, c = 0;
   const { zone } = snow.terrain;
-  const j0 = Math.floor((225 + HALF) / CELL), j1 = Math.ceil((280 + HALF) / CELL), i0 = Math.floor((55 + HALF) / CELL), i1 = Math.ceil((140 + HALF) / CELL);
+  const j0 = Math.floor((170 + HALF) / CELL), j1 = Math.ceil((280 + HALF) / CELL), i0 = Math.floor((55 + HALF) / CELL), i1 = Math.ceil((140 + HALF) / CELL);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const k = j * N + i;
     if (zone[k] !== 4) continue;

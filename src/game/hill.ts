@@ -77,6 +77,7 @@ export class Hill {
     R.onNews = (t, big) => { if (this.live) g.news(t, big); };
     R.onCut = (ids) => { g.world.trees.recut(ids); this.nags.delete('map'); };
     R.onOrder = (what, uid) => { if (what === 'rig') { const m = this.rig(uid)!, s = this.spot(); m.x = s[0]; m.z = s[1]; } this.stale = true; void this.match(); };
+    R.onPave = () => { g.world.repave(); g.map?.reshade(); this.life?.mark(); };
     R.onGone = () => { this.stale = true; void this.match(); };
     R.onRuns = () => { g.map?.reshade(); this.fit(); };
     R.onReport = (r) => g.onReport(r);
