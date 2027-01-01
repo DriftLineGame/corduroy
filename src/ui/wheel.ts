@@ -17,9 +17,12 @@ export class Wheel {
   show(items: WheelItem[]): void {
     const ring = h('div.ring', null, this.mid);
     this.mid.replaceChildren(h('span', null, 'Point, then let go'), h('span', null, glyph('cross', 'F'), ' choose and stay'));
+    // down the right side, then back up the left, bulging in the middle, so no two boxes ever touch
+    const n = items.length, R = Math.ceil(n / 2);
     this.items = items.map((it, i) => {
-      const a = (i / items.length) * Math.PI * 2;
-      const s = h('small'), e = h('div.opt', { style: `left:${50 + Math.sin(a) * 40}%;top:${50 - Math.cos(a) * 40}%` }, it.label, s);
+      const right = i < R, count = right ? R : n - R, k = right ? i : n - 1 - i, v = count < 2 ? 0 : (k / (count - 1)) * 2 - 1, x = (right ? 1 : -1) * (23 + 17 * Math.sqrt(Math.max(0, 1 - v * v))), y = v * 41;
+      const a = Math.atan2(x * 1.36, -y);
+      const s = h('small'), e = h('div.opt', { style: `left:${(50 + x).toFixed(2)}%;top:${(50 + y).toFixed(2)}%` }, it.label, s);
       ring.append(e);
       return { it, e, s, a };
     });
@@ -45,8 +48,11 @@ export class Wheel {
     if (m > 90) { this.x *= 90 / m; this.y *= 90 / m; }
     const sx = i.device === 'pad' ? (Math.hypot(i.left.x, i.left.y) > 0.3 ? i.left.x : i.right.x) : this.x / 60, sy = i.device === 'pad' ? (Math.hypot(i.left.x, i.left.y) > 0.3 ? i.left.y : i.right.y) : this.y / 60;
     if (Math.hypot(sx, sy) > 0.3) {
-      const n = this.items.length, a = Math.atan2(sx, -sy);
-      this.point(Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / ((Math.PI * 2) / n)) % n);
+      // whichever is closest to where the stick points
+      const a = Math.atan2(sx, -sy);
+      let best = 0, d = 9;
+      this.items.forEach((o, k) => { const q = Math.abs(Math.atan2(Math.sin(a - o.a), Math.cos(a - o.a))); if (q < d) { d = q; best = k; } });
+      this.point(best);
     }
     const step = (i.pressed(Btn.Right) || i.pressed(Btn.Down) ? 1 : 0) - (i.pressed(Btn.Left) || i.pressed(Btn.Up) ? 1 : 0);
     if (step) { this.point((Math.max(0, this.at) + (this.at < 0 ? 0 : step) + this.items.length) % this.items.length); }

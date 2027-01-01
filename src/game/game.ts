@@ -2,6 +2,7 @@ import { shapeOf } from '../resort/park';
 import * as THREE from 'three/webgpu';
 import { door, gap, REACH } from './hop';
 import { Btn, Input } from '../input/input';
+import { Loading } from '../ui/logo';
 import { Pipeline } from '../render/pipeline';
 import { Guard } from '../render/guard';
 import { QUALITY, type Preset, type Quality } from '../render/quality';
@@ -368,6 +369,7 @@ export class Game {
   }
   /** Start a new hill on December 1. */
   async found(id: SlotId, level: Difficulty, off: Partial<Record<Switch, boolean>>, lesson = true, seed = Math.floor(Math.random() * 1e9), free = false, cut = false): Promise<void> {
+    await this.during('Laying out your mountain', async (step) => {
     this.trial = null;
     this.slot = id;
     this.name = free ? `Free Play ${id}` : `Tideline ${id}`;
@@ -377,11 +379,22 @@ export class Game {
     this.world.snow.reset();
     this.world.clearMarks();
     this.clock.day = 0; this.clock.hour = 6.6; this.clock.speed = 12;
+    await step(0.45);
     await this.hill.match();
+    await step(0.85);
     this.freshStart();
     this.jobs.load();
     if (!lesson) this.jobs.skip();
     this.enter();
+    });
+  }
+  private readonly wait = new Loading();
+  /** The logo is shown while a world is being laid out. It goes as soon as the work is finished: nothing here waits for show. */
+  private async during(say: string, work: (step: (part: number) => Promise<void>) => Promise<void>): Promise<void> {
+    // the browser needs a moment to paint between two long pieces of work
+    const paint = () => new Promise<void>((r) => { let n = 0; const ok = () => { if (!n++) r(); }; requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 60); });
+    this.wait.show(document.body); this.wait.set(0.08, say);
+    try { await paint(); await work((part) => { this.wait.set(part); return paint(); }); this.wait.set(1); } finally { this.wait.hide(); }
   }
   // ------------------------------------------------------------------ challenges
   /** The challenge being played, or null in an ordinary game. */
@@ -390,6 +403,7 @@ export class Game {
   /** Lay out a challenge on a mountain of its own. Nothing of it is ever saved except the best time. */
   async challenge(id: ChallengeId): Promise<void> {
     const def = challengeOf(id)!, w = this.world, R = this.hill.resort, day = 14;
+    await this.during(def.name, async (step) => {
     this.playing = false; this.trial = null; this.ended = 0;
     this.hill.begin(7, 'normal', { breakdowns: true, fuel: true, windHold: true, wild: true, climate: true }, true, day * 24 + def.hour);
     R.holdSky(def.sky); if (R.weather.hold) R.weather.hold = { ...PICKS[def.sky]!, t: def.temp }; R.weather.at(R.day, R.hour, R.now);
@@ -399,7 +413,9 @@ export class Game {
     if (def.use === 'blower') R.s.rigs.push({ uid: 'loader', model: 'blower', cond: 1, fuel: 1, x: a.x, z: a.z, gift: true });
     if (id === 'drift') { this.drift = { id: 'drift', kind: 'drift', from: 0, until: 1e9, pay: 0, bonus: 0, ...DRIFTED }; R.board.blow(this.drift); this.drift.was = R.board.drifted(this.drift); }
     if (id === 'rescue') R.s.event = { kind: 'rescue', run: 'green', x: HURT.x, z: HURT.z, until: R.s.t + 9, prize: 0, state: 'on' };
+    await step(0.5);
     await this.hill.match();
+    await step(0.85);
     this.freshStart();
     this.jobs.load(); this.jobs.skip();
     if (def.use === 'ski') { const k = PEOPLE.indexOf('ski'), p = this.folk.all[k]; p.sim.place(a.x, a.z, a.yaw); p.settle(); this.at = -2 - k; } else {
@@ -411,6 +427,7 @@ export class Game {
     w.snow.markAll();
     this.trial = T;
     this.enter();
+    });
   }
   /** Back to the title, with the list of challenges open. */
   async toChallenges(): Promise<void> { await this.title(); this.menus.push(challengesScreen(this)); }
@@ -493,6 +510,7 @@ export class Game {
     this.perf.cap = s.limit;
     this.hud.miles = s.miles; this.hud.amount = s.hints; this.hints();
     document.documentElement.classList.toggle('contrast', s.contrast);
+    document.documentElement.classList.toggle('calm', s.reduceMotion);
   }
   wantPreset(p: Preset): void { this.preset = p; }
   /** Switching graphics level rebuilds everything, so save, reload and carry on where we were. */
@@ -570,8 +588,7 @@ export class Game {
     try {
       const s = await store.get(id);
       if (!s) throw new Error('That slot is empty.');
-      await this.restore(s);
-      this.enter();
+      await this.during(`Opening ${s.head.name}`, async (step) => { await step(0.3); await this.restore(s); this.enter(); });
     } catch (e) { console.error(e); this.fail('Could not load', (e as Error).message); }
   }
   async exportFile(id: SlotId): Promise<void> {
@@ -1114,12 +1131,17 @@ export class Game {
     for (let i = 0; i < 9; i++) { b.at((Math.random() - 0.5) * 3, 0.5, 3.1, this.tmp); this.spray.emit(this.tmp, f.x * 3 + (Math.random() - 0.5) * 6, 2.5 + Math.random() * 3, f.z * 3 + (Math.random() - 0.5) * 6, 0.16, 0.4, 0.8); }
     if ((this.chewT -= dt) <= 0) { this.chewT = 0.12; this.sound?.thump(0.3 + Math.random() * 0.25); if (this.settings.rumble) this.input.rumble(0.55, 0.7, 150); }
   }
-  private rumbleWait = 0;
+  private rumbleWait = 0; private knock = 0; private vy = 0;
   private shakePad(m: Machine, dt: number): void {
+    const b = m.body;
+    // rough ground knocks, and sliding sideways buzzes, so ice can be felt before it is seen
+    this.knock = Math.max(this.knock, Math.abs(b.v.y - this.vy)); this.vy = b.v.y;
     if (!this.settings.rumble || (this.rumbleWait -= dt) > 0) return;
     this.rumbleWait = 0.18;
+    const knock = Math.min(0.5, Math.max(0, this.knock - 0.07) * 1.6), slide = Math.min(0.3, Math.max(0, Math.abs(b.v.x * b.forward.z - b.v.z * b.forward.x) - 0.5) * 0.14);
+    this.knock = 0;
     const load = (m.tiller?.on ? m.tiller.effort * 0.10 : 0) + (m.blade.working ? 0.14 : 0) + Math.max(0, m.strain - 0.6) * 0.2;
-    if (load > 0.05) this.input.rumble(load * 0.6, load, 200);
+    if (load + knock + slide > 0.05) this.input.rumble(Math.min(1, load * 0.6 + knock), Math.min(1, load + slide + knock * 0.4), 200);
   }
   private clean(streak: number): void {
     this.sound?.chime(streak);

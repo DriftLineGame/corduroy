@@ -118,8 +118,10 @@ export class Input {
       if (s.x || s.y) { this.left.x = s.x; this.left.y = s.y; used = true; }
       shape(p.axes[2 - a] ?? 0, p.axes[3 - a] ?? 0, s, T.dead);
       if (s.x || s.y) { this.right.x = s.x; this.right.y = s.y; used = true; }
-      this.throttle = Math.max(this.throttle, p.buttons[7]?.value ?? 0);
-      this.brake = Math.max(this.brake, p.buttons[6]?.value ?? 0);
+      // a worn trigger that never quite lets go must not creep the machine forward
+      const pull = (v: number) => Math.max(0, Math.min(1, (v - 0.05) / 0.92));
+      this.throttle = Math.max(this.throttle, pull(p.buttons[7]?.value ?? 0));
+      this.brake = Math.max(this.brake, pull(p.buttons[6]?.value ?? 0));
       if (used) this.use('pad');
     }
     this.mouse.x = this.mx; this.mouse.y = this.my; this.mouse.wheel = this.mw;
@@ -152,7 +154,12 @@ export class Input {
   /** Forget current presses, so closing a menu does not also press something in the game. */
   flush(): void { this.was.fill(1); this.spent.fill(1); this.now.fill(1); this.any = false; }
 
+  private felt = 0; private feltUntil = 0;
   rumble(strong: number, weak: number, ms: number): void {
+    // a hard knock is felt to its end; the steady hum of work does not cut it short
+    const now = performance.now(), f = strong + weak;
+    if (now < this.feltUntil && f < this.felt) return;
+    this.felt = f; this.feltUntil = now + ms * 0.9;
     const p = this.padIndex >= 0 ? navigator.getGamepads?.()[this.padIndex] : null;
     const a = p?.vibrationActuator as any;
     a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong * this.tune.buzz), weakMagnitude: Math.min(1, weak * this.tune.buzz) })?.catch?.(() => {});

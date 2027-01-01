@@ -323,3 +323,15 @@ button.job { cursor: pointer; }
 .contrast .hud .clock, .contrast .hud .gear, .contrast .hud .score, .contrast .hud .controls, .contrast .hud .task, .contrast .hud .news p, .contrast .hud .trial { background: rgba(6, 10, 20, .88); border-radius: .6rem; padding: .5rem .9rem; }
 .contrast .hud .mark b, .contrast .hud .mark small { background: rgba(6, 10, 20, .88); padding: 0 .4rem; }
 .contrast .controls:empty { display: none; }
+
+/* ------------------------------------------------------------------ movement: short, and never in the way of the next press */
+.screen > * { animation: arrive .2s cubic-bezier(.2, .8, .3, 1) backwards; }
+.title-screen > * { animation-duration: .5s; }
+.title-screen > :nth-child(2) { animation-delay: .1s; } .title-screen > :nth-child(3) { animation-delay: .2s; }
+@keyframes arrive { from { opacity: 0; transform: translateY(.9rem); } }
+.item { transition: padding-left .12s ease-out, background-color .1s; }
+.list > .item.focus { padding-left: 1.35rem; }
+.wheel .ring { transform: scale(.94); transition: transform .16s cubic-bezier(.2, .9, .3, 1.2); } .wheel.on .ring { transform: none; }
+.wheel .opt { transition: background-color .08s, transform .12s; } .wheel .opt.focus { transform: scale(1.06); }
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .screen > *, .wheel .ring, .wheel .opt, .item { animation: none; transition: none; } }

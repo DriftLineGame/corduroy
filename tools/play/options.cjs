@@ -23,7 +23,7 @@ const play = require('./pad.cjs');
   await g.axes(0, 0, 0, 0); await g.shot(`${out}/contrast.jpg`);
   // hold this speed: open the wheel, pick it, let go of everything
   const v0 = await g.ev(() => game.machines[0].speed); await g.btn('circle', 1); await g.p.waitForFunction('game.wheel.open', null, { timeout: 5000 });
-  const k = await g.ev(() => game.wheelItems().findIndex((i) => i.label === 'Hold this speed')), n = await g.ev(() => game.wheelItems().length), a = (k / n) * Math.PI * 2; await g.axes(0, 0, Math.sin(a), -Math.cos(a)); await g.frames(5); await g.shot(`${out}/wheel.jpg`); await g.btn('circle', 0); await g.frames(3); await g.axes(0, 0, 0, 0); await g.btn('r2', 0);
+  const a = await g.ev(() => game.wheel.items.find((i) => i.it.label === 'Hold this speed').a); await g.axes(0, 0, Math.sin(a), -Math.cos(a)); await g.frames(5); await g.shot(`${out}/wheel.jpg`); await g.btn('circle', 0); await g.frames(3); await g.axes(0, 0, 0, 0); await g.btn('r2', 0);
   await new Promise((r) => setTimeout(r, 4000)); const c = await g.ev(() => ({ v: game.machines[0].speed, want: game.cruise, t: document.querySelector('.tools').textContent })); console.log('     ', v0.toFixed(2), JSON.stringify(c)); ok(c.want > 0.8 && Math.abs(c.v - c.want) < 0.35, 'it holds the speed with no buttons'); ok(/Holding/.test(c.t), 'and says so');
   await g.btn('l2', 1); await g.frames(4); await g.btn('l2', 0); ok((await g.ev(() => game.cruise)) === 0, 'the brake ends it');
   for (const l of g.logs) console.log(l); ok(!g.logs.length, 'no errors'); console.log(bad.length, 'failures'); await g.close(); process.exit(bad.length ? 1 : 0);
