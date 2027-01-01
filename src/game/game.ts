@@ -1097,7 +1097,7 @@ export class Game {
     }
     const s = p.ski!, c = s.controls;
     // a start gate holds you on the slope until you push off
-    if (this.trial && !this.trial.running && !this.pushed) { if (i.throttle > 0.1 || i.held(Btn.Cross) || i.left.y < -0.5) this.pushed = true; else { s.v.set(0, 0, 0); return this.folk.still(p); } }
+    if (this.trial && !this.trial.running && !this.pushed) { if (i.throttle > 0.1 || i.left.y < -0.5) this.pushed = true; else { s.v.set(0, 0, 0); return this.folk.still(p); } }
     if (!pad && s.air && !this.wasAir) this.flipLock = true;
     this.wasAir = s.air;
     if (Math.abs(i.left.y) < 0.2) this.flipLock = false;

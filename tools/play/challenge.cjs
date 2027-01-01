@@ -24,7 +24,7 @@ const play = require('./pad.cjs');
       const T = game.trial; if (!T || !game.playing || game.menus.open) { B(6, 0); B(7, 0); return; }
       const id = T.def.id, m = game.at >= 0 ? game.machines[game.at] : null, v = m ? m.speed : game.who.sim.speed;
       if (id === 'climb' || id === 'slalom') { const q = T.gates[T.next]; if (!q) return; const e = steerTo(q.x, q.z); pad.axes = [C(-e * 2), 0, 0, 0]; B(7, Math.abs(e) > 0.25 && v > 9 ? 0 : 1); }
-      if (id === 'rescue') {
+      if (id === 'rescue' && (game.hill.load || game.hill.resort.s.event)) {
         const e = game.hill.resort.s.event, L = game.hill.load, P = window.PATH ??= null, p = game.focusOn;
         const P2 = game.paths, n = P2.n; let best = 0, d = 1e9; for (let i = 0; i < n; i++) { const q = (P2.x[i] - p.x) ** 2 + (P2.z[i] - p.z) ** 2; if (q < d) { d = q; best = i; } }
         const up = !L, far = e ? Math.hypot(e.x - p.x, e.z - p.z) : 0, k = Math.max(0, Math.min(n - 1, best + (up ? -9 : 9))), to = up && far < 26 ? e : !up && best > n - 14 ? { x: -40, z: 207 } : { x: P2.x[k], z: P2.z[k] };

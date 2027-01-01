@@ -37,7 +37,7 @@ The terrain park and the second mountain already exist from v12.0. They are left
 ## 6. Final polish
 - [x] Menus, HUD, sounds, camera, transitions
 - [x] Controller feel: curves, dead zones, sensitivity, rumble
-- [ ] Full play-through with the simulated controller
+- [x] Full play-through with the simulated controller
 
 ## 7. Extras, only after 1 to 6
 - [x] Critique loop with scores
@@ -48,10 +48,10 @@ The terrain park and the second mountain already exist from v12.0. They are left
 - [x] Hints only when needed
 
 ## Before stopping
-- [ ] All tests, an old save, the production build
-- [ ] Pictures in `docs/night-build`, with before and after pairs
+- [x] All tests, an old save, the production build
+- [x] Pictures in `docs/night-build`, with before and after pairs
 - [x] Version, CHANGELOG, DESIGN
-- [ ] Pull request (not merged) and report
+- [x] Pull request (not merged) and report
 
 ## Log
 - Performance, same tour of plowing, grooming, swapping, opening and night: shaders built in the middle of play went from 59 to 0. Two causes built nearly the whole scene again: swapping machines (the lamps changed place in the scene), and every refresh of the sky light, which happens all day long. `tools/play/hitch.cjs` now checks for it.

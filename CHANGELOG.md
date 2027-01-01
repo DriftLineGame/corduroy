@@ -12,7 +12,7 @@ The overnight build. Old saves still load.
 - **No more hitches from shaders.** Everything is prepared while loading. On the same tour of the hill, builds in the middle of play went from 59 to none.
 - **The plow spills what it cannot hold.** The pile used to grow taller than the hood. It now runs off both ends in rows, and heavy wet snow slows the truck less.
 - **Ski and snowboard sleeves** no longer tear at the wrist, and skis go on facing open snow.
-- **The snowcat's cab** has a clear view ahead: the driver sits left of the post, and the wipers park low.
+- **The snowcat's cab** has a clear view ahead: the driver sits left of the post, and the wipers sweep side by side and park low.
 
 **New to look at**
 

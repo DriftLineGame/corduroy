@@ -51,7 +51,7 @@ export class Hud {
     if (this.fixed) list = list.filter(([g]) => !g.includes('l1') && !g.includes('l3'));
     this.keys.replaceChildren(...list.map(([g, t]) => h('span', null, t, ...g.map((k) => glyph(k)))));
   }
-  toast(text: string, secs = 2.6): void { put(this.note, text); this.noteFor = secs; this.note.classList.add('on'); }
+  toast(text: string, secs = 2.6): void { this.measure(); put(this.note, text); this.noteFor = secs; this.note.classList.add('on'); }
   /** News from the hill, newest at the bottom, gone after a while. */
   news(text: string, big = false): void {
     const same = this.lines.find((l) => l.e.textContent === text);
@@ -66,7 +66,8 @@ export class Hud {
   point(m: { x: number; y: number; turn: number | null; label: string; far: string } | null): void {
     this.mark.classList.toggle('on', !!m);
     if (!m) return;
-    this.mark.style.transform = `translate(${(m.x * innerWidth).toFixed(0)}px, ${(m.y * innerHeight).toFixed(0)}px) translate(-50%, -100%)`;
+    const mid = Math.abs(m.x - 0.5) * innerWidth < this.half, y = mid && this.under ? Math.max(m.y * innerHeight, this.under + 74) : m.y * innerHeight;
+    this.mark.style.transform = `translate(${(m.x * innerWidth).toFixed(0)}px, ${y.toFixed(0)}px) translate(-50%, -100%)`;
     this.mark.classList.toggle('edge', m.turn !== null);
     (this.mark.firstChild as HTMLElement).style.transform = m.turn === null ? '' : `rotate(${m.turn.toFixed(2)}rad)`;
     put(this.markName, m.label); put(this.markFar, m.far);
@@ -105,7 +106,14 @@ export class Hud {
     this.graded = 4;
     this.score.classList.remove('calm');
   }
-  setTask(t: string): void { if (t !== this.last.task) { this.last.task = t; put(this.task, t); } }
+  setTask(t: string): void { if (t !== this.last.task) { this.last.task = t; put(this.task, t); this.measure(); } }
+  /** How far down the task line reaches, so the marker and messages stay clear of it. Read only when it changes. */
+  private under = 0; private half = 0;
+  private measure(): void {
+    const r = this.task.getBoundingClientRect(), top = this.el.getBoundingClientRect().top;
+    this.under = r.bottom; this.half = r.width / 2 + 60;
+    this.note.style.top = r.height ? `max(13%, ${(r.bottom - top + 8).toFixed(0)}px)` : '';
+  }
 
   update(dt: number): void {
     if (this.cardFor > 0) { this.cardFor -= dt; if (this.cardFor < 0.5) this.cards.firstElementChild?.classList.add('out'); if (this.cardFor <= 0) this.cards.replaceChildren(); } else if (this.queue.length) {

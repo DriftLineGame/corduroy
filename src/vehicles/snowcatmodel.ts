@@ -206,7 +206,7 @@ export class SnowcatModel implements MachineView {
     needle('needle_temp', p.temp);
     needle('needle_fuel', p.fuel);
     // parked they lie low along the bottom of the glass, out of the driver's view
-    turnWiper(this.find('wiper_L'), 0.404, 0.915, p.wipers * 1.8 - 0.62);
+    turnWiper(this.find('wiper_L'), 0.404, 0.915, 1.18 - p.wipers * 1.8); // side by side, so they never cross
     turnWiper(this.find('wiper_R'), 0.404, 0.915, 1.12 - p.wipers * 1.8);
   }
 
