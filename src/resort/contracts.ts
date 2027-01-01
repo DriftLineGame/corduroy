@@ -8,7 +8,7 @@ import type { Resort } from './resort';
  * Paid jobs from outside the hill. Each has one clear thing to do, a deadline, a price and a bonus for doing it
  * very well or early. Whether it is done is always measured on the real snow, the real clock and the real machines.
  */
-export type ContractKind = 'lot' | 'road' | 'groom' | 'race' | 'tow' | 'tower' | 'pile' | 'snow' | 'parcel';
+export type ContractKind = 'lot' | 'drift' | 'road' | 'groom' | 'race' | 'tow' | 'tower' | 'pile' | 'snow' | 'parcel';
 export interface Contract {
   id: string; kind: ContractKind; run?: string; x?: number; z?: number;
   /** Work only counts from here on, and has to be done by until. Hours since December 1. */
@@ -25,8 +25,12 @@ export const emptyBoard = (): Contracts => ({ day: -1, offers: [], on: [], done:
 export const MOST = 2;
 /** Where the children's tubing hill goes, and how wide the heap may be. */
 export const TUBING: [number, number, number] = [62, 196, 9];
+/** Where the county leaves its snow blower, beside the road into the lot. */
+export const LENT: [number, number] = [151, 257];
 export const PARCEL: [number, number] = [-40, 205];
-const NEED = { lot: 90, lotFine: 97, road: 92, roadFine: 99, groom: 90, race: 95, pile: 30, pileFine: 42, snow: 600, snowFine: 900 };
+const NEED = { lot: 90, lotFine: 97, road: 92, roadFine: 99, groom: 90, race: 95, pile: 30, pileFine: 42, snow: 600, snowFine: 900, drift: 90, driftFine: 98 };
+/** How far a wind drift lies over the road from its middle, and how deep it is, metres. */
+export const DRIFT = { r: 13, deep: 1.7 };
 
 const name = (run?: string) => RUNS.find((r) => r.id === run)?.name ?? 'the run';
 export interface Look { title: string; who: string; task: string; how: string; bonus: string }
@@ -35,6 +39,7 @@ export function about(c: Contract): Look {
   switch (c.kind) {
     case 'lot': return { title: 'Clear the parking lot', who: 'Strait Coach Lines', task: `Clear ${NEED.lot}% of the lot before the buses come`, how: 'Use a plow truck. Push the snow right off the edges, and overlap your passes', bonus: `${NEED.lotFine}% clear` };
     case 'road': return { title: 'Plow the access road', who: 'The county', task: `The county plow is broken. Clear ${NEED.road}% of the road`, how: 'Use a plow truck. Angle the plow and go down one side, then back up the other', bonus: `${NEED.roadFine}% clear` };
+    case 'drift': return { title: 'Cut through a wind drift', who: 'The county', task: `A drift ${DRIFT.deep} m deep has shut the access road. Clear ${NEED.drift}% of it`, how: 'The county lends you a snow blower, parked by the lot. Lower it, start it, aim the chute off the road and drive in', bonus: `${NEED.driftFine}% clear` };
     case 'groom': return { title: `Groom ${name(c.run)} overnight`, who: 'Comox ski school', task: `${NEED.groom}% of ${name(c.run)} at grade A or better, groomed after the hill shuts`, how: 'Use a snowcat. Go slowly with the tiller on and overlap your last stripe a little', bonus: 'Grade S' };
     case 'race': return { title: `Race course on ${name(c.run)}`, who: 'Strathcona racers', task: `${NEED.race}% of ${name(c.run)} at grade A or better by race morning`, how: 'Groom it the night before. Fresh snow after that spoils it, so watch the weather', bonus: 'Grade S' };
     case 'tow': return { title: 'Rescue a delivery van', who: 'Bakery van driver', task: 'Tow the van from the access road to the parking lot', how: 'Back a truck up to the van, press Triangle to hook it up, then pull gently', bonus: 'Done early' };
@@ -64,6 +69,20 @@ export class Board {
   /** Packed snow standing in the ring, in cubic metres. Pressing it down changes nothing. */
   heap(): number { const g = this.R.snow; let kg = 0; for (const k of this.cells) kg += g.depth[k] * g.density[k]; return (kg * CELL * CELL) / 450; }
   roadClear(): number { const g = this.R.snow; let n = 0; for (const k of this.road) if (g.depth[k] < 0.11 || g.density[k] > 400) n++; return (n / Math.max(1, this.road.length)) * 100; }
+  /** The road under a drift, as grid points. */
+  private under(c: Contract): number[] { return this.road.filter((k) => Math.hypot((k % N) * CELL - HALF - c.x!, Math.floor(k / N) * CELL - HALF - c.z!) < DRIFT.r); }
+  private drifted(c: Contract): number { const g = this.R.snow; let m = 0; for (const k of this.under(c)) m += Math.max(0, g.depth[k] - 0.1); return m; }
+  /** How much of the drift is off the road, 0 to 100. */
+  driftClear(c: Contract): number { return Math.max(0, 1 - this.drifted(c) / Math.max(0.01, c.was ?? 1)) * 100; }
+  /** The wind has laid a long, smooth hump of packed snow across the road. */
+  private blow(c: Contract): void {
+    const g = this.R.snow, i0 = Math.round((c.x! + HALF) / CELL), j0 = Math.round((c.z! + HALF) / CELL);
+    g.fine.settle();
+    for (let j = j0 - 9; j <= j0 + 9; j++) for (let i = i0 - 9; i <= i0 + 9; i++) {
+      const d = Math.hypot(i * CELL - HALF - c.x!, j * CELL - HALF - c.z!) / (DRIFT.r + 3), q = Math.max(0, 1 - d * d), want = DRIFT.deep * Math.min(1, q * 1.7), k = j * N + i;
+      if (want > g.depth[k] + 0.05) g.add(k, (want - g.depth[k]) * CELL * CELL * 380, 380);
+    }
+  }
   private made(): number { return this.R.s.guns.reduce((a, g) => a + g.made, 0); }
 
   /** New offers each morning, from the day's own number so a loaded game sees the same ones. */
@@ -75,7 +94,8 @@ export class Board {
     const add = (kind: ContractKind, until: number, pay: number, bonus: number, more: Partial<Contract> = {}) => { if (!s.on.some((c) => c.kind === kind)) list.push({ id: `${R.s.year}-${d}-${kind}`, kind, from: 0, until, pay: Math.round((pay * rich) / 50) * 50, bonus: Math.round((bonus * rich) / 50) * 50, ...more }); };
     const W = R.weather, tonight = W.guess(d, 0), next = W.guess(d, 1), cold = W.gunHours(d, 0), ready = RUNS.filter((r) => !R.trails.brush(r.id)), dump = Math.max(tonight.t < 1 ? tonight.fall : 0, next.t < 1 ? next.fall : 0);
     if (lotCleared(R.snow) < 70) add('lot', t0 + 33, 900, 400);
-    if (this.roadClear() < 70 || dump > 12) add('road', t0 + 30, 1300, 500);
+    if ((this.roadClear() < 70 || dump > 12) && !s.on.some((c) => c.kind === 'drift')) add('road', t0 + 30, 1300, 500);
+    if (Q(5) < 0.3 && !s.on.some((c) => c.kind === 'road')) add('drift', t0 + 36, 1900, 700, { x: ROAD_PATH.x[24], z: ROAD_PATH.z[24] });
     const r = ready[Math.floor(Q(1) * ready.length)];
     if (r && !R.s.event) add('groom', t0 + 32.5, ratingOf(r) === 'green' ? 1700 : 2300, 800, { run: r.id, from: t0 + 15.6 });
     if (r && d % 3 === 1 && !R.s.event) add('race', t0 + 24 * (2 + Math.floor(Q(2) * 2)) + 8.5, ratingOf(r) === 'green' ? 2600 : ratingOf(r) === 'blue' ? 3400 : 4600, 1400, { run: r.id, from: t0 + 24 });
@@ -85,7 +105,7 @@ export class Board {
     if (cold > 5 && R.s.guns.length > 1) add('snow', t0 + 24 * 2 + 9, 1600, 700);
     add('parcel', t0 + 20, 450, 350);
     // three of them, best matched to the day first: weather jobs, then the rest in a random order
-    const rank = (c: Contract) => (c.kind === 'lot' || c.kind === 'road' || c.kind === 'tow' ? 2 : c.kind === 'snow' ? 1 : 0) + roll(R.s.seed, d, c.kind.charCodeAt(0), c.kind.charCodeAt(1)) * 1.6;
+    const rank = (c: Contract) => (c.kind === 'lot' || c.kind === 'road' || c.kind === 'tow' || c.kind === 'drift' ? 2 : c.kind === 'snow' ? 1 : 0) + roll(R.s.seed, d, c.kind.charCodeAt(0), c.kind.charCodeAt(1)) * 1.6;
     s.offers = list.sort((a, b) => rank(b) - rank(a)).slice(0, 3);
   }
 
@@ -97,6 +117,8 @@ export class Board {
     if (c.until - R.s.t < 1) return 'It is too late for that one';
     if (c.kind === 'tow') { if (R.s.event) return 'Deal with what is happening on the hill first'; R.s.event = { kind: 'tow', run: '', x: c.x!, z: c.z!, until: c.until, prize: 0, state: 'on', paid: true }; }
     if (c.kind === 'tower') { c.uid = `film-${R.s.next++}`; R.s.towers.push({ uid: c.uid, x: 50, z: 205 }); R.onOrder?.('tower', c.uid); }
+    if (c.kind === 'drift') { s.offers = s.offers.filter((o) => o.kind !== 'road'); this.blow(c); c.was = this.drifted(c); c.uid = `county-${R.s.next++}`; R.s.rigs.push({ uid: c.uid, model: 'blower', cond: 1, fuel: 1, x: LENT[0], z: LENT[1], gift: true, lent: true }); R.onOrder?.('blower', c.uid); }
+    if (c.kind === 'road') s.offers = s.offers.filter((o) => o.kind !== 'drift');
     if (c.kind === 'pile') c.was = this.heap();
     if (c.kind === 'snow') c.was = this.made();
     // speed bonuses run from when it is taken, so taking it late is not a trap
@@ -112,6 +134,7 @@ export class Board {
     switch (c.kind) {
       case 'lot': return of(lotCleared(R.snow), NEED.lot, NEED.lotFine, '%');
       case 'road': return of(this.roadClear(), NEED.road, NEED.roadFine, '%');
+      case 'drift': return of(this.driftClear(c), NEED.drift, NEED.driftFine, '%');
       case 'groom': case 'race': {
         const g = R.trails.scores.score(c.run!), need = c.kind === 'race' ? NEED.race : NEED.groom, good = g.grade === 'A' || g.grade === 'S';
         return { part: Math.min(1, g.percent / need) * (good || g.percent < 20 ? 1 : 0.9), met: g.percent >= need && good, fine: g.percent >= need && g.grade === 'S', say: `${Math.floor(g.percent)}% of ${need}%${g.percent > 5 ? `, grade ${g.grade === '-' ? 'none' : g.grade}` : ''}` };
@@ -147,13 +170,16 @@ export class Board {
   place(c: Contract): { x: number; z: number; r: number; label: string } | null {
     if (c.from > this.R.s.t) return null;
     if (c.kind === 'tower') return { x: c.x!, z: c.z!, r: 11, label: 'Film crew' };
+    if (c.kind === 'drift') return { x: c.x!, z: c.z!, r: DRIFT.r, label: 'Wind drift' };
     if (c.kind === 'pile') return { x: TUBING[0], z: TUBING[1], r: TUBING[2], label: 'Tubing hill' };
     if (c.kind === 'parcel') return c.got ? { x: LIFT.top[0], z: LIFT.top[1], r: 16, label: 'Top hut' } : { x: PARCEL[0], z: PARCEL[1], r: 9, label: 'Medicine' };
     if (c.kind === 'tow') { const e = this.R.s.event; return e?.kind === 'tow' ? { x: e.x, z: e.z, r: 6, label: 'Van' } : null; }
     return null;
   }
 
-  private gone(c: Contract): void { this.s.on = this.s.on.filter((o) => o !== c); if (c.uid) this.R.forget(c.uid); }
+  private gone(c: Contract): void { this.s.on = this.s.on.filter((o) => o !== c); if (c.uid && c.kind !== 'drift') this.R.forget(c.uid); }
+  /** A lent machine goes home once its job is over and nobody is near it. busy says whether someone is. */
+  tidy(busy: (r: { uid: string; x: number; z: number }) => boolean): void { for (const r of [...this.R.s.rigs]) if (r.lent && !this.s.on.some((c) => c.uid === r.uid) && !busy(r)) this.R.forget(r.uid); }
   /** What just happened, for the summary on the screen. */
   onEnd?: (c: Contract, paid: number, fine: boolean) => void;
   private end(c: Contract, fine: boolean): void {

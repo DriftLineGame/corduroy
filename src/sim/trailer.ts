@@ -33,7 +33,7 @@ export type Towed = keyof typeof TOWED;
 /** The ball or hook at the back of a machine, in its own space. */
 export function hookOf(m: Machine, out: Vector3): Vector3 {
   const g = m.size;
-  return m.kind === 'truck' ? m.body.at(0, 0.46 * g, -2.92 * g, out) : m.kind === 'sled' ? m.body.at(0, 0.44, -1.72, out) : m.kind === 'mulcher' ? m.body.at(0, 0.62 * g, -2.75 * g, out) : m.body.at(0, 0.48 * g, -4.72 * g, out);
+  return m.kind === 'truck' ? m.body.at(0, 0.46 * g, -2.92 * g, out) : m.kind === 'sled' ? m.body.at(0, 0.44, -1.72, out) : m.kind === 'blower' ? m.body.at(0, 0.6, -2.5, out) : m.kind === 'mulcher' ? m.body.at(0, 0.62 * g, -2.75 * g, out) : m.body.at(0, 0.48 * g, -4.72 * g, out);
 }
 /** As far as it can fold against the truck. */
 const FOLD = 1.15;

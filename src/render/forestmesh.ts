@@ -153,7 +153,7 @@ export class ForestMesh {
   part(k: number, m: Machine): void {
     const b = m.body, h = b.heading, c = Math.cos(h), s = Math.sin(h), cat = m.kind === 'cat' || m.kind === 'mulcher', small = m.kind === 'sled', g = m.size;
     this.at[k].value.set(b.p.x, b.p.z, c, s);
-    this.size[k].value.set((cat ? 2.05 : small ? 0.62 : 1.1) * g, (cat ? 3.5 : small ? 1.7 : 3.2) * g, (cat ? 4.3 : small ? 1.6 : 2.9) * g, m.speed < -0.2 ? -1 : 1);
+    this.size[k].value.set((cat ? 2.05 : small ? 0.62 : 1.1) * g, (cat ? 3.5 : small ? 1.7 : 3.2) * g, (cat ? 4.3 : small ? 1.6 : m.kind === 'blower' ? 2.5 : 2.9) * g, m.speed < -0.2 ? -1 : 1);
     this.wide[k].value.set(cat ? Math.max(2.05 * g, m.blade.spec.half + 0.07) : small ? 0.62 : 1.25 * g, cat ? (m.tiller ? m.tiller.half + 0.07 : 2.1) : small ? 0.5 : 1.1 * g, 0, 0);
   }
 

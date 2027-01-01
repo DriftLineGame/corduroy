@@ -16,6 +16,7 @@ export const MODELS = {
   signs: 'models/base_b.glb',
   lift: 'models/lift.glb',
   sled: 'models/sled.glb',
+  loader: 'models/loader.glb',
   park: 'models/park.glb',
   props: 'models/props.glb',
   crowdSki: 'models/crowd_ski.glb',

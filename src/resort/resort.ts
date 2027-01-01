@@ -16,7 +16,7 @@ import { WILD, WINTER, Weather, rollWinter, type Wild, type Now, type Winter, ty
 const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
 export const STEP = 0.05;
 export const OPENS = 9, SHUTS = 15.5, EVE = 16, EVE_END = 21;
-export interface Rig { uid: string; model: string; cond: number; fuel: number; x: number; z: number; rent?: { until: number; rate: number }; busy?: number; broken?: boolean; /** Came with the hill: takes no place in the garage, and is never sold. */ gift?: boolean }
+export interface Rig { uid: string; model: string; cond: number; fuel: number; x: number; z: number; rent?: { until: number; rate: number }; busy?: number; broken?: boolean; /** Came with the hill: takes no place in the garage, and is never sold. */ gift?: boolean; /** Lent for a paid job. It goes home when nobody is in it. */ lent?: boolean }
 export interface Gun { uid: string; /** Which way its tongue points, when the barrel has been turned from it. */ at?: number; model: string; x: number; z: number; yaw: number; on: boolean; auto: boolean; made: number; rent?: { until: number; rate: number } }
 export interface Tower { uid: string; x: number; z: number; /** Which way its tongue points, once it has been moved. */ at?: number; rent?: { until: number; rate: number } }
 export type Task = 'groom' | 'plow' | 'clear' | 'lift' | 'fix' | 'spread' | 'park';
@@ -219,11 +219,11 @@ export class Resort {
   }
   /** The county clears the public road, but never in the middle of a blizzard. The lot is yours. */
   private countyPlow(): void {
-    if (this.board.s.on.some((c) => c.kind === 'road')) return; // someone else has the job
+    if (this.board.s.on.some((c) => c.kind === 'road' || c.kind === 'drift')) return; // someone else has the job
     if (this.now.sky === 'blizzard' && this.now.snow > 1) return;
     const g = this.snow;
     let deep = 0;
-    for (const k of this.road) deep = Math.max(deep, g.density[k] < 350 ? g.depth[k] : 0);
+    for (const k of this.road) deep = Math.max(deep, g.density[k] < 350 || g.depth[k] > 0.4 ? g.depth[k] : 0);
     if (deep < 0.14) return;
     this.settle();
     for (const k of this.road) if (g.depth[k] > 0.09) { g.depth[k] = 0.08; g.density[k] = 420; g.surface[k] = g.terrain.h[k] + 0.08; }

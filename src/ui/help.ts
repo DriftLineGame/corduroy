@@ -22,6 +22,9 @@ export const TOPICS: Topic[] = [
   { id: 'plow', title: 'Plowing the parking lot', about: 'Snow sticks together and travels in front of the plow until it is full.',
     steps: [[['cross'], 'Plow down'], [['dpadh'], 'Straight carries a pile. Angled rolls the snow off to one side'], [['dpadv'], 'Raise or lower the plow by hand'], [['l2'], 'Back up at the edge, and start the next lane beside the last']],
     tips: ['A thin skin of snow is normal. A second pass takes off most of it.', 'Work from the middle outwards so the piles end up at the edges.', 'Wet snow is heavy. Take narrower bites when the truck slows down.'] },
+  { id: 'blower', title: 'Clearing drifts with the snow blower', about: 'It goes through banks a plow cannot move, and throws the snow 15 metres away. Rent or buy it in the garage.',
+    steps: [[['square'], 'Lower it. It rides just above the ground'], [['cross'], 'Start the blower and let it spin up'], [['dpadh'], 'Turn the chute away from where you still have to clear'], [['r2'], 'Drive into the bank. It slows to the pace it can swallow']],
+    tips: ['Front and back wheels both steer, so it turns in little more than its own length.', 'On the hill it leaves a 30 cm bed, so it never digs to the dirt.', 'Do not throw snow on a lane or a run you have just finished.'] },
   { id: 'guns', title: 'Making snow', about: 'A snow gun needs cold air and a hydrant within 45 metres.',
     steps: [[[], 'Walk to a gun beside Lantern'], [['triangle'], 'Set it to When it is cold. It starts and stops by itself'], [['triangle'], 'To move it: pick it up on foot, tow it, or load it on the trailer']],
     tips: ['It works from about -2 °C in damp air, and much better below -8 °C.', 'The yellow ring is where the snow lands. The blue ring is as far as the hoses reach.', 'Spread the piles with the blade before you groom.'] },
@@ -49,6 +52,7 @@ export function topicHere(g: Game): string {
   if (s.park?.items.some((o) => by(o.x, o.z, 24))) return 'jumps';
   if (g.hill.load?.kind === 'gun' || (!m && s.guns.some((o) => by(o.x, o.z, 12)))) return 'guns';
   if (g.hill.haul.near(p.x, p.z) < 9 || (m?.kind === 'truck' && s.trailer.on === m.id)) return 'trailer';
+  if (m?.kind === 'blower') return 'blower';
   if (m?.kind === 'truck') return 'plow';
   if (m?.tiller) return 'groom';
   return s.phase === 'before' && !m ? 'open' : 'move';

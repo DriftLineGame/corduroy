@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 
 /** One spot where a machine touches the snow. unit picks the track or wheel that drives it, -1 for bare hull. */
-export interface Contact { x: number; y: number; z: number; unit: number; steer?: boolean; mu?: number;
+export interface Contact { x: number; y: number; z: number; unit: number; /** Turns with the wheel. -1: turns the other way, as the back wheels of a loader do. */ steer?: boolean | -1; mu?: number;
   /** Wheel radius: the ground is felt under the whole tyre, not just its lowest point. */
   wheel?: number;
   /** Half the length of stiff track this spot stands for: it bridges hollows and rides on the highest snow under it. */
@@ -219,7 +219,7 @@ export class Body {
       if (ct.unit >= 0) touching++;
       const f = this.f.copy(this.forward);
       side.crossVectors(this.up, this.forward);
-      if (ct.steer) f.multiplyScalar(cSt).addScaledVector(side, sSt);
+      if (ct.steer) f.multiplyScalar(cSt).addScaledVector(side, ct.steer === -1 ? -sSt : sSt);
       f.addScaledVector(this.n, -f.dot(this.n)).normalize();
       side.crossVectors(this.n, f);
       const vf = vp.dot(f), vs = vp.dot(side);

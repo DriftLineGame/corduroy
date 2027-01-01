@@ -77,7 +77,7 @@ export class Game {
   name = 'Tideline';
   playSeconds = 0;
   sound: Sound | null = null;
-  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0, reverse: false };
+  private readonly noise: MachineSound = { kind: 'cat', rpm: 0, strain: 0, speed: 0, tiller: 0, blade: 0, slip: 0, hydraulic: 0, inside: 0, reverse: false, fan: 0, flow: 0 };
   private readonly rush: RiderSound = { speed: 0, soft: 0, ice: 0, groomed: 0, rough: 0, cut: 0, skid: 0, air: 0, brake: 0, board: false, foot: false };
   /** A run in progress from its top, for a time at the bottom. */
   private lap = { run: '', t: 0, top: 0 };
@@ -202,6 +202,7 @@ export class Game {
     this.rig = new LampRig(this.q);
     w.scene.add(this.rig.group);
     this.spray = new Spray(w.sky);
+    this.plume = new Spray(w.sky, this.q.preset === 'low' ? 170 : 460, 0.5, 7, 0.35, 16); w.scene.add(this.plume.mesh);
     this.smoke = new Spray(w.sky, this.q.preset === 'low' ? 90 : 220, 0.5, -0.32, 1.15, 14); w.scene.add(this.smoke.mesh);
     this.rolls = [0, 1].map(() => new SnowRoll(w.sky, w.detail));
     w.scene.add(...this.rolls.map((r) => r.mesh), this.spray.mesh);
@@ -407,7 +408,7 @@ export class Game {
     const m = this.me, p = this.who;
     if (p?.walker) return this.hud.hints([[['lstick'], 'Walk'], [['r2'], 'Run'], [['rstick'], 'Look'], [['r3'], 'View'], [['triangle'], 'Get in, use things'], [['l3'], 'Put on skis'], [['l1', 'r1'], 'Machines'], [['circle'], 'Hold for more, help']]);
     if (p) return this.hud.hints([[['lstick'], 'Turn'], [['r2'], 'Push off, tuck'], [['l2'], 'Brake'], [['cross'], 'Hold, then let go to jump'], [['square'], 'Grab in the air'], [['circle'], 'Quick stop, hold for more'], [['r3'], 'View'], [['l3'], p.id === 'ski' ? 'Snowboard' : 'Take off snowboard'], [['l1', 'r1'], 'Machines']]);
-    if (m) return this.hud.hints([[['r2'], 'Go'], [['l2'], 'Brake, reverse'], ...(m.tiller ? [[['cross'], 'Tiller'], [['square'], 'Blade'], [['dpadv'], 'Raise, lower']] : m.kind === 'mulcher' ? [[['cross'], 'Cutting drum']] : m.kind === 'truck' ? [[['cross'], 'Plow'], [['dpadv'], 'Raise, lower']] : []) as any, [['r3'], 'View'], [['l3'], m.kind === 'sled' ? 'Get off' : 'Get out'], [['l1', 'r1'], 'Swap machine'], [['circle'], 'Hold for more, help']]);
+    if (m) return this.hud.hints([[['r2'], 'Go'], [['l2'], 'Brake, reverse'], ...(m.tiller ? [[['cross'], 'Tiller'], [['square'], 'Blade'], [['dpadv'], 'Raise, lower']] : m.kind === 'mulcher' ? [[['cross'], 'Cutting drum']] : m.blower ? [[['cross'], 'Blower'], [['square'], 'Lift, lower'], [['dpadh'], 'Aim the chute']] : m.kind === 'truck' ? [[['cross'], 'Plow'], [['dpadv'], 'Raise, lower']] : []) as any, [['r3'], 'View'], [['l3'], m.kind === 'sled' ? 'Get off' : 'Get out'], [['l1', 'r1'], 'Swap machine'], [['circle'], 'Hold for more, help']]);
     if (this.photo) return this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['cross'], 'Take the picture'], [['r1'], 'Done']]);
     this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['r1'], 'Back to where you were']]);
   }
@@ -896,8 +897,8 @@ export class Game {
     if (m.hand && (c.throttle > 0.1 || (c.brake > 0.1 && !this.leaving))) { m.hand = false; this.leaving = false; }
     if (this.leaving && Math.abs(m.speed) < 0.8) { this.leaving = false; this.hopOff(); return; }
     if (i.tapped(Btn.Circle)) { m.hand = !m.hand; }
-    if (i.pressed(Btn.Cross)) { if (m.tiller) m.tiller.on = !m.tiller.on; else if (m instanceof Snowcat) m.drum = !m.drum; else if (m.kind === 'truck') m.blade.toggle(); }
-    if (i.pressed(Btn.Square) && m.tiller) m.blade.toggle();
+    if (i.pressed(Btn.Cross)) { if (m.tiller) m.tiller.on = !m.tiller.on; else if (m.blower) m.blower.on = !m.blower.on; else if (m instanceof Snowcat) m.drum = !m.drum; else if (m.kind === 'truck') m.blade.toggle(); }
+    if (i.pressed(Btn.Square) && (m.tiller || m.blower)) m.blade.toggle();
     if (i.pressed(Btn.R3)) { m.view = (m.view + 1) % this.views[this.at].views.length; this.mcam.reset(); }
   }
 
@@ -1018,9 +1019,12 @@ export class Game {
     });
     if (this.me) this.throwSnow(this.me, dt);
     this.people(n, h);
-    this.spray.update(dt); this.machines.forEach((m, k) => { if (k === this.at || this.hill.taken(k)) this.exhaust(m, this.views[k].stack, dt); }); this.smoke.update(dt);
+    this.spray.update(dt); this.machines.forEach((m, k) => { if (k === this.at || this.hill.taken(k)) this.exhaust(m, this.views[k].stack, dt); }); this.smoke.update(dt); this.plume.update(dt);
   }
   private smoke!: Spray;
+  /** Snow flying out of a blower's chute. */
+  private plume!: Spray;
+  private readonly spout = new THREE.Vector3();
   /** Breath of a cold engine: white steam that hangs in hard frost and hardly shows in a thaw, in puffs as it idles and a plume as it pulls. */
   private exhaust(m: Machine, at: [number, number, number], dt: number): void {
     const P = this.tmp; m.body.at(at[0], at[1], at[2], P);
@@ -1060,6 +1064,14 @@ export class Game {
       make(v * 4 * deep, () => { b.at((Math.random() < 0.5 ? 1.4 : -1.4) * m.size, 0.35, -2.4 * m.size, P); this.spray.emit(P, -f.x * v * 0.5, 1.3, -f.z * v * 0.5, 0.22, 0.24, 0.8); });
     } else if (m.kind === 'sled') make(v * 5 * deep, () => { b.at((Math.random() - 0.5) * 0.4, 0.12, -1.3, P); this.spray.emit(P, -f.x * v * 0.35, 1.2 + v * 0.12, -f.z * v * 0.35, 0.18, 0.26, 0.9); });
     else make(v * 3 * deep, () => { b.at((Math.random() < 0.5 ? 0.85 : -0.85) * m.size, 0.15, -2.0 * m.size, P); this.spray.emit(P, -f.x * v * 0.3, 0.9 + v * 0.08, -f.z * v * 0.3, 0.22, 0.22, 0.8); });
+    if (m.blower && m.blower.flow > 15) {
+      // a heavy arc of snow from the spout to where it lands, with powder drifting off the wind side
+      const B = m.blower, a = b.heading + B.chute, s = Math.sin(a), c = Math.cos(a), full = Math.min(1, B.flow / 500), A = this.world.air, n = this.q.preset === 'low' ? 0.4 : 1;
+      const S = this.views[this.at].find('chute').localToWorld(this.spout.set(0, 1.0, 0.44));
+      make((60 + 190 * full) * n, () => { const q = 0.93 + Math.random() * 0.14, t = Math.random() * 0.03; P.copy(S).addScaledVector(f, v * t); this.plume.emit(P, s * 11.2 * q + f.x * v * 0.5, 5.3 * q, c * 11.2 * q + f.z * v * 0.5, 0.13 + 0.08 * full, 0.26 + 0.30 * full, 1.9, 0.14); });
+      make((10 + 24 * full) * n, () => { const q = Math.random() * 0.8; P.copy(S).addScaledVector(this.edgeAt.set(s, 0.35 - q * 0.4, c), 1 + q * 7); this.spray.emit(P, s * 3 + A.wind * 2.5, 0.5, c * 3 + A.wind * 1.4, 0.5, 0.09 + 0.07 * full, 1.5, 0.7); });
+      make((8 + 30 * full) * n, () => { P.copy(B.spot); P.x += (Math.random() - 0.5) * 5; P.z += (Math.random() - 0.5) * 5; P.y += 0.1; this.spray.emit(P, s * 2, 0.9, c * 2, 0.4, 0.20, 0.9, 0.6); });
+    }
     if (m.blade.heap > 0.04 && v > 0.4) {
       // powder and crumbs tumble down the front of the heap; dry snow smokes, wet snow hardly does
       const B = m.blade, s = B.spec, { wet, dry } = snowKind(this.temp), big = Math.min(1, B.heap / s.height), loose = (1 - 0.75 * wet) * (1 + 0.8 * dry);
@@ -1081,7 +1093,7 @@ export class Game {
     if (!m) return;
     if ((this.gearWait -= dt) <= 0) this.hud.setGear({
       name: m.name, speed: m.speed * 3.6,
-      tools: [...(m.tiller ? [['Tiller', m.tiller.on] as [string, boolean]] : []), ...(m.kind === 'sled' ? [] : m.kind === 'mulcher' ? [['Drum', (m as Snowcat).drum] as [string, boolean]] : [[m.tiller ? 'Blade' : 'Plow', m.blade.isDown] as [string, boolean]]), ...(m.limp ? [[m.fuel <= 0 ? 'Out of fuel' : 'Broken down', true] as [string, boolean]] : []), ...(m.hand ? [['Handbrake', true] as [string, boolean]] : []), ...(m.lights ? [['Lights', true] as [string, boolean]] : [])],
+      tools: [...(m.tiller ? [['Tiller', m.tiller.on] as [string, boolean]] : []), ...(m.kind === 'sled' ? [] : m.kind === 'mulcher' ? [['Drum', (m as Snowcat).drum] as [string, boolean]] : m.blower ? [['Blower', m.blower.on], ['Lowered', m.blade.isDown]] as [string, boolean][] : [[m.tiller ? 'Blade' : 'Plow', m.blade.isDown] as [string, boolean]]), ...(m.limp ? [[m.fuel <= 0 ? 'Out of fuel' : 'Broken down', true] as [string, boolean]] : []), ...(m.hand ? [['Handbrake', true] as [string, boolean]] : []), ...(m.lights ? [['Lights', true] as [string, boolean]] : [])],
       extra: this.hill.resort.s.off.fuel ? '' : `Fuel ${Math.round(m.fuel * 100)}%`,
     });
     if (this.gearWait <= 0) this.gearWait = 0.1;
@@ -1197,7 +1209,7 @@ export class Game {
       if (!far) c.show(false);
       else { const thin = d > (c.thin ? 62 * 62 : 68 * 68), cold = c.cold(thin); if (!cold || !merged) { merged ||= cold; c.show(true, thin); } }
       const roll = k === this.at ? this.rolls[0] : k === this.before ? this.rolls[1] : null;
-      if (roll && m.kind !== 'sled' && m.kind !== 'mulcher') { roll.mesh.visible = true; roll.update(dt, b, m.body, edge); }
+      if (roll && m.kind !== 'sled' && m.kind !== 'mulcher' && m.kind !== 'blower') { roll.mesh.visible = true; roll.update(dt, b, m.body, edge); }
       glow(v, m.lights && (k === this.at || !!this.hill.taken(k)));
       if (k !== this.at && d < close) { close = d; other = k; }
       if (k === this.at || (this.at < 0 && !k)) {
@@ -1255,6 +1267,7 @@ export class Game {
     const m = this.playing ? this.me : null, n = this.noise;
     if (m) {
       n.kind = m.kind === 'mulcher' ? 'cat' : m.kind; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;
+      n.fan = m.blower ? m.blower.spin : 0; n.flow = m.blower ? Math.min(1, m.blower.flow / 700) * m.blower.spin : 0;
       n.tiller = m instanceof Snowcat && m.kind === 'mulcher' ? m.spin * 0.9 : m.tiller ? m.tiller.drop * (m.tiller.on ? 1 : 0) : 0;
       n.blade = m.blade.working ? Math.min(1, Math.abs(m.speed) / 3) * (0.45 + 0.55 * Math.min(1, m.blade.heap / m.blade.spec.height)) : 0;
       // cylinders are moving when the blade or tiller is on its way somewhere

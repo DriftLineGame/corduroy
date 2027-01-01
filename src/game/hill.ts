@@ -13,6 +13,7 @@ import { FAULTS, Resort, type Gun, type Job, type Rig, type Tower } from '../res
 import { Trails } from '../resort/trails';
 import type { Now } from '../resort/weather';
 import { Snowcat, makeMachine, type Machine } from '../sim/machines';
+import { LoaderModel } from '../vehicles/loadermodel';
 import { SledModel } from '../vehicles/sledmodel';
 import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
@@ -167,7 +168,7 @@ export class Hill {
     g.machines.splice(0, 99, ...M); g.views.splice(0, 99, ...V);
     if (at) g.at = g.machines.findIndex((m) => m.id === at);
   }
-  static view(model: string): Promise<MachineView> { const k = MODEL[model].kind; return k === 'sled' ? SledModel.create() : k === 'truck' ? TruckModel.create(model) : SnowcatModel.create(model); }
+  static view(model: string): Promise<MachineView> { const k = MODEL[model].kind; return k === 'sled' ? SledModel.create() : k === 'blower' ? LoaderModel.create() : k === 'truck' ? TruckModel.create(model) : SnowcatModel.create(model); }
   /** Load a model before it is needed, so that it is warmed up with the rest. */
   async ready(model: string): Promise<void> { if (this.g.machines.some((m) => m.model === model) || this.spare.get(model)?.length) return; const v = await Hill.view(model); this.keep(model, v); this.g.world.scene.add(v.root); }
   private keep(model: string, v: MachineView): void { v.root.visible = false; this.spare.set(model, [...(this.spare.get(model) ?? []), v]); }
@@ -194,7 +195,7 @@ export class Hill {
       }
       m.steady = g.settings.steady; m.fuel = r.fuel; m.limp = !!r.broken || (r.fuel <= 0 && !R.s.off.fuel);
     });
-    if (settle) this.useT = 0;
+    if (settle) { this.useT = 0; const p = g.focusOn, me = g.at >= 0 ? g.machines[g.at]?.id : ''; R.board.tidy((r) => r.uid === me || Math.hypot(r.x - p.x, r.z - p.z) < 45); }
   }
   private warn(r: Rig): void {
     const k = r.uid + (r.fuel <= 0 ? 'empty' : r.fuel < 0.12 ? 'low' : ''), n = MODEL[r.model].name.toLowerCase();

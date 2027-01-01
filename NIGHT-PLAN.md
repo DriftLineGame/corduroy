@@ -30,7 +30,7 @@ The terrain park and the second mountain already exist from v12.0. They are left
 
 ## 5. More to do
 - [x] Contracts: task, deadline, pay, bonus
-- [ ] More jobs and equipment, each with model, sound, handling, purpose
+- [x] More jobs and equipment, each with model, sound, handling, purpose
 - [ ] Modes: Career, Free Play, Challenges with medals
 - [ ] Options: gameplay, realism, controls, camera, graphics, sound, accessibility
 

@@ -4,7 +4,7 @@ import { Music } from './music';
 import { Loop, STEP_SLOT, loadLoops, loadSteps, type LoopName } from './loops';
 
 export interface MachineSound {
-  kind: 'cat' | 'truck' | 'sled';
+  kind: 'cat' | 'truck' | 'sled' | 'blower';
   rpm: number; strain: number;
   /** Metres a second over the ground. */
   speed: number;
@@ -16,6 +16,8 @@ export interface MachineSound {
   inside: number;
   /** Backing up, with the reversing beeper on. */
   reverse: boolean;
+  /** A snow blower: fan speed, and how much snow is going through it, 0 to 1. */
+  fan: number; flow: number;
 }
 /** Someone on skis, a board or in boots. All 0 to 1 except speed. */
 export interface RiderSound { speed: number; soft: number; ice: number; groomed: number; rough: number; cut: number; skid: number; air: number; brake: number; board: boolean; foot: boolean }
@@ -29,6 +31,8 @@ const ENGINES = {
   cat: { idle: 37, top: 104, low: [42.6, 0.95], load: [79, 1.25], high: [103, 0.8], bright: [2600, 4200], level: 0.95 },
   // a tired V8 with a leaky exhaust: a deep burble that opens into a roar
   truck: { idle: 46, top: 215, low: [63, 1.15], load: [163, 1.1], high: [126, 1.0], bright: [1000, 4600], level: 1.0 },
+  // the loader's smaller diesel: the same family as the snowcat's, quicker and drier, with a whistle from its turbo
+  blower: { idle: 56, top: 158, low: [42.6, 0.8], load: [79, 1.1], high: [103, 1.0], bright: [3000, 5200], level: 0.88 },
   // a small, eager engine: the truck's recordings wound up high, thin and buzzy
   sled: { idle: 98, top: 330, low: [63, 0.55], load: [163, 1.05], high: [126, 1.15], bright: [3200, 6500], level: 0.85 },
 };
@@ -143,8 +147,8 @@ export class Sound {
     if (level > 0) this.to(l.rate!, Math.min(2.2, Math.max(0.4, rate)), time);
   }
   private engine(k: Kind, m: MachineSound | null): void {
-    const E = ENGINES[k === 'truck' && m?.kind === 'sled' ? 'sled' : k];
-    if (!m || (m.kind === 'cat') !== (k === 'cat')) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
+    const E = ENGINES[k === 'truck' && m?.kind === 'sled' ? 'sled' : k === 'cat' && m?.kind === 'blower' ? 'blower' : k];
+    if (!m || (m.kind === 'cat' || m.kind === 'blower') !== (k === 'cat')) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
     // an old engine hunts a little when it has nothing to do
     const r = Math.min(1, Math.max(0, (m.rpm - 0.18) / 0.82)), s = Math.min(1, Math.max(0, m.strain)), idle = 1 - smooth(0.06, 0.42, r);
     const f = (E.idle + (E.top - E.idle) * r) * (1 + (Math.sin(this.t * 1.7) * 0.014 + Math.sin(this.t * 5.3) * 0.008) * (0.3 + idle));
@@ -168,19 +172,21 @@ export class Sound {
     this.t += dt;
     this.to(this.master.gain, quiet ? 0.28 : 0.9, 0.12);
     this.engine('cat', m); this.engine('truck', m);
-    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck', sled = m?.kind === 'sled', slip = m?.slip ?? 0;
+    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck' || m?.kind === 'blower', blower = m?.kind === 'blower', sled = m?.kind === 'sled', slip = m?.slip ?? 0;
     // steel tracks clank faster with speed; tyres hiss and rumble, and howl when they spin
     this.play('cat-tracks', cat ? Math.min(1, v / 4.5) * 0.62 + slip * 0.2 : 0, 0.55 + v * 0.10);
     this.play('truck-tires', truck ? Math.min(1, v / 11) * 0.75 + slip * 0.45 : 0, 0.7 + v * 0.035 + slip * 0.5);
     this.play('ski-glide', sled ? Math.min(1, v / 14) * 0.5 : 0, 0.8 + v * 0.02, 0.08);
-    this.to(this.jet.g.gain, this.hiss * 0.32, 0.2); this.to(this.jet.f.frequency, 1900 + Math.sin(this.t * 2.3) * 160);
+    // a blower's fan howls up as it spins, and drops to a heavy roar when snow goes through it
+    const fan = m?.fan ?? 0, flow = m?.flow ?? 0, near = blower ? fan * (0.13 + 0.25 * flow) : 0;
+    this.to(this.jet.g.gain, Math.max(this.hiss * 0.32, near), 0.15); this.to(this.jet.f.frequency, near > this.hiss * 0.32 ? 500 + 1100 * fan - 520 * flow : 1900 + Math.sin(this.t * 2.3) * 160);
     this.music.level = this.calm; this.music.update();
     // the snowcat's pumps whine all the time it drives, and louder when a cylinder moves; the plow has its own electric pump
     const h = m?.hydraulic ?? 0;
     this.play('cat-hydraulic', cat ? Math.min(1, v / 5) * 0.09 + h * 0.5 : 0, 0.72 + (m?.rpm ?? 0) * 0.45 + h * 0.08, 0.1);
     this.play('truck-pump', truck ? h * 0.55 : 0, 1, 0.05);
     const w = m ? m.tiller * (0.75 + 0.25 * m.strain) : 0;
-    this.play('cat-tiller', cat ? w * 0.36 : 0, 0.55 + w * 0.5, 0.16);
+    this.play('cat-tiller', cat ? w * 0.36 : blower ? fan * (0.16 + 0.3 * flow) : 0, blower ? 0.95 + fan * 0.55 - flow * 0.3 : 0.55 + w * 0.5, 0.16);
     const push = m?.blade ?? 0;
     // the reversing beeper, one a second; after a while it drops back, as the good ones do
     if (m?.reverse && !quiet) { this.backT -= dt; if (this.backT <= 0) { this.backT = 1; this.backN++; this.beep(m.kind === 'truck' ? 1320 : 1130, this.backN > 5 ? 0.035 : 0.07); } } else { this.backT = 0.15; this.backN = Math.max(0, this.backN - dt * 2); }
@@ -190,7 +196,7 @@ export class Sound {
     this.to(this.glideTone.frequency, sled ? 2400 : s ? 900 + s.speed * 190 * firm + s.ice * 2500 : 900);
     this.play('ski-carve', s ? edge * (0.75 * firm + s.ice * 0.35) : 0, (s?.board ? 0.72 : 0.92) + (s ? s.ice * 0.35 + s.speed * 0.008 : 0), 0.05);
     this.to(this.edgeTone.frequency, s ? 1500 + 3200 * s.groomed + 6500 * s.ice + s.skid * 1500 : 3000);
-    this.play('snow-spray', w * 0.26 + push * (cat ? 0.10 : 0.16) + (s ? s.soft * go * (0.22 + 0.35 * edge) : 0), (s ? 0.62 : 0.8) + (s ? s.speed * 0.012 : v * 0.03), 0.12);
+    this.play('snow-spray', flow * 0.5 + w * 0.26 + push * (cat ? 0.10 : 0.16) + (s ? s.soft * go * (0.22 + 0.35 * edge) : 0), (s ? 0.62 : 0.8) + (s ? s.speed * 0.012 : v * 0.03), 0.12);
     // the snowcat shoves a dull heap; the plow's steel edge rings on asphalt
     this.play('snow-scrape', push * (cat ? 0.55 : 0.85) + (s ? s.ice * go * (0.12 + 0.5 * edge) : 0), (s ? 1.35 : cat ? 0.6 : 1.0) + v * 0.03, 0.1);
     this.to(this.scrapeTone.frequency, s ? 5200 : cat ? 900 + v * 60 : 3200 + v * 200);

@@ -29,7 +29,7 @@ async function ktx(doc) {
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync('.cache').filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
-const MOVING = new Set(['snowcat', 'truck', 'lift', 'props', 'sled', 'yard']);
+const MOVING = new Set(['snowcat', 'truck', 'lift', 'props', 'sled', 'yard', 'loader']);
 mkdirSync('public/models', { recursive: true });
 await Promise.all(names.map(async (n) => {
   const doc = await io.read(`.cache/${n}.glb`);
