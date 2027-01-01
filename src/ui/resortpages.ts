@@ -15,6 +15,7 @@ import { h } from './dom';
 import { glyph } from './icons';
 import { button, choice, slider, toggle, type Screen } from './menu';
 import { splashMark } from './splash';
+import { freePanel } from './modes';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const deg = (v: number) => `${Math.round(v) || 0}°`;
@@ -106,12 +107,14 @@ function goal(g: Game, q: { id: string; text: string; reward: number; done: bool
 export function weatherPage(g: Game): HTMLElement {
   const R = g.hill.resort, W = R.weather, d = R.day, w = R.now, days = [0, 1, 2, 3, 4, 5].map((k) => W.guess(d, k)), fall = (q: Guess) => (q.fall < 0.5 ? 'Dry' : q.sky === 'rain' || q.t > 1.5 ? `${Math.round(q.fall)} mm rain` : `${Math.round(q.fall)} cm`);
   const night = W.gunHours(d, 0);
-  return h('div', null,
+  const box: HTMLElement = h('div', null,
+    ...(R.s.free ? [freePanel(g, (k) => { const n = weatherPage(g); box.replaceWith(n); g.menus.refocus(k); })] : []),
     h('div.nowsky', null, sky(w.wild ?? w.sky), h('div', null, h('h2', null, `${w.wild ? WILD[w.wild].name : SKY[w.sky]}, ${deg(w.temp)}`), h('p', null, `Wind ${Math.round(w.wind * 3.6)} km/h. Humidity ${Math.round(w.hum)}%. ${R.s.off.cold ? 'Snow guns work in any weather on this hill.' : w.wet < -2 ? `Cold enough for snow guns (${deg(w.wet)} in damp air).` : `Too warm for snow guns. They need -2° in damp air, and it is ${deg(w.wet)}.`}`), h('p.quiet0', null, `This winter: ${R.winter.hint.toLowerCase()}. ${Math.round(R.s.fell)} cm has fallen so far.`))),
     h('div.days', null, ...days.map((q, k) => h(q.wild ? 'div.day.wild' : 'div.day', null, h('b', null, k ? `${DAYS[R.weekday(d + k)]} ${dateText(d + k)}` : 'Today'), sky(q.wild ?? q.sky), h('span', null, q.wild ? WILD[q.wild].name : SKY[q.sky]), h('span.temps', null, `${deg(q.hi)}`, h('small', null, deg(q.lo))), h('span', null, fall(q)), h('small', null, `Wind ${Math.round(q.wind * 3.6)} km/h`), R.s.off.cold ? null : h('small', null, `Guns: ${W.gunHours(d, k)} h tonight`), h('small', null, k ? `${Math.round(q.sure * 100)}% sure` : 'Certain')))),
     ...days.flatMap((q, k) => (q.wild && (!k || q.nth === 0) ? [h('p.rare', null, h('b', null, `${WILD[q.wild].name}${k ? `, ${DAYS[R.weekday(d + k)]}` : ' today'}. `), `${WILD[q.wild].about}. ${k ? WILD[q.wild].before : WILD[q.wild].now}.`)] : [])),
     h('p.quiet', { style: 'margin-top:1rem' }, `${night > 5 ? 'Tonight is a good night to make snow.' : night ? 'Tonight has a short cold spell.' : 'No snowmaking tonight.'} Storms bury your grooming but fill the runs. After heavy snow, plow the lot before opening. Rain and thaws eat thin snow first.`),
     list(button('Back to the hill', () => g.resume(), { first: true })));
+  return box;
 }
 /** Small drawn pictures, so the weather reads without colour. */
 function sky(k: string): HTMLElement {
@@ -373,12 +376,15 @@ export function seasonScreen(g: Game, q: Season): Screen {
       ...q.goals.map((t) => h('p.radio', null, `Goal reached: ${t.toLowerCase()}`)), quiet('Your runs, machines, lift and money stay. The snow does not.'), list(button('On to the next winter', () => g.passSummer(), { first: true }))),
     h('div', null, h('h2', null, 'Your winters'), ...R.s.history.slice().reverse().map(seasonCard))));
 }
-export function newGameScreen(g: Game, start: (level: Difficulty, off: Partial<Record<Switch, boolean>>, lesson: boolean) => void): Screen {
-  const S = { level: 'normal' as Difficulty, off: {} as Partial<Record<Switch, boolean>>, lesson: true };
-  const box: HTMLElement = live(g, 'div.newgame', () => [h('h2', null, 'It is December 1. The hill is yours, and so is the loan.'),
+export interface NewGame { free: boolean; level: Difficulty; off: Partial<Record<Switch, boolean>>; lesson: boolean; cut: boolean }
+export function newGameScreen(g: Game, start: (o: NewGame) => void): Screen {
+  const S: NewGame = { free: false, level: 'normal', off: {}, lesson: true, cut: true };
+  const box: HTMLElement = live(g, 'div.newgame', () => [h('h2', null, S.free ? 'The whole mountain, no bills, and any weather you like.' : 'It is December 1. The hill is yours, and so is the loan.'),
+    choice('Mode', [[false, 'Career'], [true, 'Free Play']] as [boolean, string][], S.free, (v) => { S.free = v; S.off = v ? { breakdowns: true, fuel: true, cold: true, windHold: true, wild: true } : {}; redo(box, 'Mode'); }, S.free ? 'Everything is free and arrives at once. Pick the sky and the time of day on the Weather page' : 'Start small, pay off the loan, and grow the hill winter by winter'),
+    ...(S.free ? [toggle('All three runs already cleared', S.cut, (v) => { S.cut = v; }, 'Or clear them yourself with the mulcher')] : [
     choice('Difficulty', (Object.keys(DIFFICULTY) as Difficulty[]).map((k) => [k, DIFFICULTY[k].name]), S.level, (v) => { S.level = v; redo(box, 'Difficulty'); }, DIFFICULTY[S.level].note),
-    toggle('Step-by-step first jobs', S.lesson, (v) => { S.lesson = v; }, 'About an hour, and you can leave the path at any time'),
-    list(button('Start the winter', () => start(S.level, S.off, S.lesson), { first: true })),
+    toggle('Step-by-step first jobs', S.lesson, (v) => { S.lesson = v; }, 'About an hour, and you can leave the path at any time')]),
+    list(button(S.free ? 'Start playing' : 'Start the winter', () => start(S), { first: true })),
     h('h3', null, 'How real should it be?'), ...(Object.keys(SWITCHES) as Switch[]).map((k) => toggle(SWITCHES[k][0], !S.off[k], (v) => { S.off[k] = !v; }, SWITCHES[k][1])),
   ]);
   return frame(g, 'New game', box, () => g.menus.pop());

@@ -291,3 +291,25 @@ button.job { cursor: pointer; }
 .card strong { font-size: 2.3rem; line-height: 1; color: #ffd79a; }
 @keyframes cardin { from { opacity: 0; transform: translateY(1.4rem) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+
+/* ------------------------------------------------------------------ challenges */
+.medal { display: inline-block; flex: none; color: var(--mist); } .medal svg { width: 100%; height: 100%; display: block; }
+.trials { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin: 1rem 0; }
+.trialcard { display: flex; gap: 1.1rem; align-items: center; text-align: left; background: rgba(120, 146, 184, .12); border: 0; border-radius: .7rem; padding: .9rem 1.1rem; cursor: pointer; }
+.trialcard .what { display: grid; gap: .12rem; font-size: 1.08rem; line-height: 1.35; }
+.trialcard .what b { font-size: 1.3rem; font-weight: 600; } .trialcard .what small { color: var(--lamp); font-size: 1rem; } .trialcard .best { color: var(--mist); }
+.trialcard .times { display: flex; gap: 1rem; margin-top: .25rem; font-variant-numeric: tabular-nums; } .times > span { display: flex; align-items: center; gap: .35rem; }
+.trialcard.focus { background: rgba(255, 195, 100, .2) !important; color: var(--snow) !important; box-shadow: inset 0 0 0 .14rem var(--lamp); } .trialcard.focus small { color: var(--lamp) !important; }
+.hud > .trial { display: none; }
+.hud.timed > .clock { display: none; }
+.hud.timed > .trial { display: grid; justify-items: start; left: 0; top: 0; padding: .55rem 1.2rem .7rem; border-radius: .8rem; background: rgba(8, 13, 25, .5); gap: .1rem; min-width: 13rem; }
+.hud.timed > .ask { top: 8.6rem; } .hud.timed > .news { top: 11.4rem; }
+.trial small { color: var(--mist); font-size: 1.05rem; } .trial b { font-size: 2.9rem; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.trial .bar { width: 100%; height: .34rem; margin: .4rem 0 .3rem; border-radius: 1rem; background: rgba(190, 208, 232, .2); overflow: hidden; } .trial .bar i { display: block; height: 100%; border-radius: 1rem; background: var(--lamp); transition: width .25s; }
+.trial > span { font-size: 1.05rem; } .trial[data-medal=gold] > span { color: #ffd268; } .trial[data-medal=silver] > span { color: #d3dfee; } .trial[data-medal=bronze] > span { color: #e99f68; }
+.trial.hit { animation: hit .45s ease-out; } .trial.miss { animation: miss .5s ease-out; }
+@keyframes hit { 0% { background: rgba(255, 200, 100, .5); } } @keyframes miss { 0%, 40% { background: rgba(255, 110, 80, .55); } }
+.result .won { display: flex; gap: 1.6rem; align-items: center; } .result .won .medal { animation: pinned .7s cubic-bezier(.2, 1.5, .4, 1) both; } .result .time { font-size: 3.2rem; line-height: 1.05; font-weight: 600; font-variant-numeric: tabular-nums; }
+@keyframes pinned { 0% { transform: translateY(-1.6rem) rotate(-14deg); opacity: 0; } }
+.freeplay { margin-bottom: 1.4rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); } .jumps { display: flex; gap: .4rem; flex-wrap: wrap; padding: .3rem 0 0 .95rem; }
+@media (prefers-reduced-motion: reduce) { .result .won .medal, .trial.hit, .trial.miss { animation: none; } }

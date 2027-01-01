@@ -106,7 +106,7 @@ export class Hill {
   // ------------------------------------------------------------------ starting and saving
   /** A calm hill with nobody on it, behind the title. */
   stage(): void { this.live = false; this.sky = CALM; this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(1, 'normal'); this.settle(); }
-  begin(seed: number, level: Difficulty, off: Partial<Record<Switch, boolean>>): void { this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(seed, level, off); this.live = true; this.sky = null; this.settle(); }
+  begin(seed: number, level: Difficulty, off: Partial<Record<Switch, boolean>>, free = false, t = 6.6): void { this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(seed, level, off, t, free); this.live = true; this.sky = null; this.settle(); }
   private settle(): void {
     this.load = null; this.tow = null; this.masts.clear(); this.ride = null; this.act = null; this.haul.load(); this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.pads(true); this.g.map?.reshade();
   }
@@ -322,6 +322,7 @@ export class Hill {
       if (isJump(k)) { for (const [f, d] of [[-F.up, 0.3], [0, 0.7], [F.down, 0.3]]) for (const q of [-1, 1]) { const px = x + a * f + b * q * (F.wide / 2 + d), pz = z + b * f - a * q * (F.wide / 2 + d); G.put('pole', px, y(px, pz), pz, yaw + q); } return; }
       const l = (F.up + F.down) / 2, y0 = y(x - a * l, z - b * l), y1 = y(x + a * l, z + b * l); G.put(k as 'box', x, (y0 + y1) / 2, z, yaw, Math.atan2(y0 - y1, l * 2));
     };
+    for (const f of this.g.trial?.flags ?? []) G.put(f.blue ? 'flag_b' : 'flag_a', f.x, y(f.x, f.z), f.z, f.yaw);
     for (const o of s.park?.items ?? []) if (o.uid !== L?.uid) feature(o.kind, o.x, o.z, o.yaw);
     if (L && L.kind in FEATURE) feature(L.kind as FeatureKind, L.x, L.z, L.yaw);
     if (L?.kind === 'hydrant') G.put('hydrant', L.x, y(L.x, L.z), L.z, L.yaw);

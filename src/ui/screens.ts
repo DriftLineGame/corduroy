@@ -1,3 +1,4 @@
+import { challengesScreen } from './modes';
 import { wordmark } from './logo';
 import type { Game } from '../game/game';
 import { SLOTS, store, type SlotId, type SlotInfo } from '../game/save';
@@ -24,6 +25,7 @@ export function titleScreen(g: Game, saves: SlotInfo[]): Screen {
   const list = h('div.list', null,
     newest ? button('Continue', () => g.loadSlot(newest.id), { first: true, note: `${newest.head.name}, ${dateText(newest.head.day)}` }) : null,
     button('New game', () => g.newGame(saves), { first: !newest }),
+    button('Challenges', () => g.menus.push(challengesScreen(g))),
     saves.length ? button('Load game', () => g.menus.push(slotsScreen(g, 'load'))) : button('Import a save', () => g.menus.push(slotsScreen(g, 'load'))),
     button('Settings', () => g.menus.push(sheet(g, ['Settings']))),
     button('Controls', () => g.menus.push(sheet(g, ['Controls']))));

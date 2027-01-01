@@ -29,7 +29,9 @@ export class Hud {
   private readonly cards = h('div.cards', { role: 'status' });
   private queue: { title: string; rows: [string, string][]; big: string; star: boolean }[] = [];
   private cardFor = 0;
-  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt, this.ask, this.mark, this.cards);
+  private readonly trialTime = h('b'); private readonly trialAim = h('span'); private readonly trialBar = h('i'); private readonly trialName = h('small');
+  private readonly trial = h('div.trial', null, this.trialName, this.trialTime, h('div.bar', null, this.trialBar), this.trialAim);
+  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt, this.ask, this.mark, this.cards, this.trial);
   /** Seconds the grade stays up after leaving a run. */
   private graded = 0;
   private noteFor = 0;
@@ -39,7 +41,10 @@ export class Hud {
   get hidden(): boolean { return this.away; }
   set hidden(v: boolean) { this.away = v; this.el.classList.toggle('away', v); }
 
+  /** In a challenge there is no changing machines, so those buttons are not offered. */
+  fixed = false;
   hints(list: [Glyph[], string][]): void {
+    if (this.fixed) list = list.filter(([g]) => !g.includes('l1') && !g.includes('l3'));
     this.keys.replaceChildren(...list.map(([g, t]) => h('span', null, t, ...g.map((k) => glyph(k)))));
   }
   toast(text: string, secs = 2.6): void { put(this.note, text); this.noteFor = secs; this.note.classList.add('on'); }
@@ -64,6 +69,15 @@ export class Hud {
   }
   /** The end of a job: what it was, how it went, what it paid. One at a time. */
   card(title: string, rows: [string, string][], big: string, star = false): void { this.queue.push({ title, rows, big, star }); }
+  /** The clock of a challenge, with how far along it is and the medal still in reach. */
+  setTrial(t: { name: string; time: string; aim: string; medal: string; part: number } | null): void {
+    this.el.classList.toggle('timed', !!t);
+    if (!t) return;
+    put(this.trialName, t.name); put(this.trialTime, t.time); put(this.trialAim, t.aim);
+    this.trial.dataset.medal = t.medal; this.trialBar.style.width = `${(t.part * 100).toFixed(1)}%`;
+  }
+  /** A quick flash of the challenge clock: good or bad. */
+  flash(ok: boolean): void { this.trial.classList.remove('hit', 'miss'); void this.trial.offsetWidth; this.trial.classList.add(ok ? 'hit' : 'miss'); }
   setMoney(cash: string, crowd: string): void { put(this.cash, cash); put(this.crowd, crowd); }
 
   setClock(time: string, date: string, temp: number, rate: string): void {

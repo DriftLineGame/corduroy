@@ -71,11 +71,11 @@ export class Board {
   roadClear(): number { const g = this.R.snow; let n = 0; for (const k of this.road) if (g.depth[k] < 0.11 || g.density[k] > 400) n++; return (n / Math.max(1, this.road.length)) * 100; }
   /** The road under a drift, as grid points. */
   private under(c: Contract): number[] { return this.road.filter((k) => Math.hypot((k % N) * CELL - HALF - c.x!, Math.floor(k / N) * CELL - HALF - c.z!) < DRIFT.r); }
-  private drifted(c: Contract): number { const g = this.R.snow; let m = 0; for (const k of this.under(c)) m += Math.max(0, g.depth[k] - 0.1); return m; }
+  drifted(c: Contract): number { const g = this.R.snow; let m = 0; for (const k of this.under(c)) m += Math.max(0, g.depth[k] - 0.1); return m; }
   /** How much of the drift is off the road, 0 to 100. */
   driftClear(c: Contract): number { return Math.max(0, 1 - this.drifted(c) / Math.max(0.01, c.was ?? 1)) * 100; }
   /** The wind has laid a long, smooth hump of packed snow across the road. */
-  private blow(c: Contract): void {
+  blow(c: Contract): void {
     const g = this.R.snow, i0 = Math.round((c.x! + HALF) / CELL), j0 = Math.round((c.z! + HALF) / CELL);
     g.fine.settle();
     for (let j = j0 - 9; j <= j0 + 9; j++) for (let i = i0 - 9; i <= i0 + 9; i++) {

@@ -11,7 +11,7 @@ import { FEATURE, PARK, isJump, parkFun, placeFor, shape, shapeOf, wearPark, typ
 import { rng, roll } from './rng';
 import { SnowSky, traffic } from './snowsky';
 import { MIN_DEPTH, MIN_GAP, type Condition, type Light, type Trails } from './trails';
-import { WILD, WINTER, Weather, rollWinter, type Wild, type Now, type Winter, type WinterType } from './weather';
+import { PICKS, WILD, WINTER, Weather, rollWinter, type Sky, type Wild, type Now, type Winter, type WinterType } from './weather';
 
 const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
 export const STEP = 0.05;
@@ -45,6 +45,8 @@ interface State {
   shut?: number; wildFrom?: number;
   rigs: Rig[]; guns: Gun[]; hydrants: [number, number][]; towers: Tower[]; extras: Partial<Record<string, number>>; orders: { what: string; id: string; day: number }[];
   /** Paid jobs from outside. */ work?: Contracts;
+  /** Free Play: everything costs nothing and arrives at once. The sky can be held, and the clock stopped. */
+  free?: boolean; sky?: Sky; still?: boolean;
   park?: Park; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; trailer: TrailerState; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
 }
 export interface Offer { run: string; name: string; ok: boolean; can: boolean; why: string; c: Condition }
@@ -117,15 +119,17 @@ export class Resort {
   }
 
   // ------------------------------------------------------------------ starting out
-  fresh(seed: number, level: Difficulty, off: State['off'] = {}, t = 6.6): void {
+  fresh(seed: number, level: Difficulty, off: State['off'] = {}, t = 6.6, free = false): void {
     const D = DIFFICULTY[level];
     this.s = {
       seed, year: 0, level, off, t, phase: 'before', runs: ['green'], limit: 0, price: 45, evePrice: 28, evening: false, openDay: -1, daysOpen: 0, loan: LOAN.start, missed: 0, stars: 1.5, weight: 700, reviews: [],
       lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }, giftSled('home')],
       guns: STARTER.guns.map((g) => ({ ...g })), hydrants: STARTER.hydrants.map(([x, z]) => [x, z]), towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], trailer: newTrailer(), ignored: 0, dayFell: 0, starsAm: 1.5,
     };
-    this.book.start(D.cash);
-    this.from = { loan: LOAN.start, runs: 1, total: 0 }; this.slid = {}; this.fun = 0;
+    if (free) { this.s.free = true; this.s.loan = 0; }
+    this.book.start(free ? 1e6 : D.cash);
+    this.holdSky();
+    this.from = { loan: this.s.loan, runs: 1, total: 0 }; this.slid = {}; this.fun = 0;
     this.begin();
   }
   /** Roll the coming winter. Nothing about it is shown except a vague hint. */
@@ -149,10 +153,16 @@ export class Resort {
   weekday(day = this.day): number { return (day + 1 + this.s.year * 2) % 7; }
   holiday(day = this.day): string { return HOLIDAYS.find(([a, b]) => day >= a && day <= b)?.[2] ?? ''; }
   get dark(): boolean { return this.hour > 16.4 || this.hour < 7.4; }
-  pay(h: Heading, v: number): void { this.book.put(this.day, h, v); }
+  /** In Free Play nothing costs anything. */
+  pay(h: Heading, v: number): void { if (!this.s.free || v > 0) this.write(h, v); }
+  /** Free Play: hold one sky, or let the winter have its way again. */
+  holdSky(k: Sky | undefined = this.s.sky): void { if (k) this.s.sky = k; else delete this.s.sky; this.weather.hold = (this.s.free && k && PICKS[k]) || null; this.weather.at(this.day, this.hour, this.now); }
+  /** Free Play: a fall of new snow, all at once. */
+  freshSnow(cm: number): void { this.sky.add({ ...this.now, temp: -8, rain: 0, snow: cm }, 1, 0); this.sky.flush(); }
+  private write(h: Heading, v: number): void { this.book.put(this.day, h, v); }
   /** Spend on something that can wait. Returns why not, or nothing when paid. */
   spend(h: Heading, v: number): string { if (this.cash < v) return `That costs ${money(v)}, and you have ${money(this.cash)}`; this.pay(h, -v); return ''; }
-  tell(text: string, big = false): void { this.s.radio.unshift({ t: this.s.t, text }); this.s.radio.length = Math.min(30, this.s.radio.length); this.onNews?.(text, big); }
+  tell(text: string, big = false): void { if (this.s.free && text.endsWith('arrives tomorrow at 7:00')) return; this.s.radio.unshift({ t: this.s.t, text }); this.s.radio.length = Math.min(30, this.s.radio.length); this.onNews?.(text, big); }
   note(text: string): void { if (!this.today.notes.includes(text)) this.today.notes.push(text); }
 
   // ------------------------------------------------------------------ time
@@ -661,6 +671,12 @@ export class Resort {
   parked(): number { return this.s.rigs.filter((m) => !m.gift).length; }
   bays(): number { return 4 + (this.s.extras.bay ?? 0); }
   buy(what: 'rig' | 'gun' | 'tower' | 'hydrant' | 'extra' | 'lift', id: string): string {
+    const no = this.order(what, id);
+    // no waiting for deliveries in Free Play
+    if (!no && this.s.free) { const all = this.s.orders; this.s.orders = []; for (const o of all) this.arrive(o.what, o.id); }
+    return no;
+  }
+  private order(what: string, id: string): string {
     const s = this.s, late = this.day + 1;
     if (what === 'rig') { if (this.parked() + s.orders.filter((o) => o.what === 'rig').length >= this.bays() + 2) return 'No bay left for it. Buy another garage bay first'; const no = this.spend('Machines', MODEL[id].buy); if (!no) { s.orders.push({ what, id, day: late }); this.tell(`${MODEL[id].name} ordered. It arrives tomorrow at 7:00`); } return no; }
     if (what === 'gun') { const no = this.spend('Machines', GUNS[id].buy); if (!no) { s.orders.push({ what, id, day: late }); this.tell('Snow gun ordered. It arrives tomorrow at 7:00'); } return no; }
@@ -864,6 +880,7 @@ export class Resort {
     s.wildFrom ??= this.day + 5; s.shut ??= -1;
     this.weather.set(s.seed, s.year, this.winter, s.off.wild ? -1 : s.wildFrom); this.weather.at(this.day, this.hour, this.now);
     this.r = rng(Math.imul(s.seed, 97) + s.year * 31337 + Math.round(s.t * 20));
+    this.holdSky();
     this.sky.reset(); this.sky.soaked = d.soaked ?? 0;
     this.today = { ...this.today, ...d.today }; this.slid = d.slid ?? {}; this.queue = d.queue ?? 0;
     this.guests = (d.guests ?? []).map((g: any) => ({ ...g, felt: new Map(g.felt) }));

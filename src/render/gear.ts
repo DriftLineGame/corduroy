@@ -44,6 +44,27 @@ class Stock {
   }
 }
 
+/** A race gate's marker: a springy pole with a cloth panel on its outer side, the way ski clubs set them. Model +X is the side the cloth hangs on. */
+function gateFlag(color: number): THREE.BufferGeometry {
+  const parts: [THREE.BufferGeometry, THREE.Color][] = [], c = new THREE.Color(color), pale = new THREE.Color(0xe9edf2), dark = new THREE.Color(0x23262b);
+  const pole = (y0: number, y1: number, r: number, k: THREE.Color) => parts.push([new THREE.CylinderGeometry(r, r, y1 - y0, 12, 1).translate(0, (y0 + y1) / 2, 0), k]);
+  pole(-0.5, 0.34, 0.021, dark); pole(0.34, 1.86, 0.017, c); parts.push([new THREE.SphereGeometry(0.02, 12, 8).translate(0, 1.86, 0), pale]);
+  // the cloth, a little slack between its two seams
+  const w = 0.62, hi = 0.52, cloth = new THREE.PlaneGeometry(w, hi, 14, 8), p = cloth.getAttribute('position');
+  for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w + 0.5, v = p.getY(i) / hi + 0.5; p.setXYZ(i, 0.015 + u * w, 1.24 + v * hi - u * u * 0.05, Math.sin(u * 7 + v * 1.6) * 0.022 * u); }
+  cloth.computeVertexNormals(); parts.push([cloth, c]);
+  const band = new THREE.PlaneGeometry(w, 0.1, 14, 1), b = band.getAttribute('position');
+  for (let i = 0; i < b.count; i++) { const u = b.getX(i) / w + 0.5, v = (b.getY(i) + 0.05 + 0.21) / hi; b.setXYZ(i, 0.015 + u * w, 1.24 + v * hi - u * u * 0.05, Math.sin(u * 7 + v * 1.6) * 0.022 * u + 0.004); }
+  band.computeVertexNormals(); const back = band.clone(); { const q = back.getAttribute('position'); for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) - 0.008); }
+  parts.push([band, pale], [back, pale]);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+  for (const [g, k] of parts) { const at = pos.length / 3; pos.push(...(g.getAttribute('position').array as Float32Array)); nor.push(...(g.getAttribute('normal').array as Float32Array)); for (let i = 0; i < g.getAttribute('position').count; i++) col.push(k.r, k.g, k.b); for (const i of g.index!.array) idx.push(at + i); }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.setIndex(idx); out.scale(1.2, 1.2, 1.2); out.computeBoundingSphere();
+  return out;
+}
+let cloth: THREE.Material | null = null;
+const flagCloth = (): THREE.Material => (cloth ??= new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide }));
+
 /** A band laid over the snow that shows where something reaches, while you carry it. */
 class Halo {
   readonly mesh: THREE.Mesh;
@@ -71,8 +92,8 @@ class Halo {
   hide(): void { this.mesh.visible = false; }
 }
 
-export type Prop = 'gun' | 'gun_head' | 'gun_legs' | 'gun2' | 'gun2_head' | 'gun2_legs' | 'hydrant' | 'tower' | 'tower_jack' | 'tower_legs' | 'tower_m0' | 'tower_m1' | 'tower_m2' | 'tower_head' | 'towbar' | 'car_a' | 'car_b' | 'car_c' | 'toboggan' | 'box' | 'rail' | 'kink' | 'pole';
-const MOST: Record<Prop, number> = { gun: 6, gun_head: 6, gun_legs: 6, gun2: 20, gun2_head: 20, gun2_legs: 20, hydrant: 40, tower: 60, tower_jack: 60, tower_legs: 60, tower_m0: 60, tower_m1: 60, tower_m2: 60, tower_head: 60, towbar: 2, car_a: 40, car_b: 40, car_c: 40, toboggan: 2, box: 12, rail: 12, kink: 12, pole: 48 };
+export type Prop = 'gun' | 'gun_head' | 'gun_legs' | 'gun2' | 'gun2_head' | 'gun2_legs' | 'hydrant' | 'tower' | 'tower_jack' | 'tower_legs' | 'tower_m0' | 'tower_m1' | 'tower_m2' | 'tower_head' | 'towbar' | 'car_a' | 'car_b' | 'car_c' | 'toboggan' | 'box' | 'rail' | 'kink' | 'pole' | 'flag_a' | 'flag_b';
+const MOST: Record<Prop, number> = { gun: 6, gun_head: 6, gun_legs: 6, gun2: 20, gun2_head: 20, gun2_legs: 20, hydrant: 40, tower: 60, tower_jack: 60, tower_legs: 60, tower_m0: 60, tower_m1: 60, tower_m2: 60, tower_head: 60, towbar: 2, car_a: 40, car_b: 40, car_c: 40, toboggan: 2, box: 12, rail: 12, kink: 12, pole: 48, flag_a: 24, flag_b: 24 };
 /** Where each gun's head turns, metres up. */
 export const PIVOT: Record<string, number> = { gun: 1.426, gun2: 1.736 };
 /** The light tower's mast: the pin it folds on (up, ahead), how long a section is, how much of it stays inside the last when down, and where the lamps sit. */
@@ -108,6 +129,7 @@ export class Gear {
         const geo = new THREE.CylinderGeometry(0.032, 0.032, 1, 14, 1).rotateX(Math.PI / 2).translate(0, 0, 0.5); geo.computeBoundingSphere();
         this.stock[k] = new Stock(MOST[k], [{ geo, lite: geo, cast: geo, mat: new THREE.MeshStandardNodeMaterial({ color: 0x3b3e42, roughness: 0.45, metalness: 0.7 }), solid: true }], this.group, false); continue;
       }
+      if (k === 'flag_a' || k === 'flag_b') { const g = gateFlag(k === 'flag_a' ? 0xc8271f : 0x1d4fa8); this.stock[k] = new Stock(MOST[k], [{ geo: g, lite: g, cast: g, mat: flagCloth(), solid: true }], this.group, false); continue; }
       const node = (k === 'toboggan' ? sled : k === 'box' || k === 'rail' || k === 'kink' || k === 'pole' ? park : props).getObjectByName(k);
       if (!node) throw new Error(`props model has no part called ${k}`);
       node.updateWorldMatrix(true, true);
