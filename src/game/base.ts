@@ -4,6 +4,7 @@ import { model } from '../render/assets';
 import { keepNormals, machineMaterial, type MachineLook } from '../render/materials';
 import { unpack } from '../vehicles/snowcatmodel';
 import { mergeStandIns, rough, shadowStandIns, LEAN_AT, LEAN_OFF, lean } from '../render/casters';
+import { hallBehind, roomBehind } from '../render/rooms';
 import { BUILDINGS, LIFT } from '../world/layout';
 import type { SnowGrid } from '../world/snow';
 import { rest } from './tow';
@@ -54,7 +55,7 @@ export class BaseArea {
   async build(): Promise<void> {
     await this.side.build();
     if (this.alone) { this.lift((await model('lift')).scene); await shadowStandIns(this.group); mergeStandIns(this.group); await this.chairLods(); this.group.add(this.side.group); return; }
-    const src = { garage: (await model('garage')).scene, lodge: (await model('lodge')).scene, lift: (await model('lift')).scene, yard: (await model('yard')).scene };
+    const src = { garage: (await model('garage')).scene, lodge: (await model('lodge')).scene, signs: (await model('signs')).scene, lift: (await model('lift')).scene, yard: (await model('yard')).scene };
     const byPart = new Map<string, typeof BUILDINGS>();
     for (const b of BUILDINGS) byPart.set(b.part, [...(byPart.get(b.part) ?? []), b]);
     for (const [part, list] of byPart) {
@@ -76,6 +77,10 @@ export class BaseArea {
       this.group.add(c);
     }
     this.heavy.length = 0;
+    for (const o of this.big) {
+      const f = new THREE.Mesh(await lean(o.near.geometry, 0.03 / o.near.matrix.getMaxScaleOnAxis()), o.near.material);
+      f.matrixAutoUpdate = false; f.matrix.copy(o.near.matrix); f.castShadow = false; f.receiveShadow = true; f.visible = false; o.far = f; this.group.add(f);
+    }
     this.group.add(this.side.group);
     this.lights();
   }
@@ -102,14 +107,15 @@ export class BaseArea {
     if (m.name === 'snowcap') {
       const n = new THREE.MeshStandardNodeMaterial({ color: 0xe6ecf5, roughness: 0.88 });
       out = n;
-    } else if (m.name === 'icicle') {
+    } else if (m.name === 'lettering') out = new THREE.MeshStandardNodeMaterial({ color: 0xe9e0ca, roughness: 0.6 });
+    else if (m.name === 'icicle') {
       const n = new THREE.MeshStandardNodeMaterial({ color: 0xcfe2ee, roughness: 0.08, transparent: true, opacity: 0.6, depthWrite: false });
       n.mrtNode = keepNormals();
       out = n;
     }
-    else if (m.name === 'lens_window') {
-      const n = new THREE.MeshStandardNodeMaterial({ color: 0x2c3a44, roughness: 0.07, metalness: 0 });
-      n.emissiveNode = TSL.vec3(1.0, 0.50, 0.17).mul(this.glow.mul(0.62));
+    else if (m.name === 'lens_window' || m.name === 'lens_hall') {
+      const n = new THREE.MeshStandardNodeMaterial({ color: 0x1b2329, roughness: 0.06, metalness: 0 });
+      n.emissiveNode = m.name === 'lens_hall' ? hallBehind(this.glow, [-38, this.floor(-38, 223) + 1.04, 0]) : roomBehind(this.glow);
       out = n;
     } else if (m.name.startsWith('lens_')) {
       const n = new THREE.MeshStandardNodeMaterial({ color: 0xd8d2c4, roughness: 0.2 });
@@ -137,8 +143,11 @@ export class BaseArea {
       c.matrix.multiplyMatrices(at, local);
       this.shade(c, (m.material as THREE.Material).name);
       this.group.add(c);
+      if (m.geometry.index && m.geometry.index.count > 60000) this.big.push({ near: c, far: null, x: at.elements[12], z: at.elements[14] });
     });
   }
+  /** Buildings with a great many parts, and the lighter copy drawn from so far off that nobody can tell. */
+  private readonly big: { near: THREE.Mesh; far: THREE.Mesh | null; x: number; z: number }[] = [];
 
   private many(node: THREE.Object3D, at: THREE.Matrix4[]): THREE.InstancedMesh[] {
     const out: THREE.InstancedMesh[] = [];
@@ -265,7 +274,7 @@ export class BaseArea {
     put(33.7, 4.6, 227.5, 44); // over the open bay
     put(33.7, 4.4, 237, 34); // inside it
     put(21, 4.6, 227.5, 40);
-    put(-38, 3.4, 215, 40); // lodge deck
+    put(-38, 4.5, 213.4, 17); // lodge deck
     put(-13, 2.7, 210.4, 26); // over the ticket windows
     const s = this.line.supports[0];
     put(s.x - 1, 3.9, s.z - 3.4, 34);
@@ -291,6 +300,7 @@ export class BaseArea {
       }
     }
     if (far) {
+      for (const o of this.big) if (o.far) { const d = Math.hypot(camera.x - o.x, camera.z - o.z) - 12 > 62; o.far.visible = d; o.near.visible = !d; }
       this.last.copy(camera); this.lampsWere = this.towers;
       const by = [...this.lamps.map((l) => ({ l, t: 0, d: l.p.distanceToSquared(camera) })), ...this.towers.map((l) => ({ l, t: 1, d: l.p.distanceToSquared(camera) + 60 }))].sort((p, q) => p.d - q.d);
       pool.forEach((p, i) => { p.position.copy(by[i].l.p); p.userData.tower = by[i].t; p.userData.power = by[i].l.power * Math.max(0, 1 - Math.sqrt(by[i].d) / 220); });

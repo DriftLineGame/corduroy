@@ -16,8 +16,8 @@ The terrain park and the second mountain already exist from v12.0. They are left
 - [x] iPad Safari: background, return, graphics reset
 
 ## 3. Visuals
-- [ ] New lodge: timber, stone, lit interiors, signs, deck, railings, snow, icicles
-- [ ] Other plain buildings
+- [x] New lodge: timber, stone, lit interiors, signs, deck, railings, snow, icicles
+- [x] Other plain buildings (the garage: cedar gable, timber belt, bay numbers, deeper roof snow)
 - [ ] Machine details: exhaust, snow and ice build-up, dirty glass, hydraulics, antennas, gauges, beepers, cab lights
 - [ ] Sunrise, sunset and first light on corduroy
 - [ ] Real night sky for Vancouver Island: constellations, Milky Way, moon phases

@@ -62,24 +62,24 @@ export const PEAK = {
 export const LOT = { x: 96, z: 252, w: 66, d: 38 };
 export const GARAGE = { x: 28, z: 236, w: 22, d: 14, rot: 0 };
 /** Everything built at the base. rot turns the model's front (its +Z side) to face that way, in radians. */
-export interface Building { part: string; model: 'garage' | 'lodge' | 'yard'; x: number; z: number; rot: number; w: number; d: number; solid: boolean }
+export interface Building { part: string; model: 'garage' | 'lodge' | 'signs' | 'yard'; x: number; z: number; rot: number; w: number; d: number; solid: boolean }
 const UP = Math.PI; // facing the hill
 export const BUILDINGS: Building[] = [
   { part: 'garage', model: 'garage', x: 28, z: 236, rot: UP, w: 22, d: 14, solid: true },
-  { part: 'lodge', model: 'lodge', x: -38, z: 223, rot: UP, w: 17, d: 11, solid: true },
+  { part: 'lodge', model: 'lodge', x: -38, z: 223, rot: UP, w: 16.4, d: 10.8, solid: true },
   { part: 'booth', model: 'yard', x: -13, z: 213, rot: UP, w: 5.5, d: 3.3, solid: true },
-  { part: 'mapboard', model: 'lodge', x: -4, z: 206, rot: UP, w: 3.4, d: 0.5, solid: true },
-  { part: 'rack', model: 'lodge', x: -27, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
-  { part: 'rack', model: 'lodge', x: -21.5, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
-  { part: 'bench', model: 'lodge', x: -52, z: 211, rot: UP + 0.3, w: 1.9, d: 1.8, solid: true },
-  { part: 'bench', model: 'lodge', x: -56, z: 216, rot: UP - 0.5, w: 1.9, d: 1.8, solid: true },
-  { part: 'tank', model: 'lodge', x: 52, z: 226, rot: UP, w: 2.8, d: 1.4, solid: true },
-  { part: 'sign', model: 'lodge', x: 137, z: 251, rot: 1.05, w: 4.6, d: 0.6, solid: true },
-  { part: 'lamppost', model: 'lodge', x: 80, z: 230.5, rot: 0, w: 0.4, d: 0.4, solid: true },
-  { part: 'lamppost', model: 'lodge', x: 112, z: 230.5, rot: 0, w: 0.4, d: 0.4, solid: true },
-  { part: 'lamppost', model: 'lodge', x: 80, z: 273.5, rot: 0, w: 0.4, d: 0.4, solid: true },
-  { part: 'lamppost', model: 'lodge', x: 112, z: 273.5, rot: 0, w: 0.4, d: 0.4, solid: true },
-  { part: 'lamppost', model: 'lodge', x: 6, z: 212, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'mapboard', model: 'signs', x: -4, z: 206, rot: UP, w: 3.4, d: 0.5, solid: true },
+  { part: 'rack', model: 'signs', x: -27, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
+  { part: 'rack', model: 'signs', x: -21.5, z: 206.5, rot: UP, w: 3.6, d: 0.9, solid: true },
+  { part: 'bench', model: 'signs', x: -52, z: 211, rot: UP + 0.3, w: 1.9, d: 1.8, solid: true },
+  { part: 'bench', model: 'signs', x: -56, z: 216, rot: UP - 0.5, w: 1.9, d: 1.8, solid: true },
+  { part: 'tank', model: 'signs', x: 52, z: 226, rot: UP, w: 2.8, d: 1.4, solid: true },
+  { part: 'sign', model: 'signs', x: 137, z: 251, rot: 1.05, w: 4.6, d: 0.6, solid: true },
+  { part: 'lamppost', model: 'signs', x: 80, z: 230.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'signs', x: 112, z: 230.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'signs', x: 80, z: 273.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'signs', x: 112, z: 273.5, rot: 0, w: 0.4, d: 0.4, solid: true },
+  { part: 'lamppost', model: 'signs', x: 6, z: 212, rot: 0, w: 0.4, d: 0.4, solid: true },
 ];
 /** The workshop bay is a lean-to on the garage; it needs its own box for collisions. */
 export const WORKSHOP = { x: 42.2, z: 237.2, w: 6.8, d: 10 };
