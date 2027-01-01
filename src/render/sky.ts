@@ -71,7 +71,6 @@ export class Sky {
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
     this.mesh.scale.setScalar(52000);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -10;
 
     // a simplified copy, with snow below the horizon, lights everything indirectly
     const em = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });

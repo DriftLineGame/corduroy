@@ -1,6 +1,7 @@
 import { STARTER } from '../src/resort/resort';
 import { describe, expect, it } from 'vitest';
 import { terrain } from './world';
+import { GIFT } from '../src/resort/resort';
 import { MIGRATE, VERSION, decode, encode, migrate, type Header } from '../src/game/save';
 import { SnowGrid, packSnow, unpackSnow, RunScorer } from '../src/world/snow';
 import { Truck } from '../src/sim/machines';
@@ -119,5 +120,18 @@ describe('settings, clock and frame rate', () => {
     expect(out.guns.map((g: any) => g.uid)).toEqual(['gun1', 'gun2-9', 'gunB', 'gunC']);
     expect(out.guns[0].on).toBe(true);
     expect(out.hydrants.length).toBe(4);
+  });
+
+  it('gives a version 7 resort a snowmobile for each mountain it has, clear of what is parked', () => {
+    const rig = (uid: string, model: string, x: number, z: number) => ({ uid, model, cond: 1, fuel: 1, x, z });
+    const up = (peak: boolean, rigs: object[], machines: object[] = []) => migrate({ head: { ...head(), version: 7, machines, resort: { s: { peak, rigs } } } as any, blocks: {} }).head.resort.s.rigs as { uid: string; x: number; z: number; gift?: boolean }[];
+    const one = up(false, [rig('cat', 'cat', 33.7, 214), rig('sled-4', 'sled', 43, 212)]);
+    expect(one.map((r) => r.uid)).toEqual(['cat', 'sled-4', GIFT.home.uid]);
+    expect(Math.hypot(one[2].x - 43, one[2].z - 212)).toBeGreaterThan(5); expect(one[2].gift).toBe(true);
+    // a machine left there counts where it really stands
+    const two = up(true, [rig('cat', 'cat', 33.7, 214)], [{ id: 'cat', p: [43.6, 1000, 213] }]);
+    expect(two.map((r) => r.uid)).toEqual(['cat', GIFT.home.uid, GIFT.peak.uid]);
+    expect(two[1].x).not.toBe(GIFT.home.x);
+    expect(up(false, two as object[]).length).toBe(3);
   });
 });

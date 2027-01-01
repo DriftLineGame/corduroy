@@ -156,6 +156,23 @@ describe('opening', () => {
   });
 });
 
+describe('the snowmobile that comes with the hill', () => {
+  it('is there from the first day, takes no garage place, and stays', () => {
+    const sled = R.s.rigs.find((m) => m.gift)!;
+    expect(sled.model).toBe('sled');
+    expect(R.parked()).toBe(R.s.rigs.length - 1);
+    R.s.rigs.push({ uid: 'sled-9', model: 'sled', cond: 1, fuel: 1, x: 0, z: 0 });
+    expect(R.sell(sled.uid)).toMatch(/hill/);
+    expect(R.sell('sled-9')).toBe('');
+  });
+  it('comes with the second mountain too, once', () => {
+    R.book.cash = R.book.opening = 5e6;
+    expect(R.buyPeak()).toBe('');
+    expect(R.s.rigs.filter((m) => m.gift).map((m) => m.uid)).toEqual(['sled', 'sled-peak']);
+    H.trails.reset();
+  });
+});
+
 describe('saving the resort', () => {
   it('carries on exactly where it was', () => {
     cover(0.6); R.s.stars = 3; R.startSeason(); R.rent('rig', 'sled', 5); R.assign('plow', '', 'nell', 'truck');
@@ -163,7 +180,7 @@ describe('saving the resort', () => {
     const d = JSON.parse(JSON.stringify(R.save()));
     const cash = R.cash, n = R.guests.length;
     begin(H, 99, 'hard'); H.trails.reset(); R.load(d);
-    expect(R.cash).toBe(cash); expect(R.guests.length).toBe(n); expect(R.s.rigs).toHaveLength(3);
+    expect(R.cash).toBe(cash); expect(R.guests.length).toBe(n); expect(R.s.rigs).toHaveLength(4);
     R.until(4 * 24); expect(R.book.balanced).toBe(true);
   });
 });

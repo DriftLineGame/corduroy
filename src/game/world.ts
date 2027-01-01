@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { ShadowTurns } from '../render/shadows';
 import { CSMShadowNode } from 'three/examples/jsm/csm/CSMShadowNode.js';
 import { Terrain } from '../world/terrain';
 import { Forest } from '../world/forest';
@@ -38,6 +39,7 @@ export class World {
   /** Fine snow texture, shared by everything made of snow. */
   detail!: THREE.Texture;
   trees!: ForestMesh;
+  shadows!: ShadowTurns;
   flakes!: Snowfall;
   /** Wind you can hear and see, 0 to about 1.5, and how hard it is snowing or raining, 0 to 1. */
   readonly air = { wind: 0, snow: 0, rain: 0, gust: 0.5 };
@@ -67,7 +69,9 @@ export class World {
     sun.shadow.radius = q.preset === 'high' ? 1.6 : 1.1;
     const csm: any = new CSMShadowNode(sun, { cascades: q.cascades, maxFar: q.shadowFar, mode: 'practical', lightMargin: 160 });
     csm.fade = true;
-    (sun.shadow as any).shadowNode = csm;
+    (sun.shadow as any).shadowNode = csm; this.shadows = new ShadowTurns(csm);
+    // things that hide others are drawn first, and what is mostly hidden last
+    this.sky.mesh.renderOrder = 6; this.ground.outer.renderOrder = this.ground.ocean.renderOrder = 5;
     await this.base.build();
     for (let i = 0; i < (q.preset === 'low' ? 2 : 3); i++) this.yard.push(new THREE.PointLight(0xffd9a0, 0, 60, 1.6));
     this.scene.add(this.base.group, ...this.yard, sun, sun.target, this.sky.mesh, this.ground.mesh, this.ground.outer, this.ground.ocean, this.trees.group, this.flakes.mesh);
@@ -102,6 +106,7 @@ export class World {
   }
 
   setTime(hour: number, day: number): void {
+    if (Math.abs(hour - this.hour) > 0.05 || day !== this.day) this.shadows?.all();
     this.hour = hour;
     this.day = day;
     this.sky.update(hour, day);
@@ -127,7 +132,8 @@ export class World {
     this.fine.update(renderer, focus.x, focus.z);
     this.stamps.update(renderer, focus.x, focus.z);
     this.ground.update(camera);
-    this.trees.update(camera.position);
+    this.trees.update(camera);
+    this.shadows.update(camera);
     this.base.towerGlow = this.ground.towers.value as number;
     this.base.update(camera.position, this.yard); this.base.side.update(dt, this.snow, camera.position);
     if (this.base2?.group.visible) { this.base2.update(camera.position, NONE); this.base2.side.update(dt, this.snow, camera.position); }

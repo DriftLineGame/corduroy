@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { rough } from '../render/casters';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { machineMaterial } from '../render/materials';
@@ -18,6 +19,7 @@ export class LiftSide {
   private readonly mid = new THREE.Vector3();
 
   constructor(line: LiftLine, main: boolean) { ({ things: this.things, ropes: this.ropes } = liftThings(line, main)); this.y = new Float32Array(this.things.length).fill(-1e6); this.ends = [line.supports[0], line.supports[line.supports.length - 1]]; }
+  private shade!: THREE.Mesh;
   private readonly ends: { x: number; z: number }[];
 
   async build(): Promise<void> {
@@ -55,13 +57,20 @@ export class LiftSide {
     this.from.push(v);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', (this.pos = new THREE.BufferAttribute(P.slice(), 3))); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
-    const m = new THREE.Mesh(g, mat!); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m);
+    const m = new THREE.Mesh(g, mat!); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m);
+    // the shadow uses the same points with far fewer triangles, so it moves with the snow at no extra cost
+    const lite = new Map<string, ArrayLike<number>>(), J: number[] = [];
+    for (const [part, q] of geos) lite.set(part, (await rough(q, 0.12, 0.05)).index!.array);
+    this.things.forEach((t, k) => { const a = lite.get(t.part)!; for (let i = 0; i < a.length; i++) J.push(a[i] + this.from[k]); });
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', this.pos); sg.setIndex(J);
+    const c = new THREE.Mesh(sg, new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })); c.castShadow = true; c.frustumCulled = false; c.layers.mask = 0b110; this.shade = c;
     if (this.ropes.length) {
       const n = this.ropes.length, r = new THREE.BufferGeometry(), idx: number[] = [], nor = new Float32Array(n * (SEG + 1) * SIDES * 3);
       this.ropes.forEach(([a, b], k) => { const A = this.things[a], B = this.things[b], l = Math.hypot(B.x - A.x, B.z - A.z), sx = -(B.z - A.z) / l, sz = (B.x - A.x) / l; for (let i = 0; i <= SEG; i++) for (let j = 0; j < SIDES; j++) { const o = (k * (SEG + 1) + i) * SIDES + j, w = (j / SIDES) * Math.PI * 2; nor[o * 3] = sx * Math.cos(w); nor[o * 3 + 1] = Math.sin(w); nor[o * 3 + 2] = sz * Math.cos(w); if (i < SEG) { const e = (k * (SEG + 1) + i) * SIDES + ((j + 1) % SIDES); idx.push(o, e, o + SIDES, e, e + SIDES, o + SIDES); } } });
       r.setAttribute('position', (this.rope = new THREE.BufferAttribute(new Float32Array(nor.length), 3))); r.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); r.setIndex(idx);
       const c = new THREE.Mesh(r, new THREE.MeshStandardNodeMaterial({ color: 0xd9651c, roughness: 0.75, side: THREE.DoubleSide })); c.frustumCulled = false; c.receiveShadow = true; this.group.add(c);
     }
+    this.group.add(this.shade);
   }
 
   /** Lift anything the snow has moved under. now: straight away, after a jump in time. */

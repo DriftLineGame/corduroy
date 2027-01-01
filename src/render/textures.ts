@@ -58,6 +58,24 @@ export function noiseTex(size = 256): THREE.DataTexture {
   return finish(d, size);
 }
 
+/**
+ * Four puffs of thrown snow on one sheet: a soft cloud with torn edges and fine grains in it.
+ * Each fades out well inside its quarter, so shrinking the sheet never lets one leak into the next.
+ */
+export function puffTex(size = 256): THREE.DataTexture {
+  const d = new Uint8Array(size * size * 4), half = size / 2;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const n = (x < half ? 0 : 1) + (y < half ? 0 : 2), u = ((x % half) + 0.5) / half - 0.5, v = ((y % half) + 0.5) / half - 0.5;
+    const cloud = tfbm(u * 3.2 + 9 + n * 7, v * 3.2 + 9 + n * 5, 64, 5, 211 + n * 17, 0.55), r = Math.hypot(u, v) * 2.25 + (cloud - 0.5) * 1.15;
+    const body = Math.max(0, Math.min(1, (1 - r) * 1.35)), rim = Math.max(0, Math.min(1, (0.98 - Math.hypot(u, v) * 2) * 6));
+    const grain = Math.max(0, tfbm(u * 34 + 40, v * 34 + 40, 256, 2, 307 + n, 0.6) - 0.62) * 2.2 * Math.min(1, body * 3);
+    const k = (y * size + x) * 4, a = Math.min(1, body * body * (3 - 2 * body) * (0.55 + 0.75 * cloud) + grain) * rim;
+    d[k] = d[k + 1] = d[k + 2] = d[k + 3] = a * 255;
+  }
+  const t = finish(d, size); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 1;
+  return t;
+}
+
 function finish(d: Uint8Array, size: number): THREE.DataTexture {
   const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

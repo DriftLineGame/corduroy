@@ -10,14 +10,17 @@
   if (part === 'foot') {
     ok((await g.ev('game.driving')) === 'cat', 'a new game still starts in the snowcat');
     const c0 = await g.ev(() => game.machines[0].body.p.toArray());
-    await g.tap('r1'); await wait(500); let a = await who(); ok(a?.id === 'foot' && flat(a.p, c0) < 4.5, `R1: out of the snowcat, ${flat(a.p, c0).toFixed(1)} m from its middle`); await g.shot(`${out}/foot-0.jpg`);
+    await g.tap('l3'); await wait(500); let a = await who(); ok(a?.id === 'foot' && flat(a.p, c0) < 4.5, `L3: out of the snowcat, ${flat(a.p, c0).toFixed(1)} m from its middle`); await g.shot(`${out}/foot-0.jpg`);
     await g.tap('triangle'); await wait(500); ok((await g.ev('game.driving')) === 'cat', 'Triangle: back in');
     await g.tap('triangle'); await wait(500); ok((await who())?.id === 'foot', 'Triangle: out again');
     await g.ev(() => { const t = game.machines[1].body.p; game.who.sim.place(t.x + 1.9, t.z, 0); }); await wait(400); ok((await g.ev('game.hill.act?.text')) === 'Get in the old plow truck', 'the prompt names the truck:', await g.ev('game.hill.act?.text'));
     await g.tap('triangle'); await wait(500); ok((await g.ev('game.driving')) === 'truck', 'Triangle: into the truck');
-    await g.ev(() => { const t = game.machines[1]; t.body.v.set(0, 0, -5); t.hand = false; }); await g.tap('r1'); await wait(400); ok((await g.ev('game.driving')) === 'truck', 'no jumping out of a moving truck'); await g.ev(() => { const t = game.machines[1]; t.body.v.set(0, 0, 0); t.hand = true; }); await wait(300);
-    await g.tap('r1'); await wait(500); a = await who(); await g.tap('r1'); await wait(500); let k = await who(); ok(k?.id === 'ski' && flat(a.p, k.p) < 1, 'R1 on foot: skis, right there'); await g.shot(`${out}/foot-ski.jpg`);
-    await g.tap('r1'); await wait(500); k = await who(); ok(k?.id === 'foot' && flat(a.p, k.p) < 2, 'R1 on skis: back in boots, right there'); await g.tap('l1'); await wait(500); k = await who(); ok(k?.id === 'board' && flat(a.p, k.p) < 2, 'L1 on foot: snowboard'); await g.tap('r1'); await wait(500);
+    await g.ev(() => { const t = game.machines[1]; t.body.v.set(0, 0, -6); t.hand = false; }); await g.axes(1, 0, 0, 0); await g.frames(3); await g.tap('l3'); await wait(300); ok((await g.ev('game.driving')) === 'truck' && !(await g.ev('game.leaving')), 'clicking the stick while steering hard does nothing'); await g.axes(0, 0, 0, 0); await g.ev(() => { const t = game.machines[1]; t.body.v.set(0, 0, -4); t.hand = false; }); await g.frames(2); await g.tap('l3'); ok((await g.ev('game.driving')) === 'truck' && (await g.ev('game.leaving')), 'no jumping out of a moving truck: it brakes'); await g.p.waitForFunction('game.driving === "foot" && !game.swap', null, { timeout: 15000 }); ok((await g.ev(() => Math.abs(game.machines[1].speed))) < 1, 'and lets you out once it has stopped');
+    // L1 and R1 go round the machines from anywhere
+    { const seen = []; for (const b of ['r1', 'r1', 'r1', 'r1', 'l1']) { await g.tap(b); await wait(500); seen.push(await g.ev('game.driving')); } ok(seen.join() === 'truck,sled,cat,truck,cat', 'R1 and L1 swap machines:', seen.join()); }
+    await g.ev(() => game.go(1)); await wait(500);
+    await g.tap('l3'); await wait(500); a = await who(); await g.tap('l3'); await wait(500); let k = await who(); ok(k?.id === 'ski' && flat(a.p, k.p) < 1, 'L3 on foot: skis, right there'); await g.shot(`${out}/foot-ski.jpg`);
+    await g.tap('l3'); await wait(500); k = await who(); ok(k?.id === 'board' && flat(a.p, k.p) < 2, 'L3 on skis: snowboard'); await g.tap('l3'); await wait(500); k = await who(); ok(k?.id === 'foot' && flat(a.p, k.p) < 2, 'L3 on the snowboard: back in boots, right there');
     ok((await g.ev(() => game.folk.all.filter((p) => p.rider.root.visible).length)) === 1, 'only one of you on the hill');
     ok(await wheel('Screen info'), 'wheel: screen info'); await wait(200); ok(await g.ev(() => getComputedStyle(document.querySelector('.gear')).visibility === 'hidden'), 'speed and info put away'); ok(await wheel('Screen info'), 'and back'); await wait(200);
     ok(await wheel('Back to the garage'), 'wheel: back to the garage'); await wait(900); ok((await who())?.id === 'foot', 'on foot, at the garage'); await wait(9500); ok(await g.ev(() => ['.clock', '.gear', '.task', '.controls'].every((q) => { const e = document.querySelector(q), c = getComputedStyle(e); return c.visibility === 'visible' && +c.opacity >= 0.9; })), 'clock, speed, job and buttons are still up after 9 quiet seconds'); a = await who(); await g.shot(`${out}/foot-1.jpg`);
@@ -25,8 +28,8 @@
     await g.btn('r2'); await wait(1800); b = await who(); ok(b.v > 9, `runs at ${b.v.toFixed(1)} km/h`); await g.btn('r2', 0); await g.shot(`${out}/foot-2.jpg`);
     await g.axes(0, 0, 0, 0); await wait(700); b = await who(); ok(b.v < 0.5, 'stops'); await g.tap('r3'); await wait(1500); b = await who(); ok(b.view === 1 && b.inside > 0.95, 'R3: first person');
     // walk into the truck and the garage: never through
-    const thru = await g.ev(async () => { const s = game.who.sim, t = game.machines[1], p = t.body.p; s.place(p.x + 4, p.z, 0); for (let i = 0; i < 400; i++) { Object.assign(s.controls, { x: -1, z: 0, run: 1 }); game.simulate(1 / 60); } const gap = s.p.x - p.x; s.place(28, 222, 0); for (let i = 0; i < 400; i++) { Object.assign(s.controls, { x: 0.2, z: 1, run: 1 }); game.simulate(1 / 60); } game.folk.still(game.who); return [gap, s.p.z]; });
-    ok(thru[0] > 0.9, 'the truck blocks a runner', thru[0].toFixed(2)); console.log('     into the garage, z', thru[1].toFixed(1));
+    const thru = await g.ev(async () => { const s = game.who.sim, t = game.machines[1], p = t.body.p; s.place(p.x + 4, p.z, 0); for (let i = 0; i < 400; i++) { Object.assign(s.controls, { x: -1, z: 0, run: 1 }); game.simulate(1 / 60); } const h = t.body.heading, dx = s.p.x - p.x, dz = s.p.z - p.z, gap = [dx * Math.cos(h) - dz * Math.sin(h), dx * Math.sin(h) + dz * Math.cos(h), h]; s.place(28, 222, 0); for (let i = 0; i < 400; i++) { Object.assign(s.controls, { x: 0.2, z: 1, run: 1 }); game.simulate(1 / 60); } game.folk.still(game.who); return [gap, s.p.z]; });
+    ok(Math.abs(thru[0][0]) > 0.9 || Math.abs(thru[0][1]) > 2.6, 'the truck blocks a runner', thru[0].map((v) => v.toFixed(2)).join()); console.log('     into the garage, z', thru[1].toFixed(1));
     ok(await wheel('Back to the garage'), 'wheel: back to the garage'); await wait(600); b = await who(); ok(flat(b.p, [20.5, 0, 224.5]) < 1, 'back at the garage');
   }
   if (part === 'ski') {
