@@ -34,6 +34,15 @@ describe('the snow blower', () => {
     expect(left / 5).toBeGreaterThan(0.54); // 220 kg a metre, settled, over an oval 10 m wide
     expect(Math.abs(right / 5 - 0.5)).toBeLessThan(0.01);
   });
+  it('remembers where its chute points when saved, and reads saves from before it did', () => {
+    const a = new Loader(new SnowGrid(terrain)), b = new Loader(new SnowGrid(terrain)), plain = b.blower!.chute;
+    a.place(LOT.x, LOT.z, 0); a.blower!.chute = -0.6;
+    const s = JSON.parse(JSON.stringify(a.save())); b.load(s);
+    expect(b.blower!.chute).toBeCloseTo(-0.6, 3);
+    const c = new Loader(new SnowGrid(terrain)); delete s.chute; c.load(s);
+    expect(c.blower!.chute).toBe(plain);
+  });
+
   it('goes through a bank in one clean pass, which the plow truck cannot', () => {
     const run = (make: (s: SnowGrid) => Machine) => {
       const s = even(0.05, 300); bank(s, 1.5);

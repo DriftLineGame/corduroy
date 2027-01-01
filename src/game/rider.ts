@@ -131,7 +131,8 @@ export class Rider {
     });
     const m = this.skin!;
     under(m);
-    if (kind === 'foot') { m.geometry = this.without(m, 'gear'); cuffs(m); }
+    if (kind === 'foot') m.geometry = this.without(m, 'gear');
+    cuffs(m, kind === 'foot'); tuck(m);
     this.whole = m.geometry;
     this.headless = this.without(m, 'head');
   }
@@ -153,7 +154,7 @@ export class Rider {
   }
 
   /** A mesh of this figure without skis, poles and bindings, and on foot without ski boots. */
-  bare(m: THREE.SkinnedMesh): THREE.BufferGeometry { const was = m.geometry; m.geometry = this.without(m, 'gear'); cuffs(m); const g = m.geometry; m.geometry = was; return g; }
+  bare(m: THREE.SkinnedMesh): THREE.BufferGeometry { const was = m.geometry; m.geometry = this.without(m, 'gear'); cuffs(m, true); const g = m.geometry; m.geometry = was; return g; }
   /** Without shadow stand-ins, for posing the crowd. */
   static raw(scene: THREE.Object3D, kind: RiderKind): Rider { return new Rider(scene, kind, {}); }
   get mesh(): THREE.SkinnedMesh { return this.skin!; }
@@ -219,7 +220,7 @@ export class Rider {
     m.colorNode = c.mul(mix(float(0.62), float(1.06), orm.r));
     m.roughnessNode = ro.element(slot).add(orm.g.sub(0.5).mul(0.15)).clamp(0.04, 1);
     m.metalnessNode = slot.equal(11).select(float(0.85), slot.equal(7).select(float(0.35), float(0)));
-    m.aoNode = orm.r;
+    m.aoNode = TSL.mix(orm.r, float(1), uv(1).y);
     if (src.normalMap) m.normalNode = normalMap(texture(src.normalMap, uv()), 1.35);
     void smoothstep; void normalWorldGeometry;
     return m;
@@ -477,10 +478,16 @@ export class Rider {
 /** From the ankle to the back of the heel and to where the sole bends, metres. */
 const HEEL = 0.055, TOE = 0.155;
 
-/** Trouser legs hang from the shin. Left to follow the foot, their cuffs tear open when it bends. */
-function cuffs(m: THREE.SkinnedMesh): void {
-  const g = m.geometry, si = g.getAttribute('skinIndex').clone(), sw = g.getAttribute('skinWeight'), sl = g.getAttribute('uv1'), N = m.skeleton.bones.map((b) => b.name), shin = N.map((n) => (n.startsWith('foot') ? N.indexOf(n.replace('foot', 'shin')) : -1));
-  for (let i = 0; i < si.count; i++) if (Math.floor(sl.getX(i) * 16) === 3) for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k); if (shin[b] >= 0 && sw.getComponent(i, k) > 0) si.setComponent(i, k, shin[b]); }
+/** Sleeves end on the forearm and trouser legs on the shin. Left to follow the hand or foot, their cuffs tear open when it bends. */
+function cuffs(m: THREE.SkinnedMesh, legs: boolean): void {
+  const g = m.geometry, si = g.getAttribute('skinIndex').clone(), sw = g.getAttribute('skinWeight'), sl = g.getAttribute('uv1'), N = m.skeleton.bones.map((b) => b.name);
+  const up = (from: string, to: string) => N.map((n) => (n.startsWith(from) ? N.indexOf(n.replace(from, to)) : -1)), shin = up('foot', 'shin'), fore = up('hand', 'forearm');
+  for (let i = 0; i < si.count; i++) {
+    const slot = Math.floor(sl.getX(i) * 16);
+    // the dark cuff of the glove sits inside the sleeve's end, so it goes with the sleeve
+    const to = slot === 3 && legs ? shin : slot === 1 || slot === 2 || slot === 4 ? fore : null;
+    if (to) for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k); if (to[b] >= 0 && sw.getComponent(i, k) > 0) si.setComponent(i, k, to[b]); }
+  }
   const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.getAttribute(k)); o.setAttribute('skinIndex', si); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
 }
 /** Trousers under a jacket are never seen, so they sit a little inside it. Otherwise a lifted thigh shows through the cloth. */
@@ -492,6 +499,26 @@ function under(m: THREE.SkinnedMesh): void {
     q.set([e.x, e.y, e.z], i * 3);
   }
   const o = new THREE.BufferGeometry(); for (const a in g.attributes) o.setAttribute(a, g.getAttribute(a)); o.setAttribute('position', new THREE.BufferAttribute(q, 3)); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
+}
+/** The glove's stiff cuff is drawn in round the wrist, so it stays inside the sleeve and does not cut through the cloth. */
+function tuck(m: THREE.SkinnedMesh): void {
+  const g = m.geometry, P = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), sl = g.getAttribute('uv1'), q = new Float32Array(P.count * 3), bind = m.bindMatrix, back = bind.clone().invert(), p = new THREE.Vector3(), w = new Float32Array(P.count * 2);
+  const at = (n: string) => new THREE.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[m.skeleton.bones.findIndex((b) => b.name.startsWith(n))].clone().invert());
+  const arms = ['L', 'R'].map((s) => { const hand = at(`hand${s}`) , axis = hand.clone().sub(at(`forearm${s}`)).normalize(); return { hand, axis, mid: new THREE.Vector3(), n: 0, bone: m.skeleton.bones.findIndex((b) => b.name.startsWith(`forearm${s}`)) }; });
+  const mine = (i: number) => { if (Math.floor(sl.getX(i) * 16) === 4) for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0.9) return arms.find((a) => a.bone === si.getComponent(i, k)); return undefined; };
+  const flat = (a: (typeof arms)[number]) => p.sub(a.hand).addScaledVector(a.axis, -p.dot(a.axis));
+  for (let i = 0; i < P.count; i++) { const a = mine(i); if (a) { p.fromBufferAttribute(P as THREE.BufferAttribute, i).applyMatrix4(bind); a.mid.add(flat(a)); a.n++; } }
+  for (const a of arms) if (a.n) a.mid.divideScalar(a.n);
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P as THREE.BufferAttribute, i); const a = mine(i);
+    if (a) { p.applyMatrix4(bind); const was = p.clone(), out = flat(a).sub(a.mid); p.copy(was).addScaledVector(out.clone(), -0.24).applyMatrix4(back); }
+    q.set([p.x, p.y, p.z], i * 3);
+    // the shade baked round the old cuff goes too: the second part of this pair fades it out near the wrist
+    p.applyMatrix4(bind); let near = 0;
+    for (const a of arms) { const d = p.clone().sub(a.hand), t = d.dot(a.axis); if (d.addScaledVector(a.axis, -t).length() < 0.13 && t < 0.05) near = Math.max(near, Math.min(1, Math.max(0, (t + 0.16) / 0.06))); }
+    w[i * 2] = sl.getX(i); w[i * 2 + 1] = near;
+  }
+  const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.getAttribute(k)); o.setAttribute('position', new THREE.BufferAttribute(q, 3)); o.setAttribute('uv1', new THREE.BufferAttribute(w, 2)); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
 }
 /** Just the pieces in the mask. */
 export function piece(g: THREE.BufferGeometry, mask: number): THREE.BufferGeometry {

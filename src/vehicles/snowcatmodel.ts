@@ -141,9 +141,11 @@ export class SnowcatModel implements MachineView {
     }
     for (const s of ['L', 'R']) for (let i = 0; i < 5; i++) this.road.push(this.find(`wheel_${s}${i}`));
     const at = (n: string) => this.find(n).position.toArray().map((v) => v * g) as [number, number, number];
+    // the driver sits left of the middle, so the post between the windows is not in the way
+    const seat = at('cam_cab'); seat[0] += 0.3 * g;
     this.views = [
       { name: 'Chase', kind: 'chase' },
-      { name: 'Cab', kind: 'cab', at: at('cam_cab'), yaw: 0, pitch: -0.17, fov: 72 },
+      { name: 'Cab', kind: 'cab', at: seat, yaw: 0, pitch: -0.17, fov: 72 },
       { name: 'Blade', kind: 'tool', at: at('cam_blade'), yaw: 0, pitch: -0.72, fov: 78 },
       ...(make.tiller ? [{ name: 'Tiller', kind: 'tool' as const, at: at('cam_tiller'), yaw: Math.PI, pitch: -0.56, fov: 74 }] : []),
       { name: 'Orbit', kind: 'orbit' },
@@ -203,9 +205,9 @@ export class SnowcatModel implements MachineView {
     needle('needle_rpm', p.rpm);
     needle('needle_temp', p.temp);
     needle('needle_fuel', p.fuel);
-    const w = p.wipers * 1.15;
-    turnWiper(this.find('wiper_L'), 0.404, 0.915, w);
-    turnWiper(this.find('wiper_R'), 0.404, 0.915, w);
+    // parked they lie low along the bottom of the glass, out of the driver's view
+    turnWiper(this.find('wiper_L'), 0.404, 0.915, p.wipers * 1.8 - 0.62);
+    turnWiper(this.find('wiper_R'), 0.404, 0.915, 1.12 - p.wipers * 1.8);
   }
 
   /** Road wheels, model left first, and how far each has swung up on its arm, metres. */

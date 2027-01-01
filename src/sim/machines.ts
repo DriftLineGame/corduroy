@@ -323,7 +323,7 @@ export abstract class Machine {
     return {
       id: this.id, p: b.p.toArray().map(r), q: b.q.toArray().map(r), travel: Array.from(this.travel, r),
       blade: { set: r(this.blade.set), goal: r(this.blade.goal), yaw: r(this.blade.yaw), load: r(this.blade.load) },
-      tiller: this.tiller?.on, lights: this.lights, fuel: r(this.fuel), view: this.view,
+      tiller: this.tiller?.on, lights: this.lights, fuel: r(this.fuel), view: this.view, ...(this.blower ? { chute: r(this.blower.chute) } : {}),
     };
   }
 
@@ -334,6 +334,7 @@ export abstract class Machine {
     s.travel.forEach((t, i) => { if (i < this.travel.length) this.travel[i] = t; });
     Object.assign(this.blade, s.blade);
     if (this.tiller) { this.tiller.on = !!s.tiller; this.tiller.drop = s.tiller ? 1 : 0; }
+    if (this.blower && Number.isFinite(s.chute)) this.blower.chute = s.chute!;
     this.lights = s.lights; this.fuel = s.fuel; this.view = s.view; this.hand = true;
     this.lastP.copy(b.p); this.loaded = true; this.bed = NaN;
   }

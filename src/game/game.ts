@@ -436,7 +436,7 @@ export class Game {
     }
     T.onGate = (ok) => { this.hud.flash(ok); if (ok) this.sound?.chime(1); else { this.sound?.thump(0.5); this.hud.toast('Missed the gate: 3 seconds added', 1.8); } };
     w.snow.markAll();
-    this.trial = T;
+    this.trial = T; this.pushed = false;
     this.enter();
     });
   }
@@ -448,7 +448,7 @@ export class Game {
     if (!T.done) T.update(dt, { x: p.x, z: p.z, speed: this.me?.speed ?? this.who?.sim.speed ?? 0, trailer: T.def.id === 'bay' ? { x: t.p.x, z: t.p.z, yaw: t.yaw } : null, drift: T.def.id === 'drift' && this.drift ? R.board.driftClear(this.drift) : 0, hurt: !!R.s.event });
     const hope = T.hope;
     this.hud.setTrial({ name: T.def.name, time: clockText(T.t), part: T.part, medal: hope?.medal ?? '', aim: hope ? `${hope.medal[0].toUpperCase()}${hope.medal.slice(1)} under ${clockText(hope.under)}` : 'Keep going, a finish still counts' });
-    this.hud.setTask(T.running ? (T.def.id === 'rescue' && this.hill.load ? 'Bring them down to the lodge, smoothly' : T.def.task) : `${T.def.task}. The clock starts when you move`);
+    this.hud.setTask(T.running ? (T.def.id === 'rescue' && this.hill.load ? 'Bring them down to the lodge, smoothly' : T.def.task) : `${T.def.task}. The clock starts when you ${T.def.use === 'ski' ? 'push off' : 'move'}`);
     if (!T.done) return;
     // a moment to see it, then the result
     if (!this.ended) { const m = medalFor(T.def, T.t); this.sound?.chime(m ? 5 - MEDALS.indexOf(m) : 1); if (this.settings.rumble) this.input.rumble(0.3, 0.6, 220); this.hud.flash(true); }
@@ -887,7 +887,7 @@ export class Game {
       const c = this.camera, e = new THREE.Euler().setFromQuaternion(c.quaternion, 'YXZ');
       this.fly.set([c.position.x, c.position.y + 0.6, c.position.z, e.y, e.x]);
     }
-    this.swap = { t: 0, to, then: put ? () => { const p = this.folk.all[-2 - to]; p.sim.place(put.x, put.z, put.yaw); p.settle(); this.lap.run = ''; } : undefined };
+    this.swap = { t: 0, to, then: put ? () => { const p = this.folk.all[-2 - to]; p.sim.place(put.x, put.z, to < -2 && from === -2 ? this.downhill(put.x, put.z, put.yaw) : put.yaw); p.settle(); this.lap.run = ''; } : undefined };
   }
   /** Where someone stands after leaving a machine or changing what is on their feet: right there. */
   private spotFrom(k: number): { x: number; z: number; yaw: number } | null {
@@ -895,6 +895,18 @@ export class Game {
     if (m) { const walls = this.ob.boxes(m.body.p.x, m.body.p.z, []); for (const o of this.machines) if (o !== m) walls.push(...o.solids()); const H = this.hill.haul, on = H.trailer.solids(); walls.push(...on); return door(m, (x, z) => this.ob.near(x, z, 4), walls, H.has(m.id) ? on : []); }
     const p = this.folk.all[-2 - k];
     return p ? { x: p.sim.p.x, z: p.sim.p.z, yaw: p.sim.facing } : null;
+  }
+  /** Which way skis point when they are put on: down the slope, or where you already face if it is flat. */
+  private downhill(x: number, z: number, yaw: number): number {
+    const s = this.world.snow, dx = s.height(x - 4, z) - s.height(x + 4, z), dz = s.height(x, z - 4) - s.height(x, z + 4);
+    const want = Math.hypot(dx, dz) < 0.3 ? yaw : Math.atan2(dx, dz);
+    // not into the machine you just climbed out of: the closest way to that with open snow ahead
+    for (let k = 0; k < 13; k++) for (const side of [1, -1]) {
+      const a = want + side * k * 0.25, sx = Math.sin(a), sz = Math.cos(a); let clear = true;
+      for (let d = 1; d <= 7 && clear; d += 1) { const px = x + sx * d, pz = z + sz * d; for (const m of this.machines) if (gap(m, px, pz) < 0.55) { clear = false; break; } if (clear && this.ob.blocked(px, s.height(px, pz) + 0.9, pz, 0.45)) clear = false; }
+      if (clear) return a;
+    }
+    return want;
   }
   /** Climb out, or step out of skis or bindings. Says why not when that is unsafe. */
   hopOff(): void {
@@ -1071,6 +1083,7 @@ export class Game {
   }
 
   /** Read the controls for someone on snow or on foot. */
+  private pushed = false;
   private ride(p: Person, ok: boolean): void {
     const i = this.input, pad = i.device === 'pad';
     if (!ok) return this.folk.still(p);
@@ -1083,6 +1096,8 @@ export class Game {
       return;
     }
     const s = p.ski!, c = s.controls;
+    // a start gate holds you on the slope until you push off
+    if (this.trial && !this.trial.running && !this.pushed) { if (i.throttle > 0.1 || i.held(Btn.Cross) || i.left.y < -0.5) this.pushed = true; else { s.v.set(0, 0, 0); return this.folk.still(p); } }
     if (!pad && s.air && !this.wasAir) this.flipLock = true;
     this.wasAir = s.air;
     if (Math.abs(i.left.y) < 0.2) this.flipLock = false;

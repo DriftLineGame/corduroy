@@ -245,6 +245,16 @@ export class Blade {
         wH[q] -= m; wS[q] = Math.max(0, wS[q] - m) || -0.05;
         wH[to] += m; wS[to] = Math.max(0, wS[to]) + m;
       }
+      // ---- spill: a plow only holds so much. What stands well over its top runs off both ends and is left in rows
+      if (s.scrape && moved > 0) for (let e = 0; e < n; e++) {
+        const q = act[e], u = wU[q], a = wA[q];
+        if (a < 0 || Math.abs(u) > half || wS[q] < 0.01) continue;
+        const over = wH[q] - (wB[q] + s.height * (1.05 + 0.15 * wet));
+        if (over <= 0) continue;
+        const m = Math.min(wS[q], over * 0.6), side = u < 0 ? -1 : 1, to = side * (half + 0.72 + Math.min(0.5, over)) - u, back2 = -0.25 - 0.3 * a;
+        wH[q] -= m; wS[q] = Math.max(0, wS[q] - m) || -0.05;
+        this.put(q, i0, j0, FineSnow.pos(i0 + (q % W)) + ex * to + nx * back2, FineSnow.pos(j0 + ((q / W) | 0)) + ez * to + nz * back2, m);
+      }
       // ---- flow: moving snow behaves like a thick liquid. Neighbours even out, which rounds off every ridge and corner
       const thin = 0.17 * (1 - 0.6 * wet + 0.25 * dry);
       if (moved > 0) {

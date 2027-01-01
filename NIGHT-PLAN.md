@@ -40,12 +40,12 @@ The terrain park and the second mountain already exist from v12.0. They are left
 - [ ] Full play-through with the simulated controller
 
 ## 7. Extras, only after 1 to 6
-- [ ] Critique loop with scores
-- [ ] Quicker or livelier trip back up
+- [x] Critique loop with scores
+- [x] Quicker or livelier trip back up
 - [x] Living mountain
-- [ ] Satisfying feedback
+- [x] Satisfying feedback
 - [x] Photo mode: focus, time of day, logo on the picture
-- [ ] Hints only when needed
+- [x] Hints only when needed
 
 ## Before stopping
 - [ ] All tests, an old save, the production build
@@ -56,3 +56,18 @@ The terrain park and the second mountain already exist from v12.0. They are left
 ## Log
 - Performance, same tour of plowing, grooming, swapping, opening and night: shaders built in the middle of play went from 59 to 0. Two causes built nearly the whole scene again: swapping machines (the lamps changed place in the scene), and every refresh of the sky light, which happens all day long. `tools/play/hitch.cjs` now checks for it.
 - Lamps that are off are no longer worked out for every pixel. Software drawing got about 4% faster; a real graphics chip could gain more or less, and that is not measured.
+
+## Critique, played as a new player
+
+Scores out of 10, from a controller-only run through the real new-game screen (about 10 minutes of play to the first finished run) and close-up pictures of each part. Sound is scored from how it is built and measured, not by ear.
+
+| Area | First score | What was wrong | What changed | Score now |
+|---|---|---|---|---|
+| First impression | 8 | The "Get out" sign sat over the first instruction | Sign gone, task moved to the top | 8.5 |
+| Driving | 6 | Truck carried a wall of snow taller than its hood; snowcat cab had a post and wipers across the view | Plow spills what it cannot hold into rows; driver sits left of the post; wipers park low | 8 |
+| Grooming | 7 | Fresh corduroy was hidden behind the tiller; nothing said where the run was; long drives back | New chase view, marker to the run, "Next stripe", before and after picture | 8.5 |
+| Skiing | 6 | Torn sleeve cuffs in first person; skis went on facing the machine | Cuffs rebuilt; skis point down the clearest way | 7 |
+| Visuals | 8 | The mountain stood still | Smoke, ravens, snow off branches, ridge plumes | 8.5 |
+| Sound | 6 | Quiet hill: no lift, nothing alive | Lift hum and rattle, owls at night, snow landing | 7 |
+| Menus | 8 | Map names overlapped | Names stack; settings in six sections | 8.5 |
+| Fun | 7 | No sense of finishing | Summary with grade, time and personal best | 8 |
