@@ -28,7 +28,7 @@ export class Person {
   private last = NaN;
   private plantT = 0; private plantSide = 1; private wasEdge = 0;
   private t = 0;
-  private roll = 0;
+  private lies = 1; private turned = 0; private sunk = 0;
   private readonly n = new THREE.Vector3(0, 1, 0);
   private readonly f = new THREE.Vector3(); private readonly r = new THREE.Vector3(); private readonly c = new THREE.Vector3();
   private readonly m = new THREE.Matrix4(); private readonly t1 = new THREE.Quaternion();
@@ -38,7 +38,7 @@ export class Person {
   get ski(): Skier | null { return this.id === 'foot' ? null : (this.sim as Skier); }
   get walker(): Walker | null { return this.id === 'foot' ? (this.sim as Walker) : null; }
   /** Forget easing, after being put somewhere else. */
-  settle(): void { this.sat = 0; this.pose.sit = 0; this.off = 0; this.last = NaN; this.fallen = this.roll = 0; this.rider.change(0); }
+  settle(): void { this.sat = 0; this.pose.sit = 0; this.off = 0; this.last = NaN; this.fallen = this.turned = this.sunk = this.pose.loose = 0; this.rider.change(0); }
 
   /** On the chairlift: 0 not, up to 1 when settled in the seat. */
   private sat = 0;
@@ -57,6 +57,13 @@ export class Person {
     } else if (this.walker) this.afoot(this.walker, dt); else this.riding(this.ski!, dt);
     this.rider.pose(p, dt);
     this.rider.root.updateMatrixWorld(true);
+    // after a fall the body rests on the snow: no arm, hip or helmet under it, and no gap beneath
+    if (this.fallen > 1e-3) {
+      const gap = this.rider.clear(this.w.snow), to = gap < 0 ? -gap : -gap * this.fallen * (1 - p.loose);
+      this.sunk = damp(this.sunk, to, gap + this.sunk < 0 ? 40 : 14, dt);
+      this.rider.root.position.y += this.sunk; this.mid.y += this.sunk * 0.5;
+      this.rider.root.updateMatrixWorld(true);
+    } else this.sunk = 0;
   }
 
   private afoot(s: Walker, dt: number): void {
@@ -98,11 +105,13 @@ export class Person {
       p.plant = this.plantSide * Math.sin(Math.min(1, this.plantT / 0.42) * Math.PI);
     }
 
-    // ---- crash: down fast, over and over, then up again
-    const goal = down < 0 ? 0 : smooth(0, 0.22, down) * (1 - smooth(2.05, 2.85, down));
-    this.fallen = down < 0 ? damp(this.fallen, 0, 9, dt) : goal;
-    p.fallen = this.fallen;
-    if (down >= 0) p.tumble = s.tumble;
+    // ---- crash: down onto the uphill side, over and over if it was fast, then knees under and up
+    const rolling = down >= 0 && s.tumble > 0 ? Math.min(1, Math.max(0, (this.turned === s.tumble ? 0 : (s.tumble - this.turned) / Math.max(dt, 1e-3)) / 7)) : 0;
+    this.turned = down >= 0 ? s.tumble : 0;
+    this.fallen = down < 0 ? damp(this.fallen, 0, 9, dt) : smooth(0, 0.3, down) * (1 - smooth(0.12, 0.92, s.rise));
+    p.fallen = this.fallen; p.tumble = s.tumble;
+    p.loose = damp(p.loose, rolling, 10, dt);
+    if (down >= 0) p.crouch = Math.max(p.crouch * (1 - this.fallen), 0.95 * Math.sin(Math.PI * smooth(0.05, 1, s.rise)));
 
     // ---- stand it on the snow
     const n = this.n.lerp(s.n, s.air ? 1 - Math.exp(-3 * dt) : 1 - Math.exp(-20 * dt)).normalize();
@@ -114,10 +123,10 @@ export class Person {
     // over the front for a front flip, whichever end leads
     if (Math.abs(s.flip) > 1e-3) rq.multiply(this.t1.setFromAxisAngle(LEFT, s.flip * way));
     if (this.fallen > 1e-3) {
-      const turns = down >= 0 ? smooth(0, 1.15, down) * Math.PI * 2 * (s.speed > 2 || this.roll ? 1 : 0) : 0;
-      if (down >= 0 && s.speed > 3) this.roll = 1;
-      rq.multiply(this.t1.setFromAxisAngle(FWD, this.fallen * 1.32 + turns)).multiply(this.t1.setFromAxisAngle(UP, this.fallen * p.tumble * 0.35));
-    } else this.roll = 0;
+      if (down >= 0) this.lies = s.lies;
+      // tip over sideways, then turn about the length of the body: forwards while rolling, settled back on a hip at the end
+      rq.multiply(this.t1.setFromAxisAngle(FWD, this.fallen * this.lies * 1.34)).multiply(this.t1.setFromAxisAngle(UP, this.lies * ((board ? 0.12 : 0.55) * this.fallen - s.tumble)));
+    }
     // turn about the middle of the body, and lay it on the snow rather than through it
     const flat = this.fallen > 0 ? Math.abs(this.c.set(0, 1, 0).applyQuaternion(rq).dot(n)) : 1;
     const h = 0.82 * flat + 0.27 * (1 - flat);

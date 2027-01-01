@@ -1142,7 +1142,7 @@ export class Game {
     const s = p.ski!, buzz = (a: number, b: number, ms: number) => { if (this.settings.rumble) this.input.rumble(Math.min(1, a), Math.min(1, b), ms); };
     if (e.type === 'land') { this.sound?.thump(e.force * 0.7); buzz(e.force * 0.8, e.force * 0.5, 140); this.puff(s.p, 6 + e.force * 26, 0.6 + e.force * 1.6, s.v); }
     if (e.type === 'bump' && e.force > 0.35) { this.sound?.thump(e.force * 0.35); buzz(e.force * 0.4, 0.2, 90); }
-    if (e.type === 'crash') { this.sound?.thump(0.8 + e.force * 0.4); buzz(0.9, 0.7, 320); this.puff(s.p, 46, 2.2, s.v); this.lap.run = ''; }
+    if (e.type === 'crash') { this.sound?.thump(0.8 + e.force * 0.4); buzz(0.9, 0.7, 320); this.puff(s.p, 46, 2.2, s.v); this.lap.run = ''; if (e.why) this.hud.toast(e.why, 2.2); }
     if (e.type === 'trick' && e.trick) {
       const t = e.trick;
       this.hud.toast(`${t.name}, ${t.points} points${t.clean ? ', clean landing' : ''}`, 3.2);

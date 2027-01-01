@@ -77,7 +77,7 @@ export interface SkiControls {
   stop: boolean;
 }
 export interface Trick { name: string; points: number; clean: boolean; air: number }
-export interface SkiEvent { type: 'jump' | 'land' | 'trick' | 'crash' | 'up' | 'bump'; force: number; trick?: Trick }
+export interface SkiEvent { type: 'jump' | 'land' | 'trick' | 'crash' | 'up' | 'bump'; force: number; trick?: Trick; why?: string }
 
 /**
  * A skier or snowboarder on the real snow surface. Gravity pulls down the hill, edges bend the path as hard as the
@@ -109,6 +109,11 @@ export class Skier {
   /** Seconds since a crash began, or -1. */
   down = -1;
   tumble = 0;
+  /** Which way the head lies after a fall: 1 is to the left of the way faced. Always uphill. */
+  lies = 1;
+  /** Getting up again, 0 to 1. */
+  rise = 0;
+  private rolls = 0;
   /** Sideways slide, m/s, and how hard the snow is being cut, 0 to 1. */
   skid = 0; cut = 0;
   readonly feel: Feel = { name: 'Packed snow', grip: 1, drag: 0.04, soft: 0, ice: 0, groomed: 0, rough: 0, depth: 0 };
@@ -270,7 +275,7 @@ export class Skier {
     this.cut = clamp((Math.abs(turn) * speed) / 14 + this.skid / 5, 0, 1) * smooth(1, 5, speed);
     // too fast and turned too hard: the skis start to slap and let go
     if (speed > S.wild && Math.abs(c.steer) > 0.92 && F.grip > 0.5 && carve * speed > hold * 1.6) this.wobble += dt * (speed - S.wild) * 0.5; else this.wobble = Math.max(0, this.wobble - dt);
-    if (this.wobble > 2.2) { this.crash(0.7); return; }
+    if (this.wobble > 2.2) { this.crash(0.7, 'Caught an edge'); return; }
 
     // ---- move, and stay on the snow unless it drops away
     this.p.addScaledVector(v, dt);
@@ -394,7 +399,7 @@ export class Skier {
     this.events.push({ type: 'land', force: Math.min(1, hit / 7) });
     this.heading = point;
     if (Math.abs(off) > PI / 2) { this.heading += PI; this.switched = !this.switched; }
-    if (over > 1.2 || side > 1.25 || hit > 13) { this.spin = this.flip = 0; return this.crash(Math.min(1, 0.5 + hit / 12)); }
+    if (over > 1.2 || side > 1.25 || hit > 13) { this.spin = this.flip = 0; return this.crash(Math.min(1, 0.5 + hit / 12), over > 1.2 ? 'Did not come all the way round' : side > 1.25 ? 'Landed sideways' : 'Landed too hard'); }
     const clean = over < 0.4 && side < 0.35 && hit < 8.5;
     if (!clean) v.multiplyScalar(0.82);
     this.trick(turns, flips, grabbed, air, clean);
@@ -413,33 +418,46 @@ export class Skier {
     this.events.push({ type: 'trick', force: 0, trick: { name: name[0].toUpperCase() + name.slice(1), points: Math.round((points * (clean ? 1.5 : 0.7)) / 10) * 10, clean, air } });
   }
 
-  crash(force: number): void {
+  crash(force: number, why = 'Fell'): void {
     if (this.down >= 0) return;
-    this.down = 0; this.air = false; this.halt = this.charge = this.wobble = this.grab = 0;
+    const flat = Math.hypot(this.v.x, this.v.z);
+    // slow falls tip over onto a hip; fast ones go over and over
+    this.rolls = flat > 15 ? 2 : flat > 7.5 || (flat > 4 && force > 0.8) ? 1 : 0;
+    this.down = 0; this.tumble = this.rise = 0; this.air = false; this.halt = this.charge = this.wobble = this.grab = this.spin = this.flip = 0;
+    if (this.switched) { this.heading += PI; this.switched = false; }
+    this.normal(0.3);
+    const a = this.across(), up = -(this.n.x * Math.cos(a) - this.n.z * Math.sin(a));
+    this.lies = this.n.y < 0.9985 ? (up > 0 ? -1 : 1) : this.edge > 0 ? 1 : -1;
     this.v.multiplyScalar(0.72);
-    this.v.y += 0.9 + force;
+    this.v.y += 0.5 + this.rolls * 0.7 * force;
     this.p.y += 0.03;
-    this.events.push({ type: 'crash', force });
+    this.events.push({ type: 'crash', force, why });
   }
-  /** Tumble, slide to a stop, get up facing across the hill. */
+  /** The heading across the slope that is nearest the way they face now. */
+  private across(): number {
+    if (this.n.y > 0.9985) return this.heading;
+    const a = Math.atan2(this.n.x, this.n.z);
+    return a + Math.sign(angDiff(this.heading, a) || 1) * PI * 0.5;
+  }
+  /** Go down, roll if it was fast, slide to a stop on one side with the skis swinging below, and get up across the hill. */
   private fallen(dt: number): void {
     const v = this.v;
     this.down += dt;
     v.y -= G * dt;
     this.p.addScaledVector(v, dt);
-    const g = this.ground(this.p.x, this.p.z), flat = Math.hypot(v.x, v.z);
-    this.tumble += dt * Math.min(9, 2 + flat * 0.8) * (this.down < 1.9 ? 1 : 0);
+    const g = this.ground(this.p.x, this.p.z), long = 0.45 + 0.4 * this.rolls, t = Math.min(1, Math.max(0, this.down - 0.08) / long);
+    this.tumble = this.rolls * 2 * PI * t * (1.6 - 0.6 * t);
     if (this.p.y <= g) {
       this.p.y = g; this.normal(0.3);
       const into = v.dot(this.n);
       if (into < 0) v.addScaledVector(this.n, -into);
       const s = v.length();
-      v.multiplyScalar(Math.max(0, s - (this.feel.ice > 0.5 ? 3.5 : 6.5) * dt) / Math.max(s, 1e-6));
+      v.multiplyScalar(Math.max(0, s - (this.feel.ice > 0.5 ? 3.5 : 6.5) * (1 + this.rise * 2) * dt) / Math.max(s, 1e-6));
     }
-    if (this.down < 2.9) return;
-    this.down = -1; this.tumble = 0; this.v.set(0, 0, 0); this.switched = false;
-    // across the slope, on the side they were already facing
-    if (this.n.y < 0.9985) { const a = Math.atan2(this.n.x, this.n.z); this.heading = a + Math.sign(angDiff(this.heading, a) || 1) * PI * 0.5; }
+    if (t >= 1 || !this.rolls) { const d = angDiff(this.across(), this.heading); this.heading += Math.sign(d) * Math.min(Math.abs(d), 2.6 * dt); }
+    if (this.down > 1.6 && (v.length() < 1.2 || this.down > 2.2)) this.rise = Math.min(1, this.rise + dt / 0.95);
+    if (this.rise < 1) return;
+    this.down = -1; this.tumble = this.rise = 0; this.v.set(0, 0, 0); this.heading = this.across();
     this.p.y = this.ground(this.p.x, this.p.z);
     this.events.push({ type: 'up', force: 0 });
   }
@@ -506,7 +524,7 @@ export class Skier {
     if (vn >= 0) return;
     const hard = -vn > 6 && this.down < 0;
     this.v.x -= nx * vn * (hard ? 1.35 : 1); this.v.z -= nz * vn * (hard ? 1.35 : 1);
-    if (hard) this.crash(Math.min(1, -vn / 14)); else if (-vn > 1) this.events.push({ type: 'bump', force: -vn / 6 });
+    if (hard) this.crash(Math.min(1, -vn / 14), 'Hit something solid'); else if (-vn > 1) this.events.push({ type: 'bump', force: -vn / 6 });
   }
 
   save(): PersonState { return { id: this.kind, p: [this.p.x, this.p.z].map((v) => Math.round(v * 100) / 100), heading: Math.round(this.facing * 1e4) / 1e4, view: this.view }; }

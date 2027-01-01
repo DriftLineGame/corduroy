@@ -1,5 +1,16 @@
 # Changelog
 
+## 15.4
+
+- **Falls look like falls.** A slow fall tips you onto your uphill hip. A fast one rolls you over once or twice. You slide to a stop with your skis below you, get your knees under you and stand up across the hill. Arms, hips and helmet stay on top of the snow the whole time.
+- The screen says why you fell, such as "Caught an edge" or "Landed sideways".
+
+## 15.3
+
+- **People are rebuilt.** Everyone wears a helmet or hat that fits, big goggles and a neck warmer over the nose, so nobody has a bare, staring face. Jackets and trousers are closed at every end, so you can't see into them, and padded gloves reach over the sleeves.
+- **Looking down in first person** shows a whole jacket, sleeves and gloves instead of a torn collar.
+- Guests wear the same clothes in many more colors, with hats, pom-poms, braids, packs and long coats.
+
 ## 15.2
 
 - **Machines dig in instead of sliding.** When the snowcat or a truck starts to slip sideways, it shoves up snow beside its tracks or tires, moves a little, then catches. Across a 25 degree slope the snowcat used to slip 23 m; now it is about 30 cm. Ice still slides.

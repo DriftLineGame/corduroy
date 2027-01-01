@@ -1,4 +1,4 @@
-"""Skier and snowboarder: CC0 human body, cloth-simulated outerwear, modelled gear, one skinned mesh.
+"""Skier and snowboarder: CC0 human face and hands, tailored outerwear, modelled gear, one skinned mesh.
 
 blender -b --factory-startup --python rider.py -- skier|boarder [review DIR] [bake] [size N]
 Every surface carries a palette slot in its second UV set, so one mesh can wear any colours.
@@ -14,7 +14,7 @@ BOARD = KIND == 'boarder'
 SRC = os.environ.get('HUMAN_BLEND', os.path.join(CACHE, 'human_base_meshes_bundle.blend'))
 SLOTS = ['skin', 'jacketA', 'jacketB', 'pants', 'trim', 'glove', 'helmet', 'lens', 'frame', 'boot', 'bootB', 'metal', 'gearA', 'gearB', 'dark', 'base']
 S = {n: i for i, n in enumerate(SLOTS)}
-LOOK = dict(skin='#c48f70', jacketA='#1f6f8b', jacketB='#e8b23a', pants='#2a2f38', trim='#15171a', glove='#24262a', helmet='#e9e6df', lens='#d9772e', frame='#17191c',
+LOOK = dict(skin='#2c3a48', jacketA='#1f6f8b', jacketB='#e8b23a', pants='#2a2f38', trim='#15171a', glove='#24262a', helmet='#e9e6df', lens='#d9772e', frame='#17191c',
             boot='#33373d', bootB='#c9472a', metal='#a9adb1', gearA='#c8402a', gearB='#f0ece2', dark='#141517', base='#1a1b1d')
 if BOARD:
     LOOK.update(jacketA='#a8443a', jacketB='#33404f', pants='#8a7a5c', helmet='#2c3036', lens='#4aa3a8', boot='#4a4038', bootB='#20201f', gearA='#e0b84a', gearB='#2f5a63')
@@ -175,141 +175,140 @@ def arm_t(p):
     return t1 if d1 < d2 else 1 + t2 * 1.4
 
 
-HEM = (.77 if not BOARD else .70) * kz + LIFTZ
-CUFF = 2.02
-
-
-def in_jacket(p):
-    t = arm_t(p)
-    if t is not None:
-        return t < CUFF
-    return p.z > HEM and p.z < 1.452 * kz + LIFTZ and not (abs(p.x) > .26 and p.z < 1.0)
-
-
-def jacket_off(p):
-    t = arm_t(p)
-    if t is not None:
-        return .026 + .010 * math.sin(min(t, 2) * math.pi / 2) + (.012 if BOARD else 0)
-    n = smoothstep(1.36, 1.44, p.z - LIFTZ)
-    return (.036 if BOARD else .028) * (1 - n) + .022 * n + .016 * smoothstep(1.05, .8, p.z)
-
-
 def smoothstep(a, b, x):
     t = max(0, min(1, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
 
 
-ANK = (.13 if BOARD else .16) + LIFTZ
+HEM = (.800 if not BOARD else .775) * kz + LIFTZ
+ANK = (.155 if not BOARD else .125) + LIFTZ
+TOP = 1.452 * kz + LIFTZ
 
 
-def in_pants(p):
-    return ANK < p.z < 1.0 * kz + LIFTZ and not (abs(p.x) > .235 * kx)
+def waist(z, off):
+    """Middle and half sizes of the trunk at a height, arms left out, with room for the clothes."""
+    near = [v.co for v in body.data.vertices if abs(v.co.z - z) < .022 and abs(v.co.x) < .185 * kx and arm_t(v.co) is None]
+    xs_, ys_ = [abs(c.x) for c in near], [c.y for c in near]
+    return Vector((0, (min(ys_) + max(ys_)) / 2, z)), max(xs_) + off, (max(ys_) - min(ys_)) / 2 + off
 
 
-def pants_off(p):
-    z = p.z - LIFTZ
-    return (.030 if BOARD else .022) + .034 * smoothstep(.55, .15, z) + .006 * smoothstep(.5, .7, z)
+def rings(rows, nu=40, exp=2.35):
+    """Closed tube through rows of (centre, half width, half depth, axis)."""
+    vs, fs = [], []
+    for c, hw_, hd, ax in rows:
+        ax = ax.normalized()
+        x_ = Vector((1, 0, 0)) - ax * ax.x
+        x_.normalize()
+        y_ = ax.cross(x_)
+        for i in range(nu):
+            a = 2 * math.pi * i / nu
+            co, si = math.cos(a), math.sin(a)
+            vs.append(c + x_ * hw_ * abs(co) ** (2 / exp) * (1 if co > 0 else -1) + y_ * hd * abs(si) ** (2 / exp) * (1 if si > 0 else -1))
+    n = len(rows)
+    fs = [(j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(n - 1) for i in range(nu)]
+    fs += [tuple(range(nu - 1, -1, -1)), tuple(range((n - 1) * nu, n * nu))]
+    return vs, fs
 
 
+def along(pts, n):
+    """Even steps along a smooth line through (point, radius) pairs."""
+    out = []
+    for k in range(len(pts) - 1):
+        p0, p1, p2, p3 = pts[max(k - 1, 0)], pts[k], pts[k + 1], pts[min(k + 2, len(pts) - 1)]
+        for i in range(n):
+            t = i / n
+            f = lambda a_, b_, c_, d_: .5 * ((2 * b_) + (c_ - a_) * t + (2 * a_ - 5 * b_ + 4 * c_ - d_) * t * t + (3 * b_ - a_ - 3 * c_ + d_) * t ** 3)
+            out.append((f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])))
+    out.append(pts[-1])
+    return out
 
 
-def snap_j(p):
-    t = arm_t(p)
-    if t is not None and t > 1.5:
-        s_ = 1 if p.x > 0 else -1
-        ax = (side(WR, s_) - side(EL, s_)).normalized()
-        c = side(WR, s_) + ax * .004
-        return p - ax * (p - c).dot(ax)
-    if p.z < 1.0:
-        return Vector((p.x, p.y, HEM))
-    return Vector((p.x, p.y, 1.447 * kz + LIFTZ - .10 * (p.y - .02)))
+def limb(pts, n=8, nu=28):
+    L = along(pts, n)
+    return rings([(c, r, r, (L[min(i + 1, len(L) - 1)][0] - L[max(i - 1, 0)][0])) for i, (c, r) in enumerate(L)], nu, 2.1)
 
 
-jacket = garment('jacket', in_jacket, jacket_off, snap=snap_j)
-pants = garment('pants', in_pants, pants_off, snap=lambda p: Vector((p.x, p.y, ANK if p.z < .5 else 1.0 * kz + LIFTZ)))
-
-# proxy boots so the pant legs drape over something solid
-prox = []
-for s in (1, -1):
-    c = side(JT['foot'], s)
-    o = lathe([(.0, 0), (.088, 0), (.088, .16), (.084, .30), (.06, .36), (0, .37)], (c.x, -(c.y - .012), .0), (0, .05, 1), None, None, 20)
-    prox.append(o)
-
-
-def drape(o, pin_fn, frames, grow, pressure=0.0, thick=.010, stiff=8):
-    vg = o.vertex_groups.new(name='pin')
-    for v in o.data.vertices:
-        w = pin_fn(v.co)
-        if w > 0:
-            vg.add([v.index], w, 'REPLACE')
-    c = o.modifiers.new('cloth', 'CLOTH')
-    st = c.settings
-    st.quality = 7
-    st.mass = .25
-    st.tension_stiffness = stiff
-    st.compression_stiffness = stiff
-    st.shear_stiffness = 4
-    st.bending_stiffness = .35
-    st.air_damping = 2
-    st.vertex_group_mass = 'pin'
-    st.pin_stiffness = 2
-    st.shrink_min = -grow
-    if pressure:
-        st.use_pressure = True
-        st.uniform_pressure_force = pressure
-    c.collision_settings.distance_min = .004
-    c.collision_settings.collision_quality = 3
-    c.point_cache.frame_start = 1
-    c.point_cache.frame_end = frames
-    t0 = time.time()
-    for f in range(1, frames + 1):
-        sc.frame_set(f)
-    bpy.context.view_layer.update()
-    ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    me = bpy.data.meshes.new_from_object(ev)
-    o.modifiers.clear()
-    old = o.data
-    o.data = me
-    print('CLOTH', o.name, len(me.vertices), f'{time.time() - t0:.0f}s', flush=True)
-    sc.frame_set(1)
+def sew(name, shapes, voxel, relax, press):
+    """Melt closed shapes into one piece of clothing, relax the seams, then press folds into it along its surface."""
+    vs, fs = [], []
+    for v_, f_ in shapes:
+        k = len(vs)
+        vs += v_
+        fs += [tuple(i + k for i in q) for q in f_]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in vs], [], fs)
+    o = link(bpy.data.objects.new(name, me))
+    bm = bmesh.new(); bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    active(o)
+    m = o.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; m.use_smooth_shade = True
+    bpy.ops.object.modifier_apply(modifier='r')
+    m = o.modifiers.new('s', 'SMOOTH'); m.factor = .5; m.iterations = relax
+    bpy.ops.object.modifier_apply(modifier='s')
+    me = o.data
+    new = [v.co + v.normal * press(v.co, v.normal) for v in me.vertices]
+    for v, c in zip(me.vertices, new):
+        v.co = c
+    return o
 
 
-body.modifiers['Armature'].show_viewport = False
-for o in [body] + prox:
-    m = o.modifiers.new('col', 'COLLISION')
-    o.collision.thickness_outer = .008
-    o.collision.cloth_friction = 12
+from mathutils import noise as mnoise
 
 
-def near_edge(a, b, x):
-    return max(0, min(1, 1 - abs(x - a) / b))
+def fold(p, sx, sz, seed):
+    return mnoise.noise(Vector((p.x * sx + seed, p.y * sx, p.z * sz + seed * 1.7)))
 
 
-def pin_j(p):
+def press_j(p, n):
     t = arm_t(p)
     if t is not None:
-        return .9 if t > 1.93 else 0
-    if p.z > 1.40 * kz + LIFTZ:
-        return .95
-    return .85 if p.z < HEM + .025 else 0
+        puff = 0 if BOARD else .0045 * (abs(math.sin(t * math.pi * 2.6)) ** .6 - .6)
+        bend = math.exp(-((t - 1) / .22) ** 2)
+        return puff + (.0045 + .005 * bend) * fold(p, 9, 26, 3.1)
+    z = (p.z - LIFTZ) / kz
+    puff = 0 if BOARD else .0060 * (abs(math.sin((z - .745) * math.pi / .094)) ** .6 - .6) * smoothstep(1.42, 1.36, z)
+    return puff + (.0055 + (.004 if BOARD else 0)) * fold(p, 7, 17, 7.7) * smoothstep(1.47, 1.40, z)
 
 
-def pin_p(p):
-    return 1 if p.z > .93 * kz + LIFTZ else (.6 if p.z < ANK + .02 else 0)
+def press_p(p, n):
+    z = p.z - LIFTZ
+    knee = math.exp(-((z - .47) / .09) ** 2)
+    stack = smoothstep(.34, .16, z)
+    return (.005 + .005 * knee) * fold(p, 9, 18, 1.3) + .0045 * stack * math.sin(z * 120 + 1.2 * fold(p, 4, 2, 9))
 
 
-drape(pants, pin_p, 34, .055 if BOARD else .045)
-prox_p = pants.modifiers.new('col', 'COLLISION')
-pants.collision.thickness_outer = .004
-drape(jacket, pin_j, 38, .075 if BOARD else .062, pressure=.6)
-pants.modifiers.clear()
-for o in [body] + prox:
-    for m in list(o.modifiers):
-        if m.type == 'COLLISION':
-            o.modifiers.remove(m)
-for o in prox:
-    bpy.data.objects.remove(o)
-body.modifiers['Armature'].show_viewport = True
+bag = .007 if BOARD else 0
+trunk = []
+for z, off in ((.66, .044), (.74, .044), (.82, .043), (.90, .041), (.98, .038), (1.06, .038), (1.14, .037), (1.22, .035), (1.30, .030)):
+    z = z * kz + LIFTZ
+    c, w_, d_ = waist(max(z, .84 * kz + LIFTZ), off + bag)
+    c.z = z
+    trunk.append([c, min(w_, .215 * kx + bag), d_, Vector((0, 0, 1))])
+# evened out from ring to ring, so nothing bulges or pinches
+for _ in range(3):
+    w2 = [(trunk[max(i - 1, 0)][1] + 2 * r[1] + trunk[min(i + 1, len(trunk) - 1)][1]) / 4 for i, r in enumerate(trunk)]
+    d2 = [(trunk[max(i - 1, 0)][2] + 2 * r[2] + trunk[min(i + 1, len(trunk) - 1)][2]) / 4 for i, r in enumerate(trunk)]
+    y2 = [(trunk[max(i - 1, 0)][0].y + 2 * r[0].y + trunk[min(i + 1, len(trunk) - 1)][0].y) / 4 for i, r in enumerate(trunk)]
+    for r, w_, d_, y_ in zip(trunk, w2, d2, y2):
+        r[1], r[2], r[0].y = w_, d_, y_
+for z, w_, d_, y_ in ((1.355, .150, .104, .012), (1.395, .098, .090, .014), (1.43, .084, .088, .004), (1.50, .081, .088, -.006)):
+    trunk.append([Vector((0, y_, z * kz + LIFTZ)), w_ * kx + bag * .3, d_ + bag * .3, Vector((0, -.12, 1))])
+shapes = [rings([tuple(r) for r in trunk], 48)]
+for sx in (1, -1):
+    ax_ = (WR - EL).normalized()
+    pts = [(J(.055, .016, 1.325), .070), (J(.135, .014, 1.325), .076), (SH.lerp(EL, .18), .074), (SH.lerp(EL, .62), .068), (EL, .066), (EL.lerp(WR, .5), .062), (WR - ax_ * .01, .056), (WR + ax_ * .05, .055)]
+    shapes.append(limb([(side(p, sx), r + bag * .45) for p, r in pts]))
+jacket = sew('jacket', shapes, .0085, 18, press_j)
+
+shapes = []
+c, w_, d_ = waist(.90 * kz + LIFTZ, .016)
+shapes.append(rings([(Vector((0, c.y, z * kz + LIFTZ)), w_ * k, d_ * k, Vector((0, 0, 1))) for z, k in ((.825, .80), (.86, .96), (.90, 1), (.96, .99), (1.02, .94))], 40))
+for sx in (1, -1):
+    wide = .006 if BOARD else 0
+    pts = [(J(.092, .004, .90), .086), (J(.100, .002, .78), .098 + wide), (J(.118, .006, .62), .090 + wide), (J(.135, .004, .475), .083 + wide), (J(.153, .026, .33), .086 + wide), (J(.168, .040, .20), .095 + wide), (Vector((JT['foot'].x, .040, ANK - .05)), .100 + wide)]
+    shapes.append(limb([(side(p, sx), r) for p, r in pts]))
+pants = sew('pants', shapes, .0085, 8, press_p)
 
 
 def slot_by(o, fn, slots):
@@ -321,22 +320,8 @@ def slot_by(o, fn, slots):
         p.use_smooth = True
 
 
-def rim(o, thick=.006):
-    """Turn garment openings into real hems."""
-    active(o)
-    m = o.modifiers.new('sol', 'SOLIDIFY')
-    m.thickness = thick
-    m.offset = -1
-    m.use_rim_only = True
-    bpy.ops.object.modifier_apply(modifier='sol')
-
-
 def jacket_slot(p):
-    t = arm_t(p)
-    if t is None:
-        return 'jacketB' if p.z > YZ else 'jacketA'
-    q = Vector((abs(p.x), p.y, p.z))
-    return 'jacketB' if (q - AY).dot(EL - SH) < 0 else 'jacketA'
+    return 'jacketB' if p.z > YZ else 'jacketA'
 
 
 def reduce(o, tgt):
@@ -349,24 +334,51 @@ def reduce(o, tgt):
     bpy.ops.object.modifier_apply(modifier='d')
 
 
-reduce(jacket, 12500)
-reduce(pants, 8200)
-YZ = (1.255 if BOARD else 1.225) * kz + LIFTZ
-AY = SH.lerp(EL, .30 if BOARD else .42)
+def hem(o, at, out, mine, dark, lip=.012, deep=.045, tight=.90):
+    """Cut a garment off square and close the end: a turned hem, then a dark lining a little way up. Nothing can ever be seen through."""
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    fs = [f for f in bm.faces if mine(f.calc_center_median())]
+    geom = list(set(fs) | {e for f in fs for e in f.edges} | {v for f in fs for v in f.verts})
+    r = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=at, plane_no=out, dist=.0005, clear_outer=True)
+    edges = [e for e in r['geom_cut'] if isinstance(e, bmesh.types.BMEdge) and e.is_boundary]
+    vs = {v for e in edges for v in e.verts}
+    mid = sum((v.co for v in vs), Vector()) / len(vs)
+    for k, (move, squeeze, slot) in enumerate(((0, 1 - lip / .09, None), (-.012, 1 - lip / .05, None), (-deep, tight, dark))):
+        ex = bmesh.ops.extrude_edge_only(bm, edges=edges)['geom']
+        edges = [e for e in ex if isinstance(e, bmesh.types.BMEdge) and all(v in ex for v in e.verts)]
+        edges = [e for e in edges if len(e.link_faces) == 1]
+        for v in {v for e in edges for v in e.verts}:
+            f = v.co - mid
+            lift = f.dot(out)
+            v.co = mid + (f - out * lift) * squeeze + out * (lift * 0 + move)
+        if slot is not None:
+            for f in ex:
+                if isinstance(f, bmesh.types.BMFace):
+                    f.material_index = slot
+    for f in bmesh.ops.edgeloop_fill(bm, edges=edges)['faces']:
+        f.material_index = dark
+        f.smooth = False
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(o.data); bm.free()
+
+
+reduce(jacket, 11000)
+reduce(pants, 7000)
+YZ = (1.305 if BOARD else 1.300) * kz + LIFTZ
 bm = bmesh.new(); bm.from_mesh(jacket.data)
-dn = (EL - SH).normalized()
-for sx in (1, -1):
-    n_ = Vector((dn.x * sx, dn.y, dn.z))
-    g_ = [f for f in bm.faces if (arm_t(f.calc_center_median()) is not None) and f.calc_center_median().x * sx > 0]
-    gg = set(g_) | {e for f in g_ for e in f.edges} | {v for f in g_ for v in f.verts}
-    bmesh.ops.bisect_plane(bm, geom=list(gg), plane_co=side(AY, sx), plane_no=n_, dist=.0008)
-g_ = [f for f in bm.faces if arm_t(f.calc_center_median()) is None]
-gg = set(g_) | {e for f in g_ for e in f.edges} | {v for f in g_ for v in f.verts}
-bmesh.ops.bisect_plane(bm, geom=list(gg), plane_co=Vector((0, 0, YZ)), plane_no=Vector((0, 0, 1)), dist=.0008)
+# one straight line right round the body and both sleeves
+bmesh.ops.bisect_plane(bm, geom=bm.faces[:] + bm.edges[:] + bm.verts[:], plane_co=Vector((0, 0, YZ)), plane_no=Vector((0, 0, 1)), dist=.0008)
 bm.to_mesh(jacket.data); bm.free()
-slot_by(jacket, jacket_slot, ['jacketA', 'jacketB'])
-slot_by(pants, lambda p: 'pants', ['pants'])
-rim(jacket); rim(pants)
+slot_by(jacket, jacket_slot, ['jacketA', 'jacketB', 'dark'])
+slot_by(pants, lambda p: 'pants', ['pants', 'dark'])
+hem(jacket, Vector((0, 0, HEM)), Vector((0, 0, -1)), lambda p: p.z < .95 and abs(p.x) < .27 and arm_t(p) is None, 2, .016, .050, .88)
+hem(jacket, Vector((0, -.006, TOP)), Vector((0, -.16, 1)).normalized(), lambda p: p.z > 1.36 * kz + LIFTZ and abs(p.x) < .12, 1, .010, .030, .90)
+for sx in (1, -1):
+    ax_ = (side(WR, sx) - side(EL, sx)).normalized()
+    hem(jacket, side(WR, sx) - ax_ * .026, ax_, lambda p: p.x * sx > .24 * kx and p.z < 1.08, 2, .010, .030, .86)
+    hem(pants, Vector((0, 0, ANK)), Vector((0, 0, -1)), lambda p: p.x * sx > 0 and p.z < .5, 1, .012, .022, .78)
+print('CLOTHES', tris([jacket]), tris([pants]), 'open edges', [sum(1 for e in o.data.edges if 0) for o in (jacket,)], flush=True)
 
 
 # ---------------------------------------------------------------- weights
@@ -433,8 +445,53 @@ def skin_from_body(o, soft=8):
             o.vertex_groups[k].add([i], x / s, 'REPLACE')
 
 
+def steer(o, fn):
+    """Put weights worked out by hand over the ones copied from the body: fn gives (share, {bone: weight}) or None."""
+    for v in o.data.vertices:
+        r = fn(v.co)
+        if not r or r[0] <= 0:
+            continue
+        k, mine = r
+        w = {names[g.group]: g.weight * (1 - k) for g in v.groups}
+        for n, x in mine.items():
+            w[n] = w.get(n, 0) + x * k
+        top = sorted(w.items(), key=lambda t: -t[1])[:4]
+        t_ = sum(x for _, x in top)
+        for g in [g.group for g in v.groups]:
+            o.vertex_groups[g].remove([v.index])
+        for n, x in top:
+            if x > .002:
+                o.vertex_groups[n].add([v.index], x / t_, 'REPLACE')
+
+
+def drape_j(p):
+    t = arm_t(p)
+    if t is not None:
+        s_ = '.L' if p.x > 0 else '.R'
+        return (smoothstep(1.25, 1.6, t), {'forearm' + s_: 1}) if t > 1.25 else None
+    z = (p.z - LIFTZ) / kz
+    if z > 1.36:
+        k = smoothstep(1.38, 1.46, z) * .22
+        return smoothstep(1.36, 1.40, z), {'neck': k, 'chest': 1 - k}
+    if z < 1.04:
+        # the skirt hangs from the hips and is only nudged by the legs under it
+        k = .55 * smoothstep(.92, .74, z)
+        q = smoothstep(-.06, .06, p.x)
+        up = smoothstep(.94, 1.04, z)
+        return smoothstep(1.04, .96, z), {'hips': (1 - k) * (1 - up), 'spine': up, 'thigh.L': k * q, 'thigh.R': k * (1 - q)}
+    return None
+
+
+def drape_p(p):
+    s_ = '.L' if p.x > 0 else '.R'
+    z = p.z - LIFTZ
+    return (1, {'shin' + s_: 1}) if z < .33 else None
+
+
 skin_from_body(jacket)
 skin_from_body(pants)
+steer(jacket, drape_j)
+steer(pants, drape_p)
 PIECES = [jacket, pants]
 
 
@@ -460,20 +517,36 @@ def grid(fn, nu, nv, m, closed_u=False, thick=0.0, bone=None, name='grid', smoot
     return add(o, bone) if bone is not None else o
 
 
-# ---------------------------------------------------------------- head: skin, helmet, goggles
-face = body.copy()
-face.data = body.data.copy()
-link(face)
-bm = bmesh.new(); bm.from_mesh(face.data)
-bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < 1.385 * kz + LIFTZ or f.calc_center_median().z > 1.665 * kz + LIFTZ or abs(f.calc_center_median().x) > .1], context='FACES')
-bm.to_mesh(face.data); bm.free()
-face.modifiers.clear()
-face.parent = None
-slot_by(face, lambda p: 'skin', ['skin'])
-PIECES.append(face)
-
+# ---------------------------------------------------------------- head: neck warmer over the nose, helmet, goggles
 HC = JT['head'] + Vector((0, -.006, .098 * kz))
 hs = 0.97 if BOARD else 1.0
+# height from the middle of the head: how far it reaches to the front, to each side and to the back
+HEAD = [(.100, .040, .038, .046), (.085, .068, .060, .074), (.060, .092, .078, .096), (.030, .103, .085, .104), (0, .107, .087, .106), (-.020, .111, .087, .104), (-.040, .113, .085, .100),
+        (-.060, .110, .081, .094), (-.080, .104, .075, .087), (-.098, .096, .069, .081), (-.114, .081, .063, .073), (-.130, .068, .062, .070), (-.148, .063, .062, .068), (-.166, .062, .062, .067), (-.184, .058, .058, .062)]
+
+
+def head_at(a, z, r=0):
+    """Point on the cloth of the head: a = 0 in front."""
+    k = max(1, next((n for n in range(len(HEAD)) if HEAD[n][0] <= z), len(HEAD) - 1))
+    p0, p1, p2, p3 = HEAD[max(k - 2, 0)], HEAD[k - 1], HEAD[k], HEAD[min(k + 1, len(HEAD) - 1)]
+    t = max(0, min(1, (p1[0] - z) / (p1[0] - p2[0])))
+    F, W, B = (.5 * (2 * p1[n] + (p2[n] - p0[n]) * t + (2 * p0[n] - 5 * p1[n] + 4 * p2[n] - p3[n]) * t * t + (3 * p1[n] - p0[n] - 3 * p2[n] + p3[n]) * t ** 3) for n in (1, 2, 3))
+    co, si = math.cos(a), math.sin(a)
+    # a soft nose under the cloth
+    F += .013 * math.exp(-(a / .20) ** 2) * math.exp(-((z + .036) / .020) ** 2)
+    # the cloth gathers in a few easy folds round the neck
+    r += .0032 * smoothstep(-.085, -.125, z) * math.sin(z * 205 + 1.1 * math.sin(a * 2 + .5))
+    return HC + Vector((si * (W * hs + r), -co * ((F if co > 0 else B) * hs + r), z * kz))
+
+
+o = grid(lambda u, v: head_at(u * 2 * math.pi, .100 - .284 * v), 56, 44, 'skin', True, 0, None, 'buff')
+for v in o.data.vertices:
+    z = (v.co.z - HC.z) / kz
+    k = smoothstep(-.150, -.085, z)
+    for n, w in (('head', k), ('neck', 1 - k)):
+        if w > .001:
+            (o.vertex_groups.get(n) or o.vertex_groups.new(name=n)).add([v.index], w, 'REPLACE')
+PIECES.append(o)
 
 
 def shell(r, th, ph):
@@ -484,123 +557,113 @@ def shell(r, th, ph):
 
 
 def brim(th):
+    # the front edge sits on the goggles, the sides come down level with the strap, the back covers the skull
     c = math.cos(th)
-    # front edge rides above the goggles, sides drop over the ears, back covers the skull
-    return math.radians(66 + 48 * smoothstep(.72, -.05, c))
+    return math.radians(74 + 24 * smoothstep(.56, .10, c) + 12 * smoothstep(-.2, -.95, c))
 
 
-def helmet_fn(r, lip=0):
+def helmet_fn(r):
     def f(u, v):
         th = u * 2 * math.pi
         ph = max(.0005, v * brim(th))
-        k = r
-        # raised spine and swept vents give it a designed shape
-        k += .006 * math.exp(-(math.sin(th) * math.sin(ph) / .22) ** 2) * smoothstep(0, .5, ph) * (1 - smoothstep(1.5, 1.9, ph))
-        k -= .004 * math.exp(-((abs(math.sin(th) * math.sin(ph)) - .52) / .09) ** 2) * smoothstep(.2, .7, ph)
+        k = r - .0035 * smoothstep(.90, 1, v)
+        # a low raised panel down the middle
+        side_ = abs(math.sin(th) * math.sin(ph))
+        k += .0035 * smoothstep(.40, .33, side_) * smoothstep(.02, .25, v) * smoothstep(1, .86, v)
         return shell(k * hs, th, ph)
     return f
 
 
-grid(helmet_fn(.026), 48, 18, 'helmet', True, .016, 'head', 'helmet')
+grid(helmet_fn(.0285), 72, 26, 'helmet', True, .010, 'head', 'helmet')
+# the rim: a thin soft edge all the way round
+add(tube([(lambda p: (p.x, -p.y, p.z))(shell(.0235 * hs, 2 * math.pi * i / 72, brim(2 * math.pi * i / 72) + .012)) for i in range(72)], .0042, mat('dark'), 'x', 6, 0, cyclic=True), 'head')
 for sx in (-1, 1):
-    for i, (th, ph, ln) in enumerate(((.42, .62, .030), (.40, .98, .026), (2.5, .75, .034), (2.6, 1.15, .028))):
-        c = shell(.0265 * hs, sx * th, ph)
-        a = shell(.0275 * hs, sx * th, ph - ln / .11)
-        b_ = shell(.0275 * hs, sx * (th + .05), ph + ln / .11)
-        n = (c - HC).normalized()
-        o = tube([(a.x, -a.y, a.z), (c.x, -c.y, c.z), (b_.x, -b_.y, b_.z)], .0048, mat('dark'), 'x', 8, 0)
-        add(o, 'head')
-    # ear pad, soft
-    def pad(u, v, sx=sx):
-        a = u * 2 * math.pi
-        r = math.sin(v * math.pi / 2) if v < 1 else 1
-        c = HC + Vector((sx * (.088 * hs + .016 * math.cos(v * math.pi / 2)), .010, -.046))
-        return c + Vector((0, math.cos(a) * .042 * r, math.sin(a) * .052 * r))
-    grid(pad, 18, 7, 'dark', True, 0, 'head', 'pad')
-    # chin strap
-    p0 = HC + Vector((sx * .096, -.004, -.095)); p1 = HC + Vector((sx * .062, -.050, -.150)); p2 = HC + Vector((0, -.068, -.172))
-    add(tube([(p.x, -p.y, p.z) for p in (p0, p1, p2)], .0045, mat('dark'), 'x', 6, .02), 'head')
+    for th, p0, p1 in ((.36, .50, .98), (.72, .62, 1.06), (2.50, .62, 1.10)):
+        # vents: slim slots that run front to back
+        def vent(u, v, th=th, p0=p0, p1=p1, sx=sx):
+            a = u * 2 * math.pi
+            q = math.sin(v * math.pi / 2)
+            ph = (p0 + p1) / 2 + math.sin(a) * q * (p1 - p0) / 2
+            w = .0062 * abs(math.cos(a)) ** .7 * (1 if math.cos(a) > 0 else -1) * q
+            return shell((.0292 + .0036 * (1 if th == .36 else 0) + .0006 * math.cos(v * math.pi / 2)) * hs, sx * (th * (.72 + .28 * math.sin(ph)) + w / (.12 * math.sin(ph))), ph)
+        grid(vent, 20, 4, 'dark', True, 0, 'head', 'vent')
+
+
+def liner(u, v):
+    """Padding that hangs from the shell over the ears and round the back of the neck."""
+    th = math.radians(60 + 240 * u)
+    c = math.cos(th)
+    ear = math.exp(-((abs(math.pi - th) - math.radians(88)) / math.radians(26)) ** 2)
+    ph0 = brim(th) - .10
+    ph1 = math.radians(113 + 21 * ear) * 1
+    end = smoothstep(0, .07, u) * smoothstep(1, .93, u)
+    a = v * math.pi
+    ph = ph0 + (max(ph1, ph0 + .12) - ph0) * (.5 - .5 * math.cos(a)) * (.45 + .55 * end)
+    return shell((.006 + .0165 * math.sin(a) ** .55 * (.55 + .45 * end)) * hs, th, ph)
+
+
+grid(liner, 52, 12, 'dark', False, 0, 'head', 'liner')
+# chin strap, snug under the jaw
+chin = []
+for i in range(25):
+    a = math.radians(-82 + 164 * i / 24)
+    q = math.cos(a) ** .8 if math.cos(a) > 0 else 0
+    chin.append(head_at(a, -.062 - .050 * q, .0045))
+add(tube([(p.x, -p.y, p.z) for p in chin], .0042, mat('dark'), 'x', 6, .0), 'head')
+b0 = head_at(math.radians(38), -.062 - .050 * math.cos(math.radians(38)) ** .8, .007)
+o = box((.014, .008, .016), (b0.x, -b0.y, b0.z), mat("dark"), None, (0, 0, 0), .003)
+add(o, 'head')
 
 
 def gog(u, v, r):
     """Goggle face as a curved panel; u, v in -1..1 with a rounded outline."""
-    n = 3.2
+    n = 3.0
     k = 1 / max(1e-6, (abs(u) ** n + abs(v) ** n) ** (1 / n)) if (u or v) else 1
     m_ = max(abs(u), abs(v))
     u2, v2 = u * k * m_, v * k * m_
-    an = u2 * .92
-    z = HC.z - .005 + v2 * .043 * (1 - .18 * u2 * u2) - (0.010 * (1 - min(1, abs(u2) * 3.2)) if v2 < 0 else 0) * -1 * (-v2)
-    return Vector((HC.x + math.sin(an) * (.100 + r), HC.y - .012 - math.cos(an) * (.106 + r) + (1 - abs(v2)) * -.004, z))
+    an = u2 * .96
+    z = HC.z - .004 + v2 * .050 * (1 - .16 * u2 * u2)
+    if v2 < 0:
+        # room for the nose
+        z += .013 * math.exp(-(u2 / .20) ** 2) * v2 * v2
+    return Vector((HC.x + math.sin(an) * (.101 + r), HC.y - .012 - math.cos(an) * (.119 + r) + v2 * v2 * .004, z))
 
 
-grid(lambda u, v: gog(u * 2 - 1, v * 2 - 1, .016), 26, 13, 'lens', False, .003, 'head', 'lens')
-ring = []
-for i in range(56):
-    a = 2 * math.pi * i / 56
-    c, s = math.cos(a), math.sin(a)
-    k = 1 / max(abs(c), abs(s))
-    p = gog(c * k, s * k, .013)
-    ring.append((p.x, -p.y, p.z))
-add(tube(ring, .0075, mat('frame'), 'x', 8, 0, cyclic=True), 'head')
-def foam(u, v):
-    a = u * 2 * math.pi
+grid(lambda u, v: gog(u * 2 - 1, v * 2 - 1, .0165), 32, 17, 'lens', False, .003, 'head', 'lens')
+
+
+def gring(r, a):
     k = 1 / max(abs(math.cos(a)), abs(math.sin(a)))
-    return gog(math.cos(a) * k, math.sin(a) * k, .012 - v * .030)
+    return gog(math.cos(a) * k, math.sin(a) * k, r)
 
 
-grid(foam, 40, 4, 'frame', True, 0, 'head', 'foam')
+add(tube([(p.x, -p.y, p.z) for p in (gring(.0135, 2 * math.pi * i / 72) for i in range(72))], .0070, mat('frame'), 'x', 8, 0, cyclic=True), 'head')
+grid(lambda u, v: gring(.014 - v * .034, u * 2 * math.pi), 48, 4, 'frame', True, 0, 'head', 'foam')
 
 
 def strap(u, v):
-    th = math.radians(62) + u * math.radians(236)
-    p = shell(.0275 * hs, th, math.radians(94) + (v - .5) * .30)
-    return p
+    """From one side of the frame, out over the helmet and round to the other."""
+    th = math.radians(51) + u * math.radians(258)
+    d = min(u, 1 - u) * 258
+    r = .0125 + .0215 * smoothstep(2, 26, d)
+    return shell(r * hs, th, math.radians(93.5) + (v - .5) * (.27 + .05 * smoothstep(0, 20, d)))
 
 
-grid(strap, 40, 4, 'trim', False, .003, 'head', 'strap')
+grid(strap, 72, 5, 'trim', False, .0025, 'head', 'strap')
 
-# ---------------------------------------------------------------- collar, hood, zips, pockets
-NK = J(0, .012, 1.395)
-
-
-def hood(u, v):
-    a = math.pi * (.06 + .88 * u)
-    b_ = v * 2 * math.pi
-    fat = .020 + .016 * math.sin(a) ** 2
-    r = .088 + .010 * math.sin(a)
-    c = NK + Vector((math.cos(a) * r, .012 + math.sin(a) * r * .88, -.004 - .026 * math.sin(a)))
-    out = Vector((math.cos(a), math.sin(a), 0))
-    taper = min(1, math.sin(a) * 2.4)
-    w = 1 + .08 * math.sin(a * 9 + 1.3 * math.sin(b_)) * taper
-    return c + out * math.cos(b_) * fat * .82 * taper * w + Vector((0, 0, 1)) * math.sin(b_) * fat * 1.0 * taper * w
-
-
-
-
-def collar(u, v):
-    a = u * 2 * math.pi
-    rx, ry = .083 + .010 * (1 - v), .090 + .012 * (1 - v)
-    fold = .003 * math.sin(a * 11 + v * 4) * (1 - v)
-    c = NK + Vector((0, -.012 - .016 * v, -.022 + v * .088 - .014 * v * math.cos(a)))
-    return c + Vector((math.sin(a) * (rx + fold), math.cos(a) * (ry + fold), 0))
-
-
-grid(collar, 40, 8, 'jacketB', True, .010, 'neck', 'collar')
-grid(hood, 30, 12, 'jacketB', False, 0, 'chest', 'hood')
-
-
+# ---------------------------------------------------------------- zips, pockets
 def surf_point(o, x, z, front=True):
     """Hit the garment from the front or back at (x, z)."""
     hit, loc, nrm, _ = o.ray_cast(Vector((x, -1 if front else 1, z)), Vector((0, 1 if front else -1, 0)))
     return (loc, nrm) if hit else (None, None)
 
 
-def ribbon(pts, w, m, lift=.005, thick=.003):
+def ribbon(pts, w, m, lift=.0065, thick=.003):
     """Strip that hugs a garment: list of (point, normal)."""
     pts = [p for p in pts if p[0] is not None]
     if len(pts) < 2:
         return
-    for _ in range(6):
+    for _ in range(2):
         pts = [pts[0]] + [((pts[i - 1][0] + pts[i][0] * 2 + pts[i + 1][0]) / 4, (pts[i - 1][1] + pts[i][1] * 2 + pts[i + 1][1]).normalized()) for i in range(1, len(pts) - 1)] + [pts[-1]]
     vs, fs = [], []
     for i, (p, n) in enumerate(pts):
@@ -614,48 +677,62 @@ def ribbon(pts, w, m, lift=.005, thick=.003):
     add(finish(mesh('ribbon', vs, fs), mat(m), 0, 1, 'x', 60))
 
 
-z0, z1 = HEM + .015, 1.415 * kz + LIFTZ
+z0, z1 = HEM + .006, TOP - .004
 ribbon([surf_point(jacket, 0, z0 + (z1 - z0) * i / 34) for i in range(35)], .013, 'trim')
 for sx in (-1, 1):
-    ribbon([surf_point(jacket, sx * (.075 + .045 * i / 10), 1.00 * kz + LIFTZ - .12 * i / 10) for i in range(11)], .013, 'trim')
-    ribbon([surf_point(pants, sx * (.085 + .055 * i / 10), .86 * kz + LIFTZ - .10 * i / 10) for i in range(11)], .012, 'trim')
+    ribbon([surf_point(jacket, sx * (.080 + .035 * i / 10), 1.02 * kz + LIFTZ - .12 * i / 10) for i in range(11)], .013, 'trim')
 ribbon([surf_point(jacket, .085, 1.20 * kz + LIFTZ + .11 * i / 8) for i in range(9)], .011, 'trim')
 
 
-# ---------------------------------------------------------------- gloves from the real hands
-def in_hand(p):
-    q = Vector((abs(p.x), p.y, p.z))
-    return q.x > .30 * kx and (q - WR).dot((WR - EL).normalized()) > -.012
+# ---------------------------------------------------------------- padded gloves
+BALL = [Vector((math.sin(math.pi * (j + .5) / 8) * math.cos(2 * math.pi * i / 12), math.sin(math.pi * (j + .5) / 8) * math.sin(2 * math.pi * i / 12), math.cos(math.pi * (j + .5) / 8))) for j in range(8) for i in range(12)]
+BALLF = [(j * 12 + i, j * 12 + (i + 1) % 12, (j + 1) * 12 + (i + 1) % 12, (j + 1) * 12 + i) for j in range(7) for i in range(12)] + [tuple(range(11, -1, -1)), tuple(range(84, 96))]
 
 
-glove = garment('glove', lambda p: in_hand(p) and p.x > 0, lambda p: .0065, 0, 1)
-gl2 = garment('glove2', lambda p: in_hand(p) and p.x < 0, lambda p: .0065, 0, 1)
-for g, s in ((glove, 'L'), (gl2, 'R')):
-    # curl the fingers so hands can hold a pole or just look relaxed
-    sx = 1 if s == 'L' else -1
+def beads(pts):
+    """Closely packed balls along a line of (point, radius): melted together they make a finger."""
+    return [([c + b_ * r for b_ in BALL], BALLF) for c, r in along(pts, 7)]
+
+
+for s, sx in (('L', 1), ('R', -1)):
     w, f = side(WR, sx), side(JT['fingers'], sx)
     d = (f - w).normalized()
     palm = Vector((-sx, 0, 0)) - d * Vector((-sx, 0, 0)).dot(d)
     palm.normalize()
-    axis = d.cross(palm).normalized()
-    if not BOARD:
-        for k0, ang in ((.070, 48), (.105, 58), (.130, 42)):
-            pv = w + d * k0
-            R = Matrix.Rotation(math.radians(ang), 3, axis)
-            for v in g.data.vertices:
-                r = (v.co - pv).dot(d)
-                thumb = (v.co - w).dot(Vector((0, -1, 0)) - d * -d.y) > .040 and (v.co - w).dot(d) < .10
-                if r > 0 and not thumb:
-                    t = min(1, r / .018)
-                    Rk = Matrix.Rotation(math.radians(ang) * t, 3, axis)
-                    v.co = pv + Rk @ (v.co - pv)
+    wide_ = d.cross(palm).normalized()
+    if wide_.y > 0:
+        wide_ = -wide_  # towards the thumb
+    at = lambda a, b_, c_: w + d * a + wide_ * b_ + palm * c_
+    parts_ = []
+    for q in (-.027, -.009, .009, .027):
+        parts_ += beads([(at(-.005, q * .7, .004), .024), (at(.040, q * .95, .004), .0235), (at(.078, q * 1.05, .003), .0200)])
+    for n, q in enumerate((-.030, -.0105, .0095, .0295)):
+        ln = (.90, 1, 1.03, .97)[n]
+        if BOARD:
+            parts_ += beads([(at(.080, q, .003), .0165), (at(.080 + .040 * ln, q * 1.06, .008), .0155), (at(.080 + .070 * ln, q * 1.04, .020), .0145), (at(.080 + .090 * ln, q, .036), .0130)])
+        else:
+            parts_ += beads([(at(.080, q, .003), .0170), (at(.080 + .028 * ln, q, .018), .0165), (at(.080 + .026 * ln, q, .046), .0158), (at(.080 + .002 * ln, q, .060), .0150), (at(.062, q, .056), .0135)])
+    if BOARD:
+        parts_ += beads([(at(.022, .028, .008), .0200), (at(.056, .050, .018), .0175), (at(.086, .060, .028), .0150)])
+    else:
+        parts_ += beads([(at(.022, .028, .010), .0200), (at(.054, .046, .026), .0180), (at(.082, .040, .050), .0160), (at(.096, .020, .064), .0145)])
+    g = sew('glove', parts_, .0042, 5, lambda p, n: .0016 * fold(p, 34, 34, 2.2))
+    reduce(g, 2600)
     slot_by(g, lambda p: 'glove', ['glove'])
     add(g, 'hand.' + s)
-    cu = [(.050, -.055), (.053, -.02), (.047, .012), (.044, .016)]
     ax = (w - side(EL, sx)).normalized()
     c = w + ax * .0
-    o = lathe([(.043, -.052), (.046, -.05), (.047, -.02), (.044, .004), (.042, .012), (.036, .014)], (c.x, -c.y, c.z), (ax.x, -ax.y, ax.z), mat('trim'), 'x', 22)
-    add(o, 'hand.' + s)
+    def cuffed(name, prof, slot):
+        o = lathe(prof, (c.x, -c.y, c.z), (ax.x, -ax.y, ax.z), mat(slot), 'x', 28)
+        gh, gf = o.vertex_groups.new(name='hand.' + s), o.vertex_groups.new(name='forearm.' + s)
+        for v in o.data.vertices:
+            t = smoothstep(.012, -.022, (v.co - c).dot(ax))
+            gf.add([v.index], t, 'REPLACE')
+            gh.add([v.index], 1 - t, 'REPLACE')
+        PIECES.append(o)
+    wide = .0685 + bag * .45
+    cuffed('cuff', [(0, .046), (.030, .045), (.040, .036), (.0455, .020), (.0470, .006), (.0520, -.008), (.0600, -.022), (wide, -.040), (wide + .0015, -.062), (wide - .001, -.068), (wide - .006, -.066), (.045, -.050), (0, -.045)], 'glove')
+    cuffed('band', [(.0475, .012), (.0500, .010), (.0505, .004), (.0530, -.004), (.0520, -.0075)], 'trim')
 
 
 # ---------------------------------------------------------------- boots
@@ -681,6 +758,7 @@ def loft(sections, m, bone, nu=24, exp=2.6, cap=True, name='loft'):
     return add(finish(mesh(name, vs, fs), mat(m), 0, 1, 'x', 50), bone)
 
 
+boots_from = len(PIECES)
 for s, sx in (('L', 1), ('R', -1)):
     fx, fy = JT['foot'].x * sx, JT['foot'].y
     b_ = 'foot.' + s
@@ -698,11 +776,20 @@ for s, sx in (('L', 1), ('R', -1)):
               (fx, fy - .004, .165, .050, .074, -.08)], 'boot', b_, exp=2.9)
         # upper cuff leans forward and overlaps the shell
         loft([(fx, fy - .006, .120, .055, .080, -.06), (fx, fy - .006, .160, .057, .079, -.05), (fx, fy - .013, .230, .059, .077, -.03), (fx, fy - .024, .300, .061, .076, .06), (fx, fy - .026, .312, .055, .070, .06)], 'bootB', b_, exp=2.7)
-        loft([(fx, fy - .020, .29, .053, .067, .06), (fx, fy - .026, .335, .055, .069, .06), (fx, fy - .027, .342, .048, .062, .06)], 'dark', b_)
+        loft([(fx, fy - .020, .29, .053, .067, .06), (fx, fy - .026, .335, .055, .069, .06), (fx, fy - .027, .342, .048, .062, .06)], 'trim', b_)
         for k, (z, y, w) in enumerate(((.072, -.150, .046), (.098, -.118, .047), (.185, -.084, .054), (.255, -.094, .056))):
             add(tube([(fx + sx * w * 1.02, -(fy + y + .055), z - .004), (fx + sx * w * .62, -(fy + y + .008), z + .004), (fx - sx * w * .1, -(fy + y - .010), z + .008), (fx - sx * w * .9, -(fy + y + .045), z + .002)], .0045, mat('metal'), 'x', 6, .02), b_)
             add(box((.010, .040, .016), (fx + sx * (w + .006), -(fy + y + .068), z - .004), mat('metal'), 'x', bevel=.003, seg=1), b_)
-        add(tube([(fx - .054, -(fy - .028), .285), (fx - .034, -(fy - .094), .292), (fx, -(fy - .108), .294), (fx + .034, -(fy - .094), .292), (fx + .054, -(fy - .028), .285)], .011, mat('trim'), 'x', 8, .03), b_)
+        add(tube([(fx - .054, -(fy - .028), .285), (fx - .034, -(fy - .078), .292), (fx, -(fy - .088), .294), (fx + .034, -(fy - .078), .292), (fx + .054, -(fy - .028), .285)], .011, mat('trim'), 'x', 8, .03), b_)
+
+# the upper of a boot bends with the shin, so it never comes through the trousers
+for o in PIECES[boots_from:]:
+    bn = o['bone']
+    g_, h_ = o.vertex_groups[0], o.vertex_groups.new(name=bn.replace('foot', 'shin'))
+    for v in o.data.vertices:
+        k = smoothstep(.12, .21, v.co.z)
+        g_.add([v.index], 1 - k, 'REPLACE')
+        h_.add([v.index], k, 'REPLACE')
 
 # ---------------------------------------------------------------- skis and poles, or the board
 SKI_Z = -.062  # boot sole sits this far above the running surface
@@ -837,7 +924,7 @@ else:
         def hb_(u, v):
             a = (u - .5) * math.radians(172)
             w_ = .068 * (1 - .16 * v) * (1 - .12 * math.sin(v * math.pi))
-            return Vector((fx + math.sin(a) * w_, fy + .070 + math.cos(a) * .052 * (1 - .1 * v) + .012 * v - .03, SKI_Z + .095 + v * .245 - .035 * abs(math.sin(a)) ** 3 * v))
+            return Vector((fx + math.sin(a) * w_, fy + .070 + math.cos(a) * .052 * (1 - .1 * v) + .012 * v - .03, SKI_Z + .095 + v * .185 - .035 * abs(math.sin(a)) ** 3 * v))
         grid(hb_, 14, 10, 'gearB', False, .007, bn, 'highback')
         # ankle and toe straps
         def strap2(y0, z_, w_, rise, wide, m_):
@@ -858,7 +945,7 @@ for o in list(bpy.context.scene.objects):
 
 
 print('TRIS before', {o.name: tris([o]) for o in PIECES if tris([o]) > 1200}, tris(PIECES))
-for o, tgt in ((face, 2600),):
+for o, tgt in ():
     if tris([o]) > tgt:
         reduce(o, tgt)
         for q in o.data.polygons:
@@ -902,7 +989,7 @@ if 'review' in A:
     studio()
     g = bpy.data.objects['ground']
     g.location.z = SKI_Z
-    V = {'front': ((.9, 3.4, 1.3), (0, 0, .85), 62), 'back': ((-1.4, -3.2, 1.5), (0, 0, .85), 62), 'face': ((.45, 1.1, 1.62), (0, .05, 1.48), 60), 'feet': ((1.0, 1.4, .6), (0, .1, .12), 50)}
+    V = {'front': ((.9, 3.4, 1.3), (0, 0, .85), 62), 'back': ((-1.4, -3.2, 1.5), (0, 0, .85), 62), 'face': ((.45, 1.1, 1.62), (0, .05, 1.48), 60), 'side': ((1.25, .15, 1.60), (0, .02, 1.50), 60), 'nape': ((-.6, -1.1, 1.62), (0, 0, 1.48), 60), 'hand': ((.95, .9, 1.0), (.36, .05, .92), 62), 'feet': ((1.0, 1.4, .6), (0, .1, .12), 50)}
     for v in [v for v in V if v in A] or list(V):
         shot(f'{d}/{KIND}_{v}.jpg', *V[v][:2], lens=V[v][2], size=(620, 760) if v in ('front', 'back') else (700, 520))
 if 'bake' in A:

@@ -5,7 +5,7 @@ import { clamp, lerp, smooth } from '../world/noise';
 import { model } from '../render/assets';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
-/** Palette slots, in the order tools/blender/rider.py writes them. */
+/** Palette slots, in the order tools/blender/rider.py writes them. The first is the neck warmer, worn up over the nose: nobody shows a bare face. */
 export const SLOTS = ['skin', 'jacketA', 'jacketB', 'pants', 'trim', 'glove', 'helmet', 'lens', 'frame', 'boot', 'bootB', 'metal', 'gearA', 'gearB', 'dark', 'base', 'hair', 'scarf', 'pack', 'white'] as const;
 /** What tools/blender/extras.py can dress a figure in, and the helmet and goggles it came with. */
 export const PARTS = ['body', 'helmet', 'goggles', 'beanie', 'pom', 'shades', 'hair', 'braids', 'scarf', 'pack', 'coat', 'skis', 'board', 'phone', 'cup', 'boots'] as const;
@@ -15,9 +15,9 @@ export { OF as parts };
 const HEAD = OF('helmet', 'goggles', 'beanie', 'pom', 'shades', 'hair', 'braids', 'scarf');
 export type Outfit = Partial<Record<(typeof SLOTS)[number], number>>;
 const BASE: Record<(typeof SLOTS)[number], number> = {
-  skin: 0xb98568, jacketA: 0x1f6480, jacketB: 0xd9a433, pants: 0x262b33, trim: 0x15171a, glove: 0x24262a, helmet: 0xe4e1da, lens: 0xc9641f, frame: 0x17191c, boot: 0x33373d, bootB: 0xb23c22, metal: 0xa9adb1, gearA: 0xb8371f, gearB: 0xe8e4da, dark: 0x141517, base: 0x1a1b1d, hair: 0x3a2a1e, scarf: 0x7d2f2a, pack: 0x2f3b45, white: 0xe6e3db,
+  skin: 0x2c3a48, jacketA: 0x1f6480, jacketB: 0xd9a433, pants: 0x262b33, trim: 0x15171a, glove: 0x24262a, helmet: 0xe4e1da, lens: 0xc9641f, frame: 0x17191c, boot: 0x33373d, bootB: 0xb23c22, metal: 0xa9adb1, gearA: 0xb8371f, gearB: 0xe8e4da, dark: 0x141517, base: 0x1a1b1d, hair: 0x3a2a1e, scarf: 0x7d2f2a, pack: 0x2f3b45, white: 0xe6e3db,
 };
-const BOARD: Outfit = { jacketA: 0x96382f, jacketB: 0x2b3642, pants: 0x857557, helmet: 0x2c3036, lens: 0x2f8f96, boot: 0x4a4038, bootB: 0x20201f, gearA: 0xd6a93c, gearB: 0x285560 };
+const BOARD: Outfit = { skin: 0x1d2228, jacketA: 0x96382f, jacketB: 0x2b3642, pants: 0x857557, helmet: 0x2c3036, lens: 0x2f8f96, boot: 0x4a4038, bootB: 0x20201f, gearA: 0xd6a93c, gearB: 0x285560 };
 const ROUGH = [0.55, 0.66, 0.66, 0.76, 0.5, 0.6, 0.3, 0.07, 0.4, 0.36, 0.4, 0.3, 0.24, 0.26, 0.6, 0.3, 0.7, 0.85, 0.7, 0.5];
 
 export type RiderKind = 'foot' | 'ski' | 'board';
@@ -45,6 +45,8 @@ export interface Pose {
   back: number;
   /** Lying after a fall, 0 to 1, and how far round it has tumbled. */
   fallen: number; tumble: number;
+  /** Limbs flung about while rolling, 0 to 1. */
+  loose: number;
   /** On foot: 0 standing, 1 walking, 2 running, and half steps taken. */
   gait: number; phase: number;
   /** First person: hold the hands up where the eyes can see them. */
@@ -56,7 +58,9 @@ export interface Pose {
   act: Act;
 }
 export type Act = '' | 'skis' | 'board' | 'push' | 'phone' | 'sip' | 'pockets' | 'wave' | 'talk' | 'hips' | 'cold';
-export const stand = (): Pose => ({ lean: 0, tip: 0, crouch: 0.15, tuck: 0, wedge: 0, skate: 0, stride: 0, plant: 0, air: 0, grab: 0, twist: 0, left: 0, right: 0, look: 0, back: 0, fallen: 0, tumble: 0, gait: 0, phase: 0, fp: 0, time: 0, sit: 0, bars: 0, act: '' });
+/** Bones that can touch the snow when someone is down, and how thick the body is round each. */
+const GIRTH: [string, number][] = [['head', 0.15], ['chest', 0.17], ['hips', 0.17], ['hand.L', 0.05], ['hand.R', 0.05], ['forearm.L', 0.07], ['forearm.R', 0.07], ['shin.L', 0.09], ['shin.R', 0.09], ['foot.L', 0.06], ['foot.R', 0.06]];
+export const stand = (): Pose => ({ lean: 0, tip: 0, crouch: 0.15, tuck: 0, wedge: 0, skate: 0, stride: 0, plant: 0, air: 0, grab: 0, twist: 0, left: 0, right: 0, look: 0, back: 0, fallen: 0, tumble: 0, loose: 0, gait: 0, phase: 0, fp: 0, time: 0, sit: 0, bars: 0, act: '' });
 
 const V = () => new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), RIGHT = new THREE.Vector3(1, 0, 0);
@@ -132,7 +136,7 @@ export class Rider {
     const m = this.skin!;
     under(m);
     if (kind === 'foot') m.geometry = this.without(m, 'gear');
-    cuffs(m, kind === 'foot'); tuck(m);
+    cuffs(m, kind === 'foot');
     this.whole = m.geometry;
     this.headless = this.without(m, 'head');
   }
@@ -161,7 +165,7 @@ export class Rider {
 
   static async create(kind: RiderKind, outfit: Outfit = {}): Promise<Rider> {
     const r = new Rider((await model(kind === 'board' ? 'boarder' : 'skier')).scene, kind, outfit);
-    if (kind === 'foot') { r.skin!.geometry = r.whole = r.without(r.skin!, 'helmet'); await r.wear(OF('boots', 'beanie', 'shades', 'hair', 'scarf')); }
+    if (kind === 'foot') { r.skin!.geometry = r.whole = r.without(r.skin!, 'helmet'); await r.wear(OF('boots', 'beanie')); }
     await shadowStandIns(r.root);
     return r;
   }
@@ -187,15 +191,16 @@ export class Rider {
     for (let i = 0; i < n; i++) { const r = root(i), f = front.get(r) ?? [9, -9]; low.set(r, Math.min(low.get(r) ?? 9, y[i])); f[0] = Math.min(f[0], z[i]); f[1] = Math.max(f[1], z[i]); front.set(r, f); }
     const main = (i: number) => { let b = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, b)) b = k; return names[si.getComponent(i, b)]; };
     const slot = (i: number) => SLOTS[Math.min(15, Math.floor(sl.getX(i) * 16))];
-    const collar = this.restP.get('neck')!.y - 0.03;
     const drop = (i: number) => {
       const b = main(i), s = slot(i);
-      if (what === 'helmet') return (b === 'head' || b === 'neck') && s !== 'skin' && s !== 'jacketB' && s !== 'jacketA';
-      if (what === 'head') return b === 'head' || b === 'neck' || (b === 'chest' && y[i] > collar);
+      if (what === 'helmet') return b === 'head' && (s === 'helmet' || s === 'dark');
+      // the jacket is closed at the neck, so it stays whole when you look down at yourself
+      if (what === 'head') return b === 'head' || (b === 'neck' && s === 'skin');
       if (s === 'gearA' || s === 'base') return true;
       if (b.startsWith('hand')) return s === 'gearB' || s === 'dark' || s === 'metal';
       // on foot the ski boots stay behind too
       if (this.kind === 'foot' && b.startsWith('foot')) return s !== 'pants' && s !== 'skin';
+      if (this.kind === 'foot' && b.startsWith('shin')) return s !== 'pants' && s !== 'skin' && s !== 'dark';
       if (!b.startsWith('foot') || s === 'boot' || s === 'bootB' || s === 'pants') return false;
       const r = root(i), f = front.get(r)!;
       return low.get(r)! < -0.012 || f[0] > 0.17 || f[1] < -0.10;
@@ -210,19 +215,20 @@ export class Rider {
   }
 
   private material(src: THREE.MeshStandardMaterial): THREE.Material {
-    const { uv, uniformArray, int, texture, normalMap, float, mix, vec3, smoothstep, normalWorldGeometry } = TSL;
+    const { uv, uniformArray, int, texture, normalMap, float, mix, vec3, smoothstep } = TSL;
     const m = new THREE.MeshStandardNodeMaterial();
     const cols = uniformArray(this.palette), ro = uniformArray(ROUGH);
     const slot = int(uv(1).x.mul(16));
     const orm = src.roughnessMap ? texture(src.roughnessMap, uv()) : vec3(1, 0.5, 0);
     const c = cols.element(slot);
     // cloth creases collect shade, and light catches the raised folds
-    m.colorNode = c.mul(mix(float(0.62), float(1.06), orm.r));
+    // a mirrored lens is bright where it faces the sky and deep where it faces the snow
+    const up = TSL.normalLocal.y, mirror = mix(float(0.42), float(1.55), smoothstep(-0.55, 0.65, up)), isLens = slot.equal(7);
+    m.colorNode = c.mul(isLens.select(mirror, mix(float(0.74), float(1.05), orm.r)));
     m.roughnessNode = ro.element(slot).add(orm.g.sub(0.5).mul(0.15)).clamp(0.04, 1);
-    m.metalnessNode = slot.equal(11).select(float(0.85), slot.equal(7).select(float(0.35), float(0)));
+    m.metalnessNode = slot.equal(11).select(float(0.85), isLens.select(float(0.55), float(0)));
     m.aoNode = TSL.mix(orm.r, float(1), uv(1).y);
     if (src.normalMap) m.normalNode = normalMap(texture(src.normalMap, uv()), 1.35);
-    void smoothstep; void normalWorldGeometry;
     return m;
   }
 
@@ -333,19 +339,26 @@ export class Rider {
     }
   }
 
+  /** The smallest gap between the body and the snow, metres; below zero where something has gone in. */
+  clear(snow: { height(x: number, z: number): number }): number {
+    let low = 9;
+    for (const [n, r] of GIRTH) { const b = this.bones.get(n); if (!b) continue; const e = b.matrixWorld.elements; low = Math.min(low, e[13] - r - snow.height(e[12], e[14])); }
+    return low;
+  }
+
   private ski(p: Pose): void {
-    const f = p.fallen, t = p.time, sway = Math.sin(t * 1.7) * 0.008 * (1 - p.air);
+    const f = p.fallen, wild = f * p.loose, t = p.time, sway = Math.sin(t * 1.7) * 0.008 * (1 - p.air);
     const lean = clamp(p.lean, -0.98, 0.98) * (1 - f), th = Math.abs(lean), sg = lean < 0 ? -1 : 1;
-    const crouch = clamp(p.crouch + p.tuck * 0.35 + th * 0.22 + p.grab * 0.35 + f * 0.35, 0, 1), wide = 0.155 + p.wedge * 0.10 + th * 0.03, edge = lean * 1.1;
+    const crouch = clamp(p.crouch + p.tuck * 0.35 + th * 0.22 + p.grab * 0.35 + f * 0.62, 0, 1), wide = 0.155 + p.wedge * 0.10 + th * 0.03, edge = lean * 1.1;
     const sk = Math.sin(p.stride * Math.PI) * p.skate;
     for (const s of this.sides) {
       const x = s.x, inside = x * sg < 0 ? 1 : 0, push = Math.max(0, sk * x), rest = this.restP.get(s.foot)!, foot = this.feet[s.i], eq = this.turn[s.i];
       // tips together in a wedge, tips apart to skate, one tail kicked across to grab
-      const yaw = x * (p.skate * (0.20 + push * 0.22) - p.wedge * 0.34) + p.grab * -0.35 + f * Math.sin(p.tumble * 1.3 + x) * 0.5;
-      eq.setFromAxisAngle(FWD, edge + x * p.wedge * 0.22 + x * push * 0.5).multiply(q4().setFromAxisAngle(UP, yaw)).multiply(q4().setFromAxisAngle(RIGHT, p.air * -0.10 + p.grab * 0.16 + f * Math.sin(p.tumble + x * 1.5) * 0.4));
+      const yaw = x * (p.skate * (0.20 + push * 0.22) - p.wedge * 0.34) + p.grab * -0.35 + wild * Math.sin(p.tumble * 1.3 + x) * 0.5 + f * (1 - p.loose) * x * 0.14;
+      eq.setFromAxisAngle(FWD, edge + x * p.wedge * 0.22 + x * push * 0.5).multiply(q4().setFromAxisAngle(UP, yaw)).multiply(q4().setFromAxisAngle(RIGHT, p.air * -0.10 + p.grab * 0.16 + wild * Math.sin(p.tumble + x * 1.5) * 0.4));
       foot.set(0, rest.y + SOLE, 0).applyQuaternion(eq);
       foot.x += x * wide * (1 - th * 0.12) + x * push * 0.15;
-      foot.y += -SOLE + inside * th * 0.16 + (x > 0 ? p.left : p.right) + (p.skate - Math.abs(sk)) * 0 + Math.max(0, -sk * x) * 0.05 + p.grab * 0.12 + f * (0.12 + 0.1 * Math.sin(p.tumble * 1.7 + x));
+      foot.y += -SOLE + inside * th * 0.16 + (x > 0 ? p.left : p.right) + (p.skate - Math.abs(sk)) * 0 + Math.max(0, -sk * x) * 0.05 + p.grab * 0.12 + f * (0.05 + (x > 0 ? 0.07 : 0)) + wild * 0.1 * Math.sin(p.tumble * 1.7 + x);
       foot.z = rest.z + (inside ? 0.16 : -0.06) * th * 1.3 - push * 0.16;
     }
     const L = this.feet[0], R = this.feet[1], h = 0.86 - crouch * 0.33 + sway - p.skate * 0.05, inc = lean * 0.90;
@@ -356,7 +369,7 @@ export class Rider {
     const chest = this.torso(hips, spine, front, v3(sg * th * 0.1 + Math.sin(p.look), -0.05 - p.grab * 0.3, Math.cos(p.look)).normalize());
     this.legs(hips, (s) => v3(-Math.sin(edge) * 1.1 + s.x * (0.05 - p.wedge * 0.35), 0.1, 1));
     for (const s of this.sides) {
-      const x = s.x, H = this.hands[s.i], pl = Math.max(0, -p.plant * x), wave = f * Math.sin(p.tumble * 2 + x * 2) * 0.28, drive = p.skate * Math.cos(p.stride * Math.PI * 2);
+      const x = s.x, H = this.hands[s.i], pl = Math.max(0, -p.plant * x), wave = wild * Math.sin(p.tumble * 2 + x * 2) * 0.28 + f * (1 - p.loose) * 0.14, drive = p.skate * Math.cos(p.stride * Math.PI * 2);
       H.off.set(x * (0.27 - p.tuck * 0.17 + p.air * 0.13 - p.fp * 0.05), -0.36 - pl * 0.06 + p.tuck * 0.14 + th * 0.09 * -x * sg + p.air * 0.10 + p.fp * 0.33 + wave - drive * 0.06, 0.34 + pl * 0.16 + p.tuck * 0.14 + p.fp * 0.26 - drive * 0.22);
       H.dir.set(x * (-0.10 + p.air * 0.3), -0.62 + p.tuck * 0.56 - pl * 0.25 + p.fp * 0.10, 0.78 - pl * 0.35).normalize();
       if (p.grab > 0 && x < 0) { // right hand to the outside of the ski
@@ -369,9 +382,9 @@ export class Rider {
 
   private ride(p: Pose): void {
     // the board points along +X (left foot forward); the toe edge tips the rider toward +Z, their front, on the right of travel
-    const f = p.fallen, lean = clamp(p.lean, -0.95, 0.95) * (1 - f), th = Math.abs(lean), heel = Math.max(0, -lean), toe = Math.max(0, lean);
-    const crouch = clamp(p.crouch + th * 0.25 + p.grab * 0.42 + p.tuck * 0.25 + f * 0.35, 0, 1), eq = this.turn[0], lift = p.air * 0.06 + p.grab * 0.16;
-    eq.setFromAxisAngle(FWD, p.grab * 0.22 + clamp((p.left - p.right) / 0.5, -0.3, 0.3) + f * Math.sin(p.tumble) * 0.3).multiply(q4().setFromAxisAngle(RIGHT, lean * 1.02 + f * 0.4 * Math.sin(p.tumble * 1.4)));
+    const f = p.fallen, wild = f * p.loose, lean = clamp(p.lean, -0.95, 0.95) * (1 - f), th = Math.abs(lean), heel = Math.max(0, -lean), toe = Math.max(0, lean);
+    const crouch = clamp(p.crouch + th * 0.25 + p.grab * 0.42 + p.tuck * 0.25 + f * 0.62, 0, 1), eq = this.turn[0], lift = p.air * 0.06 + p.grab * 0.16;
+    eq.setFromAxisAngle(FWD, p.grab * 0.22 + clamp((p.left - p.right) / 0.5, -0.3, 0.3) + wild * Math.sin(p.tumble) * 0.3).multiply(q4().setFromAxisAngle(RIGHT, lean * 1.02 + wild * 0.4 * Math.sin(p.tumble * 1.4)));
     this.turn[1].copy(eq);
     for (const s of this.sides) {
       const rest = this.restP.get(s.foot)!, foot = this.feet[s.i].set(s.x * 0.25, rest.y + SOLE, rest.z - 0.018).applyQuaternion(eq);
@@ -387,7 +400,7 @@ export class Rider {
     if (this.bones.has('board')) this.set('board', q4().copy(eq).multiply(this.restQ.get('board')!));
     if (this.bones.has('board')) this.bones.get('board')!.position.y = this.restP.get('board')!.y - this.restP.get('root')!.y + lift + (p.left + p.right) / 2;
     for (const s of this.sides) {
-      const x = s.x, H = this.hands[s.i], wave = f * Math.sin(p.tumble * 2 + x * 2) * 0.3;
+      const x = s.x, H = this.hands[s.i], wave = wild * Math.sin(p.tumble * 2 + x * 2) * 0.3;
       if (x > 0) H.off.set(0.40 + p.air * 0.06 + p.fp * 0.08, -0.20 - lean * 0.06 + p.air * 0.16 + wave + p.fp * 0.17, 0.14 + heel * 0.16 + p.fp * 0.05); else H.off.set(-0.36 - p.air * 0.05, -0.24 + th * 0.12 + p.air * 0.20 + wave, 0.02 + heel * 0.22 - toe * 0.10);
       H.dir.copy(H.off).add(v3(x * 0.1, 0.02, 0.12)).normalize();
       if (p.grab > 0 && x < 0) { H.off.lerp(v3(-0.02, -0.66, 0.16), p.grab * 0.92); H.dir.lerp(v3(0.1, -1, 0), p.grab).normalize(); }
@@ -484,8 +497,7 @@ function cuffs(m: THREE.SkinnedMesh, legs: boolean): void {
   const up = (from: string, to: string) => N.map((n) => (n.startsWith(from) ? N.indexOf(n.replace(from, to)) : -1)), shin = up('foot', 'shin'), fore = up('hand', 'forearm');
   for (let i = 0; i < si.count; i++) {
     const slot = Math.floor(sl.getX(i) * 16);
-    // the dark cuff of the glove sits inside the sleeve's end, so it goes with the sleeve
-    const to = slot === 3 && legs ? shin : slot === 1 || slot === 2 || slot === 4 ? fore : null;
+    const to = slot === 3 && legs ? shin : slot === 1 || slot === 2 ? fore : null;
     if (to) for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k); if (to[b] >= 0 && sw.getComponent(i, k) > 0) si.setComponent(i, k, to[b]); }
   }
   const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.getAttribute(k)); o.setAttribute('skinIndex', si); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
@@ -495,30 +507,10 @@ function under(m: THREE.SkinnedMesh): void {
   const g = m.geometry, P = g.getAttribute('position'), N = g.getAttribute('normal'), sl = g.getAttribute('uv1'), q = new Float32Array(P.count * 3), p = new THREE.Vector3(), k = m.matrixWorld.getMaxScaleOnAxis() * m.bindMatrix.getMaxScaleOnAxis(), n = new THREE.Vector3(), e = new THREE.Vector3();
   for (let i = 0; i < P.count; i++) {
     m.getVertexPosition(i, p); p.applyMatrix4(m.matrixWorld); e.fromBufferAttribute(P as THREE.BufferAttribute, i);
-    if (Math.floor(sl.getX(i) * 16) === 3 && p.y > 0.82) { const a = e.clone(); n.fromBufferAttribute(N as THREE.BufferAttribute, i); e.addScaledVector(n, 1e-3); const grow = m.applyBoneTransform(i, e.clone()).applyMatrix4(m.matrixWorld).distanceTo(p) / 1e-3 || k; e.copy(a).addScaledVector(n, (-0.024 * smooth(0.82, 0.90, p.y)) / grow); }
+    if (Math.floor(sl.getX(i) * 16) === 3 && p.y > 0.85) { const a = e.clone(); n.fromBufferAttribute(N as THREE.BufferAttribute, i); e.addScaledVector(n, 1e-3); const grow = m.applyBoneTransform(i, e.clone()).applyMatrix4(m.matrixWorld).distanceTo(p) / 1e-3 || k; e.copy(a).addScaledVector(n, (-0.024 * smooth(0.85, 0.91, p.y)) / grow); }
     q.set([e.x, e.y, e.z], i * 3);
   }
   const o = new THREE.BufferGeometry(); for (const a in g.attributes) o.setAttribute(a, g.getAttribute(a)); o.setAttribute('position', new THREE.BufferAttribute(q, 3)); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
-}
-/** The glove's stiff cuff is drawn in round the wrist, so it stays inside the sleeve and does not cut through the cloth. */
-function tuck(m: THREE.SkinnedMesh): void {
-  const g = m.geometry, P = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), sl = g.getAttribute('uv1'), q = new Float32Array(P.count * 3), bind = m.bindMatrix, back = bind.clone().invert(), p = new THREE.Vector3(), w = new Float32Array(P.count * 2);
-  const at = (n: string) => new THREE.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[m.skeleton.bones.findIndex((b) => b.name.startsWith(n))].clone().invert());
-  const arms = ['L', 'R'].map((s) => { const hand = at(`hand${s}`) , axis = hand.clone().sub(at(`forearm${s}`)).normalize(); return { hand, axis, mid: new THREE.Vector3(), n: 0, bone: m.skeleton.bones.findIndex((b) => b.name.startsWith(`forearm${s}`)) }; });
-  const mine = (i: number) => { if (Math.floor(sl.getX(i) * 16) === 4) for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0.9) return arms.find((a) => a.bone === si.getComponent(i, k)); return undefined; };
-  const flat = (a: (typeof arms)[number]) => p.sub(a.hand).addScaledVector(a.axis, -p.dot(a.axis));
-  for (let i = 0; i < P.count; i++) { const a = mine(i); if (a) { p.fromBufferAttribute(P as THREE.BufferAttribute, i).applyMatrix4(bind); a.mid.add(flat(a)); a.n++; } }
-  for (const a of arms) if (a.n) a.mid.divideScalar(a.n);
-  for (let i = 0; i < P.count; i++) {
-    p.fromBufferAttribute(P as THREE.BufferAttribute, i); const a = mine(i);
-    if (a) { p.applyMatrix4(bind); const was = p.clone(), out = flat(a).sub(a.mid); p.copy(was).addScaledVector(out.clone(), -0.24).applyMatrix4(back); }
-    q.set([p.x, p.y, p.z], i * 3);
-    // the shade baked round the old cuff goes too: the second part of this pair fades it out near the wrist
-    p.applyMatrix4(bind); let near = 0;
-    for (const a of arms) { const d = p.clone().sub(a.hand), t = d.dot(a.axis); if (d.addScaledVector(a.axis, -t).length() < 0.13 && t < 0.05) near = Math.max(near, Math.min(1, Math.max(0, (t + 0.16) / 0.06))); }
-    w[i * 2] = sl.getX(i); w[i * 2 + 1] = near;
-  }
-  const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.getAttribute(k)); o.setAttribute('position', new THREE.BufferAttribute(q, 3)); o.setAttribute('uv1', new THREE.BufferAttribute(w, 2)); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
 }
 /** Just the pieces in the mask. */
 export function piece(g: THREE.BufferGeometry, mask: number): THREE.BufferGeometry {
