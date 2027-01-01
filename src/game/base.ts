@@ -3,8 +3,10 @@ import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { keepNormals, machineMaterial, type MachineLook } from '../render/materials';
 import { unpack } from '../vehicles/snowcatmodel';
-import { mergeStandIns, rough, shadowStandIns } from '../render/casters';
+import { mergeStandIns, rough, shadowStandIns, LEAN_AT, LEAN_OFF, lean } from '../render/casters';
 import { BUILDINGS, LIFT } from '../world/layout';
+import type { SnowGrid } from '../world/snow';
+import { rest } from './tow';
 import { GAUGE, liftLine, ropeAt, type LiftLine, type LiftPlace } from '../world/liftline';
 import type { Terrain } from '../world/terrain';
 import { baseSolids, type Post, type Wall } from '../world/solids';
@@ -16,6 +18,7 @@ export interface YardLamp { p: THREE.Vector3; power: number }
 const CHAIR_GAP = 13.5, UP = new THREE.Vector3(0, 1, 0);
 export interface Chair { p: THREE.Vector3; yaw: number; d: number; side: number }
 
+const SEAT = { p: new THREE.Vector3(), q: new THREE.Quaternion(), k: new THREE.Vector3(), m: new THREE.Matrix4(), one: new THREE.Vector3(1, 1, 1) };
 /** Buildings, props and the lift. Everything here is looked up by part name, so models can be replaced. */
 export class BaseArea {
   readonly group = new THREE.Group();
@@ -59,6 +62,7 @@ export class BaseArea {
       if (!node) throw new Error(`base model has no part called ${part}`);
       const at = list.map((b) => new THREE.Matrix4().compose(new THREE.Vector3(b.x, this.floor(b.x, b.z), b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rot), new THREE.Vector3(1, 1, 1)));
       if (list.length === 1) this.single(node, at[0]);
+      else if (part === 'rack' || part === 'bench') this.loose.push({ list, half: part === 'rack' ? 1.5 : 0.7, long: part === 'rack' ? 0.35 : 0.6, was: list.map(() => new THREE.Vector3(1e9, 0, 0)), meshes: this.many(node, at) }), this.loose[this.loose.length - 1].meshes.forEach((m) => { m.boundingSphere!.radius += 4; });
       else this.many(node, at);
     }
     this.lift(src.lift);
@@ -76,6 +80,20 @@ export class BaseArea {
     this.lights();
   }
 
+  /** Furniture nobody bolted down. It stands on the snow, not on the ground under it. */
+  private readonly loose: { list: typeof BUILDINGS; half: number; long: number; was: THREE.Vector3[]; meshes: THREE.InstancedMesh[] }[] = [];
+  private looseWait = 0;
+  /** Set racks and picnic tables on top of the snow as it gets deeper or melts. */
+  seat(dt: number, snow: SnowGrid): void {
+    if ((this.looseWait -= dt) > 0) return;
+    this.looseWait = 0.8;
+    const p = SEAT.p, q = SEAT.q;
+    for (const L of this.loose) L.list.forEach((b, i) => {
+      rest(snow, b.x, b.z, b.rot, L.half, L.long, 0, p, q); p.y -= 0.03;
+      const key = SEAT.k.set(p.y, q.x, q.z); if (key.distanceTo(L.was[i]) < 0.01) return;
+      L.was[i].copy(key); SEAT.m.compose(p, q, SEAT.one); for (const m of L.meshes) { m.setMatrixAt(i, SEAT.m); m.instanceMatrix.needsUpdate = true; }
+    });
+  }
   private floor(x: number, z: number): number { return this.terrain.height(x, z); }
 
   private material(m: THREE.MeshStandardMaterial): THREE.Material {
@@ -229,7 +247,7 @@ export class BaseArea {
 
   private async chairLods(): Promise<void> {
     for (const m of this.chairs.near) {
-      const f = new THREE.InstancedMesh(await rough(m.geometry, 0.1), m.material as THREE.Material, this.chairs.at.length);
+      const f = new THREE.InstancedMesh(await lean(m.geometry, LEAN_OFF), m.material as THREE.Material, this.chairs.at.length);
       f.castShadow = false;
       f.frustumCulled = m.frustumCulled = false;
       m.castShadow = false;
@@ -264,7 +282,7 @@ export class BaseArea {
         let na = 0, nb = 0;
         for (let i = 0; i < this.chairs.at.length; i++) {
           const m = this.chairs.at[i], e = m.elements;
-          if (this.tmp.set(e[12], e[13], e[14]).distanceToSquared(camera) < 45 * 45) a.setMatrixAt(na++, m);
+          if (this.tmp.set(e[12], e[13], e[14]).distanceToSquared(camera) < LEAN_AT * LEAN_AT) a.setMatrixAt(na++, m);
           else b.setMatrixAt(nb++, m);
         }
         a.count = na; b.count = nb;

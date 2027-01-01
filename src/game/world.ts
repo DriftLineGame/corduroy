@@ -97,12 +97,27 @@ export class World {
     T.snow = w.snow > 0.05 ? Math.min(1, 0.22 + s * 0.78) : 0; T.rain = w.rain > 0.05 ? Math.min(1, 0.3 + w.rain * 0.5) : 0; T.wind = wind;
     T.over = Math.max(w.cloud, w.fog); T.murk = Math.min(1, Math.max(w.fog, T.snow * (0.45 + 0.6 * Math.min(1, wind)), T.rain * 0.5));
     T.thick = Math.min(1.5, w.fog * 0.75 + T.snow * T.snow * (0.16 + 0.95 * Math.min(1.2, wind) ** 1.5) + T.rain * 0.12);
+    // a gale lifts snow off the ground and carries it along
+    if (w.snow < 0.05 && w.wind > 16 && w.temp < 1) { T.snow = Math.min(0.55, (w.wind - 16) / 16); T.thick = Math.max(T.thick, T.snow * 0.55); T.murk = Math.max(T.murk, T.snow * 0.4); }
+    this.storm = w.thunder ? 1 : 0;
+    this.gloomy = w.wild === 'rainstorm' ? 0.42 : w.wild === 'bigsnow' ? 0.2 : w.wild === 'ice' ? 0.15 : 0;
     if (now) this.ease(1);
   }
+  /** Lightning: 1 while a cell is overhead, how bright the flash is now, and a call for its thunder with how far away it was, 0 to 1. */
+  storm = 0; flash = 0; /** How much daylight the thick cloud takes away. */ gloom = 0; private gloomy = 0; onThunder?: (far: number) => void; calmFlash = false;
+  private strikeIn = 6; private strike = 9;
+  private lightning(dt: number): void {
+    if (this.storm && (this.strikeIn -= dt) <= 0) { this.strikeIn = 7 + Math.random() * 22; this.strike = 0; this.far = Math.random(); this.onThunder?.(this.far); }
+    this.strike += dt;
+    // two quick beats, never more, and only a soft glow for people who asked for less motion
+    const t = this.strike, k = Math.exp(-t * 11) + (t > 0.17 ? 0.7 * Math.exp(-(t - 0.17) * 8) : 0);
+    this.flash = t > 1.2 ? 0 : k * (this.calmFlash ? 0.12 : 0.95 - this.far * 0.55);
+  }
+  private far = 0;
   private ease(f: number): void {
     const T = this.want, S = this.sky, A = this.air, k = (a: number, b: number) => a + (b - a) * f;
     S.over = k(S.over, T.over); S.cloud.value = k(S.cloud.value as number, 0.12 + T.over * 0.88); S.murk.value = k(S.murk.value as number, T.murk); S.thick.value = k(S.thick.value as number, T.thick);
-    A.wind = k(A.wind, T.wind); A.snow = k(A.snow, T.snow); A.rain = k(A.rain, T.rain);
+    A.wind = k(A.wind, T.wind); A.snow = k(A.snow, T.snow); A.rain = k(A.rain, T.rain); this.gloom = k(this.gloom, this.gloomy);
   }
 
   setTime(hour: number, day: number): void {
@@ -121,7 +136,7 @@ export class World {
 
   /** Per-frame drawing upkeep. focus is the thing being driven or watched. */
   update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, dt: number): void {
-    this.ease(Math.min(1, dt * 0.35));
+    this.ease(Math.min(1, dt * 0.35)); this.lightning(dt);
     this.gustT += dt;
     const g = this.air.gust = 0.5 + 0.3 * Math.sin(this.gustT * 0.41) + 0.2 * Math.sin(this.gustT * 1.13 + 1);
     this.flakes.update(dt, this.air.snow, this.air.rain, this.air.wind * 14, g);
@@ -135,7 +150,7 @@ export class World {
     this.trees.update(camera);
     this.shadows.update(camera);
     this.base.towerGlow = this.ground.towers.value as number;
-    this.base.update(camera.position, this.yard); this.base.side.update(dt, this.snow, camera.position);
+    this.base.update(camera.position, this.yard); this.base.seat(dt, this.snow); this.base.side.update(dt, this.snow, camera.position);
     if (this.base2?.group.visible) { this.base2.update(camera.position, NONE); this.base2.side.update(dt, this.snow, camera.position); }
     this.sky.updateEnv(renderer, this.scene);
   }

@@ -49,6 +49,9 @@ export class Sound {
   readonly music: Music;
   private readonly jet: { g: GainNode; f: BiquadFilterNode };
   private readonly wind: { g: GainNode; f: BiquadFilterNode };
+  private readonly drops: { g: GainNode; f: BiquadFilterNode };
+  /** How hard it is raining, 0 to 1. */
+  rain = 0;
   private readonly loops = new Map<LoopName, Loop>();
   /** Settles once the recordings are in. */
   readonly ready: Promise<void>;
@@ -79,6 +82,9 @@ export class Sound {
     const b = c.createBufferSource(), g = gain(0, this.ambience), f = filter('lowpass', 420, 0.7, g);
     b.buffer = this.noise; b.loop = true; b.playbackRate.value = 0.5; b.connect(f); b.start();
     this.wind = { g, f };
+    // rain: a wide hiss, and drumming on a roof when you sit inside
+    const rg = gain(0, this.ambience), rf = filter('bandpass', 3400, 0.3, rg), rs = c.createBufferSource(); rs.buffer = this.noise; rs.loop = true; rs.playbackRate.value = 0.83; rs.connect(rf); rs.start();
+    this.drops = { g: rg, f: rf };
     // a snow gun: a hard roar of air and water
     const jg = gain(0, this.machines), jf = filter('bandpass', 2100, 0.45, jg), js = c.createBufferSource(); js.buffer = this.noise; js.loop = true; js.connect(jf); js.start();
     this.jet = { g: jg, f: jf };
@@ -91,6 +97,21 @@ export class Sound {
         this.loops.set(name, new Loop(c, buffer, engine ? this.tone[engine[1] as Kind] : name === 'snow-scrape' ? this.scrapeTone : name === 'ski-carve' ? this.edgeTone : name === 'ski-glide' ? this.glideTone : this.machines));
       }
     });
+  }
+
+  /** Thunder after a flash: a crack if it is close, then a long rumble that rolls away. far is 0 to 1. */
+  thunder(far: number): void {
+    const c = this.ctx, t = c.currentTime + 0.25 + far * 4.2, len = 4.5 + far * 3.5, loud = 0.95 - far * 0.55;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.32 + Math.random() * 0.1; f.type = 'lowpass'; f.Q.value = 0.6;
+    f.frequency.setValueAtTime(900 - far * 650, t); f.frequency.exponentialRampToValueAtTime(70, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.04 + far * 0.4);
+    // it rolls: several swells, each softer than the last
+    let at = t + 0.3 + far * 0.4, v = loud; while (at < t + len - 0.6) { v *= 0.62 + Math.random() * 0.26; g.gain.linearRampToValueAtTime(v * 0.35, at + 0.12); g.gain.linearRampToValueAtTime(v, at + 0.3 + Math.random() * 0.2); at += 0.5 + Math.random() * 0.5; }
+    g.gain.linearRampToValueAtTime(0.0001, t + len); s.connect(f).connect(g).connect(this.ambience); s.start(t, Math.random()); s.stop(t + len + 0.05);
+    if (far > 0.35) return;
+    const k = c.createBufferSource(), kf = c.createBiquadFilter(), kg = c.createGain(); k.buffer = this.noise; k.loop = true; kf.type = 'highpass'; kf.frequency.value = 700;
+    kg.gain.setValueAtTime(0, t); kg.gain.linearRampToValueAtTime(0.4 * (1 - far * 2), t + 0.008); kg.gain.exponentialRampToValueAtTime(0.001, t + 0.34); k.connect(kf).connect(kg).connect(this.ambience); k.start(t, Math.random()); k.stop(t + 0.4);
   }
 
   /** One boot in the snow. */
@@ -175,6 +196,7 @@ export class Sound {
     // and the rush past your ears when you go fast
     const rush = p ? Math.min(1, p.speed / 24) ** 1.6 : 0;
     this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16 + this.storm * 0.30) * (0.5 + gust * (1 + this.storm * 0.4)) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
+    this.to(this.drops.g.gain, this.rain * (m?.inside ? 0.20 : 0.15) * (0.85 + gust * 0.3), 0.6); this.to(this.drops.f.frequency, m?.inside ? 900 : 3400, 0.2);
     this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900 + this.storm * 260, 0.3);
   }
 

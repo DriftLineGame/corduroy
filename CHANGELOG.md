@@ -1,5 +1,44 @@
 # Changelog
 
+## 14.1
+
+- **Parked machines stay on top of the snow.** New snow used to rise around them while they slept. They now go up with it, and come down when it melts. Machines already buried in an old save are lifted out.
+- **Picnic tables and ski racks** stand on the snow and lean with the slope, instead of sinking into it.
+- **Crew snowbanks** beside the parking lot are rounded and taper off. After a long winter they used to end in sharp points.
+
+## 14.0
+
+- **Rare wild weather, once or twice a winter:** rain storm with lightning, heat wave, ice storm, gale, deep freeze and giant snowstorm. Each one changes the real snow.
+- **Warnings:** three days ahead, the day before, and on the day, with advice on getting ready. The Weather page marks the day and explains it.
+- **Stay closed or open anyway:** you choose on the Overview page. Staying closed in dangerous weather earns goodwill. If you open and the lift cannot run, you pay back part of the passes.
+- **The lift:** it waits for lightning, wind and bitter cold, and says which. After an ice storm, knock the ice off at the lower station.
+- **Look and sound:** darker storm skies, heavier rain, blowing snow in a gale, lightning flashes (soft with Reduce camera motion), rain and rolling thunder.
+- It can be switched off when you start a new game. A winter already under way gets it from five days ahead.
+
+## 13.9 – People
+- Everyone walks properly: the heel lands first, the foot stays put on the snow, then the heel lifts over the toes. Arms swing against the legs, and you wear soft boots instead of ski boots on foot.
+- Guests all look different: helmets, beanies with and without pompoms, braids, scarves, sunglasses, backpacks and long coats, nine jacket patterns, more colours and skin tones, and children.
+- Guests carry their skis on a shoulder or their board under an arm, and put them on at the lift line.
+- People standing about check a phone, sip a hot drink, talk, wave, warm up or put their hands in their pockets. Lift and ticket staff wear a red uniform.
+- Skiers steer round each other, and people on foot no longer walk through one another.
+- Jackets and helmets no longer look speckled, and trouser cuffs no longer tear.
+- Nobody behind you is drawn, and people far up the runs now are.
+
+## 13.8 – Nothing pops into view
+- Trees melt from one version into the next instead of switching, from much further away, and never go see-through or speckled. Distant trees no longer jump between angles as you drive past.
+- Snowbanks, berms and windrows keep their size at any distance. They used to grow out of the ground as you came closer.
+- Chairs, cars, snow guns, signs, fences and parked machines are drawn in full until they are so far off that the lighter copy is less than a pixel different. Machines and lift fences are visible from much further away.
+- Equipment that is out of view is no longer drawn at all.
+- The performance readout in Settings shows how long the game and the graphics each take.
+
+## 13.7 – Real towing
+- Light towers, snow guns and stuck cars are properly hitched now. They roll to your hook, click on, and follow on their own wheels. They used to slide along behind you without touching.
+- A new light tower model: a coupler with chains, a jack, four legs that lift, and a mast that folds down for the road and goes up when you put it down. Its lamps turn towards the nearest run.
+- The rescue sled is towed the same way, behind a snowmobile or your skis, and the hurt skier lies flat in it without their skis.
+- On foot you hold the tongue and push it ahead of you, and it stops at walls and poles.
+- Snow guns, towers and parked cars lean with the snow they stand on, so wheels no longer hang in the air or sink in.
+- A new page in the ? help: towing.
+
 ## 13.6 – Groom for as long as you like
 - Fixed: after grooming about one whole run's worth of snow, the game stopped with "Something in this game is stuck. Maximum call stack size exceeded". It can no longer happen, however long you groom.
 - Saves hurt by it are mended when they load: one point of snow could be left standing as a tower.

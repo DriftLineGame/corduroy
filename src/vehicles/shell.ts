@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { MachineView } from './view';
+import { LEAN } from '../render/casters';
 
 /**
  * A parked machine as a few merged meshes, one for each material. Same shape, paint and pose as the real model,
@@ -9,6 +10,8 @@ export class Shell {
   private readonly group = new THREE.Group();
   private parts: { o: THREE.Object3D; mask: number }[] = [];
   private stale = true;
+  /** Made of lighter parts. */
+  thin = false;
   on = false;
   /** The tools' pose it was last seen in, and how long since anything changed. */
   pose = 0; still = 0;
@@ -19,10 +22,11 @@ export class Shell {
   touch(): void { this.stale = true; }
 
   /** Whether turning it on now means merging again, which is worth doing for only one machine a frame. */
-  get cold(): boolean { return this.stale; }
+  cold(thin: boolean): boolean { return this.stale || thin !== this.thin; }
 
-  show(on: boolean): void {
-    if (on && this.stale) { if (this.on) this.show(false); this.make(); }
+  /** thin: from lighter parts, for far away. */
+  show(on: boolean, thin = this.thin): void {
+    if (on && this.cold(thin)) { this.thin = thin; if (this.on) this.show(false); this.make(); }
     if (on === this.on) return;
     this.on = on;
     this.group.visible = on;
@@ -45,7 +49,7 @@ export class Shell {
       s.push(m); this.parts.push({ o, mask: o.layers.mask });
     });
     for (const list of sets.values()) {
-      const a = list[0], m = new THREE.Mesh(merge(list, inv), a.material);
+      const a = list[0], m = new THREE.Mesh(merge(list, inv, this.thin), a.material);
       m.castShadow = a.castShadow; m.receiveShadow = a.receiveShadow; m.renderOrder = a.renderOrder; m.layers.mask = a.layers.mask;
       this.group.add(m);
     }
@@ -60,10 +64,11 @@ export class Shell {
 }
 
 /** One geometry from many, in the space of `inv`. Packed attributes come out as plain numbers. */
-export function merge(list: THREE.Mesh[], inv: THREE.Matrix4): THREE.BufferGeometry {
+export function merge(list: THREE.Mesh[], inv: THREE.Matrix4, thin = false): THREE.BufferGeometry {
+  const idx = (m: THREE.Mesh) => (thin && LEAN.get(m.geometry)?.index) || m.geometry.index;
   const out = new THREE.BufferGeometry(), names = Object.keys(list[0].geometry.attributes).filter((n) => list.every((m) => m.geometry.attributes[n]?.itemSize === list[0].geometry.attributes[n].itemSize)), V = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix3();
   let verts = 0, ends = 0;
-  for (const m of list) { const g = m.geometry; verts += g.attributes.position.count; ends += g.index ? g.index.count : g.attributes.position.count; }
+  for (const m of list) { const g = m.geometry; verts += g.attributes.position.count; ends += idx(m) ? idx(m)!.count : g.attributes.position.count; }
   const index = new Uint32Array(ends), data = names.map((n) => new Float32Array(verts * list[0].geometry.attributes[n].itemSize));
   let v = 0, e = 0;
   for (const m of list) {
@@ -82,8 +87,8 @@ export function merge(list: THREE.Mesh[], inv: THREE.Matrix4): THREE.BufferGeome
         } else for (let c = 0; c < s; c++) d[at + c] = a.getComponent(i, c);
       }
     });
-    const n = g.index ? g.index.count : count;
-    for (let i = 0; i < n; i++) { const j = flip ? i - (i % 3) + (2 - (i % 3)) : i; index[e + i] = v + (g.index ? g.index.getX(j) : j); }
+    const I = idx(m), n = I ? I.count : count;
+    for (let i = 0; i < n; i++) { const j = flip ? i - (i % 3) + (2 - (i % 3)) : i; index[e + i] = v + (I ? I.getX(j) : j); }
     v += count; e += n;
   }
   names.forEach((n, k) => out.setAttribute(n, new THREE.BufferAttribute(data[k], list[0].geometry.attributes[n].itemSize)));

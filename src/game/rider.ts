@@ -6,13 +6,19 @@ import { model } from '../render/assets';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 /** Palette slots, in the order tools/blender/rider.py writes them. */
-export const SLOTS = ['skin', 'jacketA', 'jacketB', 'pants', 'trim', 'glove', 'helmet', 'lens', 'frame', 'boot', 'bootB', 'metal', 'gearA', 'gearB', 'dark', 'base'] as const;
+export const SLOTS = ['skin', 'jacketA', 'jacketB', 'pants', 'trim', 'glove', 'helmet', 'lens', 'frame', 'boot', 'bootB', 'metal', 'gearA', 'gearB', 'dark', 'base', 'hair', 'scarf', 'pack', 'white'] as const;
+/** What tools/blender/extras.py can dress a figure in, and the helmet and goggles it came with. */
+export const PARTS = ['body', 'helmet', 'goggles', 'beanie', 'pom', 'shades', 'hair', 'braids', 'scarf', 'pack', 'coat', 'skis', 'board', 'phone', 'cup', 'boots'] as const;
+export type Part = (typeof PARTS)[number];
+const OF = (...p: Part[]) => p.reduce((m, k) => m | (1 << PARTS.indexOf(k)), 0);
+export { OF as parts };
+const HEAD = OF('helmet', 'goggles', 'beanie', 'pom', 'shades', 'hair', 'braids', 'scarf');
 export type Outfit = Partial<Record<(typeof SLOTS)[number], number>>;
 const BASE: Record<(typeof SLOTS)[number], number> = {
-  skin: 0xb98568, jacketA: 0x1f6480, jacketB: 0xd9a433, pants: 0x262b33, trim: 0x15171a, glove: 0x24262a, helmet: 0xe4e1da, lens: 0xc9641f, frame: 0x17191c, boot: 0x33373d, bootB: 0xb23c22, metal: 0xa9adb1, gearA: 0xb8371f, gearB: 0xe8e4da, dark: 0x141517, base: 0x1a1b1d,
+  skin: 0xb98568, jacketA: 0x1f6480, jacketB: 0xd9a433, pants: 0x262b33, trim: 0x15171a, glove: 0x24262a, helmet: 0xe4e1da, lens: 0xc9641f, frame: 0x17191c, boot: 0x33373d, bootB: 0xb23c22, metal: 0xa9adb1, gearA: 0xb8371f, gearB: 0xe8e4da, dark: 0x141517, base: 0x1a1b1d, hair: 0x3a2a1e, scarf: 0x7d2f2a, pack: 0x2f3b45, white: 0xe6e3db,
 };
 const BOARD: Outfit = { jacketA: 0x96382f, jacketB: 0x2b3642, pants: 0x857557, helmet: 0x2c3036, lens: 0x2f8f96, boot: 0x4a4038, bootB: 0x20201f, gearA: 0xd6a93c, gearB: 0x285560 };
-const ROUGH = [0.55, 0.66, 0.66, 0.76, 0.5, 0.6, 0.3, 0.07, 0.4, 0.36, 0.4, 0.3, 0.24, 0.26, 0.6, 0.3];
+const ROUGH = [0.55, 0.66, 0.66, 0.76, 0.5, 0.6, 0.3, 0.07, 0.4, 0.36, 0.4, 0.3, 0.24, 0.26, 0.6, 0.3, 0.7, 0.85, 0.7, 0.5];
 
 export type RiderKind = 'foot' | 'ski' | 'board';
 
@@ -46,8 +52,11 @@ export interface Pose {
   time: number;
   /** Sitting: 0 not, 1 on the chairlift, 2 astride the snowmobile, with the handlebar turned by bars. */
   sit: number; bars: number;
+  /** On foot: what the hands are doing. */
+  act: Act;
 }
-export const stand = (): Pose => ({ lean: 0, tip: 0, crouch: 0.15, tuck: 0, wedge: 0, skate: 0, stride: 0, plant: 0, air: 0, grab: 0, twist: 0, left: 0, right: 0, look: 0, back: 0, fallen: 0, tumble: 0, gait: 0, phase: 0, fp: 0, time: 0, sit: 0, bars: 0 });
+export type Act = '' | 'skis' | 'board' | 'push' | 'phone' | 'sip' | 'pockets' | 'wave' | 'talk' | 'hips' | 'cold';
+export const stand = (): Pose => ({ lean: 0, tip: 0, crouch: 0.15, tuck: 0, wedge: 0, skate: 0, stride: 0, plant: 0, air: 0, grab: 0, twist: 0, left: 0, right: 0, look: 0, back: 0, fallen: 0, tumble: 0, gait: 0, phase: 0, fp: 0, time: 0, sit: 0, bars: 0, act: '' });
 
 const V = () => new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), RIGHT = new THREE.Vector3(1, 0, 0);
@@ -80,7 +89,7 @@ export class Rider {
   private readonly mA = new THREE.Matrix4(); private readonly mB = new THREE.Matrix4();
   private readonly sides: Side[];
   /** Where each hand goes from its shoulder, which way it points, and where the elbow hangs. */
-  private readonly hands = [0, 1].map(() => ({ off: V(), dir: V(), front: V(), pole: V() }));
+  private readonly hands = [0, 1].map(() => ({ off: V(), dir: V(), front: V(), pole: V(), body: false }));
   private readonly feet = [V(), V()];
   private readonly turn = [new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly hipP = V(); private readonly headP = V();
@@ -121,28 +130,46 @@ export class Rider {
       return { x: i ? -1 : 1, i, shoulder: n('shoulder'), upperarm: n('upperarm'), forearm: n('forearm'), hand: n('hand'), thigh: n('thigh'), shin: n('shin'), foot: n('foot'), arm1: this.len(n('upperarm'), n('forearm')), arm2: this.len(n('forearm'), n('hand')), leg1: this.len(n('thigh'), n('shin')), leg2: this.len(n('shin'), n('foot')) };
     });
     const m = this.skin!;
-    if (kind === 'foot') m.geometry = this.without(m, 'gear');
+    under(m);
+    if (kind === 'foot') { m.geometry = this.without(m, 'gear'); cuffs(m); }
     this.whole = m.geometry;
     this.headless = this.without(m, 'head');
   }
 
-  /** A mesh of this figure without skis, poles and bindings. */
-  bare(m: THREE.SkinnedMesh): THREE.BufferGeometry { return this.without(m, 'gear'); }
+  private worn: { m: THREE.SkinnedMesh; all: THREE.BufferGeometry; body: THREE.BufferGeometry } | null = null;
+  /** The loose pieces, skinned to this figure. */
+  async extras(): Promise<THREE.SkinnedMesh> {
+    let src: THREE.SkinnedMesh | null = null;
+    (await model(this.kind === 'board' ? 'extraBoard' : 'extraSki')).scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) src = o as THREE.SkinnedMesh; });
+    const e = src! as THREE.SkinnedMesh, m = new THREE.SkinnedMesh(e.geometry, this.plain());
+    m.bind(new THREE.Skeleton(e.skeleton.bones.map((b) => this.bone(b.name)), e.skeleton.boneInverses), e.bindMatrix);
+    return m;
+  }
+  /** Put on some of the loose pieces. */
+  async wear(mask: number): Promise<void> {
+    const m = await this.extras(), all = piece(m.geometry, mask);
+    m.geometry = all; m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+    this.skin!.parent!.add(m); this.worn = { m, all, body: piece(m.geometry, mask & ~HEAD) };
+  }
+
+  /** A mesh of this figure without skis, poles and bindings, and on foot without ski boots. */
+  bare(m: THREE.SkinnedMesh): THREE.BufferGeometry { const was = m.geometry; m.geometry = this.without(m, 'gear'); cuffs(m); const g = m.geometry; m.geometry = was; return g; }
   /** Without shadow stand-ins, for posing the crowd. */
   static raw(scene: THREE.Object3D, kind: RiderKind): Rider { return new Rider(scene, kind, {}); }
   get mesh(): THREE.SkinnedMesh { return this.skin!; }
 
   static async create(kind: RiderKind, outfit: Outfit = {}): Promise<Rider> {
     const r = new Rider((await model(kind === 'board' ? 'boarder' : 'skier')).scene, kind, outfit);
+    if (kind === 'foot') { r.skin!.geometry = r.whole = r.without(r.skin!, 'helmet'); await r.wear(OF('boots', 'beanie', 'shades', 'hair', 'scarf')); }
     await shadowStandIns(r.root);
     return r;
   }
 
   /** First person leaves out the head and collar, which would fill the view. The shadow keeps them. */
-  set eyes(on: boolean) { this.skin!.geometry = on ? this.headless! : this.whole!; }
+  set eyes(on: boolean) { this.skin!.geometry = on ? this.headless! : this.whole!; if (this.worn) this.worn.m.geometry = on ? this.worn.body : this.worn.all; }
 
   /** The same mesh with some whole pieces left out: skis, poles and bindings, or the head and collar. */
-  private without(m: THREE.SkinnedMesh, what: 'gear' | 'head'): THREE.BufferGeometry {
+  private without(m: THREE.SkinnedMesh, what: 'gear' | 'head' | 'helmet'): THREE.BufferGeometry {
     const g = m.geometry, idx = g.index!, pos = g.getAttribute('position'), sl = g.getAttribute('uv1'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), names = m.skeleton.bones.map((b) => b.name);
     // join corners that share a place, then find the separate pieces
     const n = pos.count, up = new Int32Array(n).map((_, i) => i), at = new Map<string, number>(), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -162,9 +189,12 @@ export class Rider {
     const collar = this.restP.get('neck')!.y - 0.03;
     const drop = (i: number) => {
       const b = main(i), s = slot(i);
+      if (what === 'helmet') return (b === 'head' || b === 'neck') && s !== 'skin' && s !== 'jacketB' && s !== 'jacketA';
       if (what === 'head') return b === 'head' || b === 'neck' || (b === 'chest' && y[i] > collar);
       if (s === 'gearA' || s === 'base') return true;
       if (b.startsWith('hand')) return s === 'gearB' || s === 'dark' || s === 'metal';
+      // on foot the ski boots stay behind too
+      if (this.kind === 'foot' && b.startsWith('foot')) return s !== 'pants' && s !== 'skin';
       if (!b.startsWith('foot') || s === 'boot' || s === 'bootB' || s === 'pants') return false;
       const r = root(i), f = front.get(r)!;
       return low.get(r)! < -0.012 || f[0] > 0.17 || f[1] < -0.10;
@@ -192,6 +222,13 @@ export class Rider {
     m.aoNode = orm.r;
     if (src.normalMap) m.normalNode = normalMap(texture(src.normalMap, uv()), 1.35);
     void smoothstep; void normalWorldGeometry;
+    return m;
+  }
+
+  /** Plain palette colours, for the loose pieces. */
+  private plain(): THREE.Material {
+    const { uv, uniformArray, int } = TSL, m = new THREE.MeshStandardNodeMaterial(), slot = int(uv().x.mul(32));
+    m.colorNode = uniformArray(this.palette).element(slot); m.roughnessNode = uniformArray(ROUGH).element(slot); m.side = THREE.DoubleSide;
     return m;
   }
 
@@ -240,10 +277,10 @@ export class Rider {
   }
 
   /** Set the hips, spine and head. Returns where the chest is. */
-  private torso(hips: THREE.Vector3, spine: THREE.Vector3, front: THREE.Vector3, headFront: THREE.Vector3, up = UP, headUp = 0.6): THREE.Vector3 {
+  private torso(hips: THREE.Vector3, spine: THREE.Vector3, front: THREE.Vector3, headFront: THREE.Vector3, up = UP, headUp = 0.6, hipFront = front): THREE.Vector3 {
     this.hipP.copy(hips);
     this.bones.get('hips')!.position.copy(hips).sub(this.restP.get('root')!).applyQuaternion(this.restI.get('root')!);
-    this.aim('hips', cp(spine).lerp(up, 0.35).normalize(), front);
+    this.aim('hips', cp(spine).lerp(up, 0.35).normalize(), hipFront);
     const sp = this.joint('hips', hips, 'spine');
     this.aim('spine', spine, front);
     const ch = this.joint('spine', sp, 'chest'), cd = cp(spine).addScaledVector(front, 0.16).normalize();
@@ -257,6 +294,8 @@ export class Rider {
   private arms(chest: THREE.Vector3, front: THREE.Vector3): void {
     for (const s of this.sides) {
       const h = this.hands[s.i], cq = q4().copy(this.world.get('chest')!).multiply(this.restI.get('chest')!);
+      // something resting on the body moves with it, and the hand with that
+      if (h.body) { h.off.applyQuaternion(cq); h.dir.applyQuaternion(cq); h.front.applyQuaternion(cq); }
       this.set(s.shoulder, cq.multiply(this.restQ.get(s.shoulder)!));
       const up = this.joint(s.shoulder, this.joint('chest', chest, s.shoulder), s.upperarm);
       this.reach(s.upperarm, s.forearm, up, cp(up).add(h.off), h.pole, front, s.arm1, s.arm2);
@@ -377,28 +416,87 @@ export class Rider {
     this.arms(chest, front);
   }
 
+  /**
+   * On foot. A planted foot stays where it is on the snow: the heel lands first, the sole rolls flat, then the heel lifts over the toes.
+   * The hips ride as high as the legs allow, so the standing leg is nearly straight, and the arms swing against the legs.
+   */
   private walk(p: Pose): void {
-    const g = Math.min(1, p.gait), run = clamp(p.gait - 1, 0, 1), t = p.time, half = lerp(0.72, 1.25, run), stance = lerp(0.62, 0.38, run);
+    const g = Math.min(1, p.gait), run = clamp(p.gait - 1, 0, 1), t = p.time, half = lerp(0.72, 1.25, run), stance = lerp(0.62, 0.38, run), still = 1 - g;
+    const reach = 2 * half * stance, zf = reach * lerp(0.47, 0.40, run), zb = zf - reach, land = lerp(-0.30, -0.12, run), off = lerp(0.62, 0.80, run), L = this.sides[0].leg1 + this.sides[0].leg2, shift = still * Math.sin(t * 0.45);
+    const uL = (((p.phase / 2 + 0.5) % 1) + 1) % 1, fore = Math.cos(uL * Math.PI * 2) * g, over = Math.sin(uL * Math.PI * 2) * g;
+    const hx = over * lerp(0.020, 0.010, run) + shift * 0.022, hz = run * 0.04 + g * 0.005;
+    let low = 0;
     for (const s of this.sides) {
-      const rest = this.restP.get(s.foot)!, u = (((p.phase / 2 + (s.x > 0 ? 0.5 : 0)) % 1) + 1) % 1, foot = this.feet[s.i];
-      // planted: slides back under the body at walking pace. Swinging: lifted and thrown forward, clumsy in stiff boots
-      const reach = 2 * half * stance, on = u < stance, w = on ? u / stance : (u - stance) / (1 - stance);
-      const z = on ? lerp(0.5, -0.5, w) * reach : lerp(-0.5, 0.5, w * w * (3 - 2 * w)) * reach, up = on ? 0 : Math.sin(w * Math.PI) * lerp(0.13, 0.22, run);
-      const roll = on ? lerp(-0.22, 0.30, w * w) : lerp(0.42, -0.22, w);
-      this.turn[s.i].setFromAxisAngle(RIGHT, roll * g).premultiply(q4().setFromAxisAngle(UP, s.x * 0.14));
-      foot.set(s.x * lerp(0.13, 0.10, g), rest.y + (up + Math.max(0, roll) * 0.10) * g + (s.x > 0 ? p.left : p.right), rest.z + z * g * 0.96);
+      const rest = this.restP.get(s.foot)!, a = rest.y, u = (uL + (s.x > 0 ? 0 : 0.5)) % 1, foot = this.feet[s.i];
+      // where the ankle is, for a foot tipped by r about its heel or its toes
+      const ankle = (z: number, r: number, out: THREE.Vector3) => { const d = r > 0 ? -TOE : HEEL; return out.set(0, a * Math.cos(r) - d * Math.sin(r), z - d + a * Math.sin(r) + d * Math.cos(r)); };
+      let roll: number;
+      if (u < stance) {
+        const w = u / stance; roll = w < 0.5 ? land * (1 - smooth(0, 0.16, w)) : off * ((w - 0.5) / 0.5) ** 2; ankle(lerp(zf, zb, w), roll, foot);
+      } else {
+        const w = (u - stance) / (1 - stance), A = ankle(zb, off, v3()), B = ankle(zf, land, v3()), m = -reach / stance * (1 - stance), w2 = w * w, w3 = w2 * w;
+        roll = lerp(off, land, smooth(0.08, 0.9, w)) + Math.sin(Math.min(1, w / 0.4) * Math.PI) * lerp(0.16, 0.5, run);
+        foot.set(0, lerp(A.y, B.y, smooth(0, 0.9, w)) + Math.sin(w * Math.PI) * lerp(0.045, 0.16, run), (2 * w3 - 3 * w2 + 1) * A.z + (w3 - 2 * w2 + w) * m * 0.6 + (3 * w2 - 2 * w3) * B.z + (w3 - w2) * m * 0.5);
+      }
+      this.turn[s.i].setFromAxisAngle(RIGHT, roll * g).premultiply(q4().setFromAxisAngle(UP, s.x * lerp(0.20, 0.09, g)));
+      foot.set(s.x * lerp(0.125, 0.088, g), lerp(a, foot.y, g) + (s.x > 0 ? p.left : p.right), rest.z + foot.z * g);
+      const j = this.restP.get(s.thigh)!, h = this.restP.get('hips')!, far = L * lerp(0.988, 0.955, run), dx = hx + j.x - h.x - foot.x, dz = hz + j.z - h.z - foot.z;
+      low += Math.exp(-38 * (foot.y - (j.y - h.y) + Math.sqrt(Math.max(0.05, far * far - dx * dx - dz * dz)) - 0.8));
     }
-    const c = Math.cos(p.phase * Math.PI * 2), side = Math.sin(p.phase * Math.PI), shift = (1 - g) * Math.sin(t * 0.45);
-    const hips = v3(side * 0.028 * g + shift * 0.025, 0.862 - g * (0.035 + 0.02 * c) - run * 0.055 - p.crouch * 0.25 + (1 - g) * Math.sin(t * 1.5) * 0.004, -0.02 + run * 0.05);
-    const twist = Math.sin(p.phase * Math.PI + 0.3) * 0.18 * g, front = v3(twist, 0, 1).normalize(), fwd = 0.05 + g * 0.05 + run * 0.16 + p.tip * 0.4;
-    const chest = this.torso(hips, v3(-side * 0.03 * g, Math.cos(fwd), Math.sin(fwd)).normalize(), front, v3(Math.sin(p.look) + (1 - g) * Math.sin(t * 0.31) * 0.25, -0.04, Math.cos(p.look)).normalize());
-    this.legs(hips, (s) => v3(s.x * 0.12, 0.1, 1), true);
+    const top = 0.8 - Math.log(low) / 38, hips = v3(hx, top - p.crouch * 0.25 + still * Math.sin(t * 1.5) * 0.003, hz - 0.01);
+    const turn = p.act === 'skis' || p.act === 'board' || p.act === 'push' ? 0.05 : 0.15, front = v3(fore * turn + (p.act === 'talk' ? 0.12 : 0), 0, 1).normalize(), fwd = 0.02 + g * 0.03 + run * 0.13 + p.tip * 0.4 + (p.act === 'push' ? 0.20 : p.act === 'cold' ? 0.08 : 0), nod = p.act === 'phone' ? -0.55 : p.act === 'push' ? 0.05 : -0.04;
+    const chest = this.torso(hips, v3(-over * 0.025 - shift * 0.02, Math.cos(fwd), Math.sin(fwd)).normalize(), front, v3(Math.sin(p.look) + still * Math.sin(t * 0.31) * 0.25, nod, Math.cos(p.look)).normalize(), UP, 0.6, v3(-fore * 0.11, 0, 1).normalize());
+    this.legs(hips, (s) => v3(s.x * 0.08, 0.1, 1));
     for (const s of this.sides) {
-      const H = this.hands[s.i], sw = -Math.cos(p.phase * Math.PI + (s.x > 0 ? Math.PI : 0)) * g, bent = run * 0.20;
-      H.off.set(s.x * (0.13 - run * 0.02), -0.50 + bent + Math.max(0, sw) * 0.07 + (1 - g) * Math.sin(t * 1.5) * 0.004, 0.05 + sw * lerp(0.20, 0.28, run) + bent * 0.6);
-      H.dir.set(s.x * -0.06, -0.92 + run * 0.7, 0.30 + sw * 0.3 + run * 0.5).normalize();
-      H.front.set(0, 0.3, 1); H.pole.set(s.x * 0.35, -0.2, -1);
+      const H = this.hands[s.i], x = s.x, sw = -x * fore, f = sw * lerp(sw > 0 ? 0.36 : 0.30, 0.62, run) + 0.03, bend = f + lerp(0.22 + Math.max(0, sw) * 0.16, 1.35, run);
+      H.body = false; H.off.set(x * (0.115 - run * 0.03), -(s.arm1 * Math.cos(f) + s.arm2 * Math.cos(bend)) * 0.985, s.arm1 * Math.sin(f) + s.arm2 * Math.sin(bend));
+      H.dir.set(x * -0.05, -Math.cos(bend + 0.12), Math.sin(bend + 0.12)).normalize(); H.front.set(0, 0.3, 1); H.pole.set(x * 0.3, -0.2, -1);
+      this.act(p, H, x, t);
     }
     this.arms(chest, front);
+    for (const h of this.hands) h.body = false;
   }
+
+  /** What the hands do instead of swinging. R is the right hand, x = -1. */
+  private act(p: Pose, H: { off: THREE.Vector3; dir: THREE.Vector3; front: THREE.Vector3; pole: THREE.Vector3; body: boolean }, x: number, t: number): void {
+    const R = x < 0, set = (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => { H.off.set(a, b, c); H.dir.set(d, e, f).normalize(); H.front.set(g, h, i); H.pole.set(j, k, l); };
+    switch (p.act) {
+      case 'skis': if (R) { set(0.03, -0.065, 0.33, 0.35, 0.25, 0.9, 0, 1, -0.2, -0.5, -1, 0.1); H.body = true; } break;
+      case 'board': if (!R) { set(0.135, -0.455, 0.05, -0.25, -0.9, 0.2, 0, 0.1, 1, 0.5, 0, -1); H.body = true; } break;
+      case 'push': set(-x * 0.05, -0.20, 0.44, -x * 0.1, 0.15, 1, 0, 1, 0.1, x * 0.6, -0.9, -0.2); break;
+      case 'phone': if (R) set(0.10, -0.20, 0.27, 0.45, 0.45, 0.8, 0.1, 0.8, -0.5, -0.5, -1, -0.2); break;
+      case 'sip': if (R) set(0.085, -0.14 + Math.max(0, Math.sin(t)) * 0.16, 0.26, 0.8, 0.25, 0.25, 0, 1, 0, -0.6, -1, 0); break;
+      case 'pockets': set(x * 0.045, -0.43, 0.10, -x * 0.55, -0.75, 0.35, 0, 0.3, 1, x * 1, 0, -0.7); break;
+      case 'wave': if (R) set(-0.20 + Math.sin(t) * 0.09, 0.36, 0.12, Math.sin(t) * 0.35, 1, 0.1, 0.2, 0.1, 1, -1, -0.5, 0); break;
+      case 'talk': set(x * (R ? 0.10 : 0.02), -0.24 + Math.sin(t + x) * 0.05, 0.27 + Math.cos(t * 1.3 + x) * 0.03, -x * 0.2, 0.25, 1, x * 0.3, 1, 0, x * 0.7, -1, -0.3); break;
+      case 'hips': set(x * 0.09, -0.36, 0.05, -x * 0.9, -0.2, 0.35, 0, 0.6, 0.8, x * 1, 0, -0.5); break;
+      case 'cold': set(-x * 0.13, -0.17 + x * 0.03, 0.235 + x * 0.02, -x * 0.9, 0.3, 0.25, 0, 0.8, 0.6, x * 0.6, -1, 0.1); break;
+    }
+  }
+}
+/** From the ankle to the back of the heel and to where the sole bends, metres. */
+const HEEL = 0.055, TOE = 0.155;
+
+/** Trouser legs hang from the shin. Left to follow the foot, their cuffs tear open when it bends. */
+function cuffs(m: THREE.SkinnedMesh): void {
+  const g = m.geometry, si = g.getAttribute('skinIndex').clone(), sw = g.getAttribute('skinWeight'), sl = g.getAttribute('uv1'), N = m.skeleton.bones.map((b) => b.name), shin = N.map((n) => (n.startsWith('foot') ? N.indexOf(n.replace('foot', 'shin')) : -1));
+  for (let i = 0; i < si.count; i++) if (Math.floor(sl.getX(i) * 16) === 3) for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k); if (shin[b] >= 0 && sw.getComponent(i, k) > 0) si.setComponent(i, k, shin[b]); }
+  const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.getAttribute(k)); o.setAttribute('skinIndex', si); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
+}
+/** Trousers under a jacket are never seen, so they sit a little inside it. Otherwise a lifted thigh shows through the cloth. */
+function under(m: THREE.SkinnedMesh): void {
+  const g = m.geometry, P = g.getAttribute('position'), N = g.getAttribute('normal'), sl = g.getAttribute('uv1'), q = new Float32Array(P.count * 3), p = new THREE.Vector3(), k = m.matrixWorld.getMaxScaleOnAxis() * m.bindMatrix.getMaxScaleOnAxis(), n = new THREE.Vector3(), e = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    m.getVertexPosition(i, p); p.applyMatrix4(m.matrixWorld); e.fromBufferAttribute(P as THREE.BufferAttribute, i);
+    if (Math.floor(sl.getX(i) * 16) === 3 && p.y > 0.82) { const a = e.clone(); n.fromBufferAttribute(N as THREE.BufferAttribute, i); e.addScaledVector(n, 1e-3); const grow = m.applyBoneTransform(i, e.clone()).applyMatrix4(m.matrixWorld).distanceTo(p) / 1e-3 || k; e.copy(a).addScaledVector(n, (-0.024 * smooth(0.82, 0.90, p.y)) / grow); }
+    q.set([e.x, e.y, e.z], i * 3);
+  }
+  const o = new THREE.BufferGeometry(); for (const a in g.attributes) o.setAttribute(a, g.getAttribute(a)); o.setAttribute('position', new THREE.BufferAttribute(q, 3)); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; m.geometry = o;
+}
+/** Just the pieces in the mask. */
+export function piece(g: THREE.BufferGeometry, mask: number): THREE.BufferGeometry {
+  const idx = g.index!, u = g.getAttribute('uv'), keep: number[] = [], o = new THREE.BufferGeometry();
+  for (let i = 0; i < idx.count; i += 3) if (mask & (1 << Math.floor(u.getY(idx.getX(i)) * 32))) keep.push(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2));
+  for (const k in g.attributes) o.setAttribute(k, g.getAttribute(k)); o.setIndex(keep); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox;
+  return o;
 }

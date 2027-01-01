@@ -39,7 +39,7 @@ export class SledModel implements MachineView {
   }
   static async create(): Promise<SledModel> {
     const s = new SledModel((await model('sled')).scene, await Rider.create('foot', { jacketA: 0x35524a, jacketB: 0xb98a4a, pants: 0x3a3632, helmet: 0x2b3a36, lens: 0x4a3a20, boot: 0x2a2826, bootB: 0x6a4a2c }));
-    await shadowStandIns(s.root); await shadowStandIns(s.toboggan);
+    await shadowStandIns(s.root, true); await shadowStandIns(s.toboggan);
     return s;
   }
   find(n: string): THREE.Object3D {

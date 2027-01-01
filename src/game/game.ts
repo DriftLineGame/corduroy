@@ -224,7 +224,8 @@ export class Game {
     this.camera.updateMatrixWorld();
     this.envWait -= dt;
     if (this.envWait <= 0 || Math.abs(w.hour - this.clock.hour) > 0.2 || w.day !== this.clock.day) { this.envWait = 0.25; w.setTime(this.clock.hour, this.clock.day); }
-    this.renderer.toneMappingExposure = w.sky.exposure;
+    w.calmFlash = this.settings.reduceMotion;
+    this.renderer.toneMappingExposure = w.sky.exposure * (1 - w.gloom * Math.min(1, Math.max(0, (w.sky.elevation + 2) / 8))) * (1 + w.flash);
     w.update(this.renderer, this.camera, this.focus, dt);
     this.pipe.render();
   }
@@ -256,7 +257,7 @@ export class Game {
   }
   protected wakeSound(): void {
     if (!this.sound) {
-      try { this.sound = new Sound(new AudioContext({ latencyHint: 'interactive' })); this.sound.volumes(this.settings); } catch (e) { console.warn('No sound:', e); return; }
+      try { this.sound = new Sound(new AudioContext({ latencyHint: 'interactive' })); this.sound.volumes(this.settings); this.world.onThunder = (far) => { if (this.playing) this.sound?.thunder(far); }; } catch (e) { console.warn('No sound:', e); return; }
       this.menus.onMove = () => this.sound!.move();
       this.menus.onPick = () => this.sound!.pick();
       // a controller press does not always count as permission for sound, but a tap or key does
@@ -478,7 +479,7 @@ export class Game {
 
   // ------------------------------------------------------------------ time
   timeJumped(): void { this.hill.until(this.clock.day * 24 + this.clock.hour, true); if (this.hill.live) this.hill.clearAir(); this.world.setTime(this.clock.hour, this.clock.day); this.world.tex.updateShadow(this.world.sky.lightDir.value, 1e9); this.showClock(); }
-  private showClock(): void { if (this.hill.live) { const R = this.hill.resort; this.hud.setMoney(money(R.cash), [R.s.phase === 'season' && (R.onHill || R.today.guests) ? `${R.onHill} guests` : '', this.owed()].filter(Boolean).join(', ')); }
+  private showClock(): void { if (this.hill.live) { const R = this.hill.resort; this.hud.setMoney(money(R.cash), [R.s.phase === 'season' && (R.onHill || R.today.guests) ? `${R.onHill} guest${R.onHill === 1 ? '' : 's'}` : '', this.owed()].filter(Boolean).join(', ')); }
     const rate = this.clock.running(this.moving, this.settings.slowClock);
     this.hud.setClock(this.clock.time, this.clock.date, this.temp, rate === 12 ? '' : rate === 1 ? ', real time' : `, ${rate}x`);
   }
@@ -744,7 +745,7 @@ export class Game {
   }
   private turn(raw: number): void {
     if (raw > 0) this.perf.frame(raw);
-    const dt = Math.min(0.066, Math.max(0.001, raw / 1000)), i = this.input;
+    const dt = Math.min(0.066, Math.max(0.001, raw / 1000)), i = this.input, began = performance.now();
     i.poll(dt);
     if (this.menus.open) this.menus.update(dt);
     else if (this.summer) { this.warm(dt); this.hud.update(dt); }
@@ -756,6 +757,8 @@ export class Game {
     this.fade(dt);
     this.hear(dt);
     if (this.perf.pin >= 0) this.draw(dt);
+    const P = this.perf, used = performance.now() - began; P.work += (used - P.work) * 0.05;
+    if (this.settings.debug) P.clock(this.renderer, began);
     if (this.perf.adapt(dt, this.settings.dynamicRes)) this.resize();
     const info = this.renderer.info.render as any;
     this.bar.update(dt, this.settings.debug, this.perf, info.drawCalls, info.triangles, (this.dpr() * this.perf.scale).toFixed(2), this.clock.time);
@@ -914,12 +917,13 @@ export class Game {
     this.machines.forEach((m, k) => {
       if (this.hill.taken(k) || this.hill.haul.has(m.id)) return;
       // parked machines sleep until something moves them
-      if (k !== this.at && m.hand && m.body.v.lengthSq() < 0.0004 && m.body.w.lengthSq() < 0.0004 && Math.abs(m.blade.goal - m.blade.set) < 0.001) return;
+      if (k !== this.at && m.hand && m.body.v.lengthSq() < 0.0004 && m.body.w.lengthSq() < 0.0004 && Math.abs(m.blade.goal - m.blade.set) < 0.001 && !m.lifted()) return;
       const p = m.body.p, posts = this.ob.near(p.x, p.z, 7);
       this.boxes.length = 0;
       for (const w of this.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.boxes.push(w);
       for (const o of this.machines) if (o !== m && o.body.p.distanceToSquared(p) < 200 && !this.hill.haul.has(o.id)) this.boxes.push(...o.solids());
-      const H = this.hill.haul, tows = H.s.on === m.id;
+      const H = this.hill.haul, tows = H.s.on === m.id, W = k === this.at ? this.hill.tow : null;
+      if (W) this.hill.gather(m);
       if (tows) H.gather(m); else if (H.trailer.p.distanceToSquared(p) < 300) this.boxes.push(...H.solids(m));
       let hit = 0;
       for (let s = 0; s < n; s++) {
@@ -927,6 +931,7 @@ export class Game {
         m.step(h);
         hit = Math.max(hit, m.collide(posts, this.boxes));
         if (tows) hit = Math.max(hit, H.pull(m, was, h));
+        if (W) hit = Math.max(hit, W.pull(m, was, h));
         m.work(log, this.temp);
         if (m.tiller?.chime) this.clean(m.tiller.streak);
       }
@@ -1067,7 +1072,7 @@ export class Game {
     let merged = false;
     this.machines.forEach((m, k) => {
       const v = this.views[k], b = m.blade, s = this.world.snow, d = m.body.p.distanceToSquared(eye);
-      v.root.visible = k === this.at || d < 480 * 480;
+      v.root.visible = k === this.at || d < 1500 * 1500;
       if (!v.root.visible) return;
       const edge = b.shown(m.body, s);
       v.sync(m, dt, edge);
@@ -1079,7 +1084,7 @@ export class Game {
       if (busy) { c.still = 0; c.pose = pose; c.touch(); } else c.still += dt;
       const far = !busy && c.still > 0.7 && d > (c.on ? 100 : 144);
       if (!far) c.show(false);
-      else if (!c.cold || !merged) { merged ||= c.cold; c.show(true); }
+      else { const thin = d > (c.thin ? 62 * 62 : 68 * 68), cold = c.cold(thin); if (!cold || !merged) { merged ||= cold; c.show(true, thin); } }
       const roll = k === this.at ? this.rolls[0] : k === this.before ? this.rolls[1] : null;
       if (roll && m.kind !== 'sled' && m.kind !== 'mulcher') { roll.mesh.visible = true; roll.update(dt, b, m.body, edge); }
       glow(v, m.lights && (k === this.at || !!this.hill.taken(k)));
@@ -1108,7 +1113,7 @@ export class Game {
     const live = !this.menus.open, m = this.me;
     this.sync(live ? dt : 0);
     if (m) {
-      this.mcam.tow = this.hill.haul.s.on === m.id ? 7.5 : 0;
+      this.mcam.tow = this.hill.haul.s.on === m.id ? 7.5 : this.hill.tow && this.hill.load?.kind !== 'gun' ? 4.5 : this.hill.tow ? 2.5 : 0;
       if (live) this.mcam.update(dt, this.camera, m, this.views[this.at], this.input, this.settings);
       this.focus.copy(m.body.p);
     } else if (this.who) {
@@ -1123,7 +1128,7 @@ export class Game {
   private held = NaN;
   private readonly edgeAt = new THREE.Vector3();
   private hear(dt: number): void {
-    if (this.sound) { const A = this.world.air; this.sound.storm = this.playing ? A.wind * (0.5 + A.gust * 0.5) + A.snow * 0.35 : 0; this.sound.hiss = this.playing ? this.hill.hiss : 0; this.sound.calm = 1 - Math.min(1, A.snow * 0.9 + A.wind * 0.5); }
+    if (this.sound) { const A = this.world.air; this.sound.storm = this.playing ? A.wind * (0.5 + A.gust * 0.5) + A.snow * 0.35 : 0; this.sound.rain = this.playing ? A.rain : 0; this.sound.hiss = this.playing ? this.hill.hiss : 0; this.sound.calm = 1 - Math.min(1, A.snow * 0.9 + A.wind * 0.5); }
     const m = this.playing ? this.me : null, n = this.noise;
     if (m) {
       n.kind = m.kind === 'mulcher' ? 'cat' : m.kind; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;

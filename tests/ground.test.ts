@@ -56,3 +56,23 @@ describe('wheels and tracks stay on the snow you can see', () => {
     expect(air / n).toBeLessThan(0.06);
   });
 });
+
+describe('parked machines and new snow', () => {
+  /** What the game does for a parked machine in each frame. */
+  const park = (m: Machine, frames = 400) => { m.hand = true; m.controls.throttle = 0; for (let i = 0; i < frames; i++) if (m.body.v.lengthSq() >= 0.0004 || m.body.w.lengthSq() >= 0.0004 || m.lifted()) { m.step(H); m.step(H); } };
+  const fall = (snow: SnowGrid, d: number) => { for (let k = 0; k < snow.depth.length; k++) { snow.depth[k] += d; snow.surface[k] += d; } };
+  for (const [name, M] of [['snowcat', Snowcat], ['truck', Truck]] as const) it(`${name} stays on top when it snows, and comes down when it melts`, () => {
+    const snow = new SnowGrid(terrain), m = new M(snow); fall(snow, 0.3); m.place(LOT.x, LOT.z, 0.4); m.settle(); park(m);
+    const y = m.body.p.y;
+    // how deep one that is parked on the same snow right now would sit
+    const fresh = () => { const q = new M(snow); q.place(LOT.x - 14, LOT.z, 0.4); q.settle(); park(q); return fit(q, snow).deep; };
+    for (let i = 0; i < 10; i++) { fall(snow, 0.05); park(m, 60); }
+    expect(m.body.p.y - y).toBeGreaterThan(0.4); expect(fit(m, snow).deep).toBeLessThan(fresh() + 0.04);
+    for (let i = 0; i < 10; i++) { fall(snow, -0.04); park(m, 60); }
+    expect(m.body.p.y - y).toBeLessThan(0.2); expect(fit(m, snow).gap).toBeLessThan(0.08);
+    // the same spot again after a drive keeps it where the wheels put it
+    const s = m.save(); m.step(H); park(m); const y2 = m.body.p.y; park(m); expect(Math.abs(m.body.p.y - y2)).toBeLessThan(0.01);
+    // and a save from before this, with the machine buried
+    fall(snow, 0.5); const q = new M(snow); q.load(s); park(q); expect(fit(q, snow).deep).toBeLessThan(fresh() + 0.04);
+  });
+});

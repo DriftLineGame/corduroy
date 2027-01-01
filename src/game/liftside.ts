@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { rough } from '../render/casters';
+import { LEAN_AT, LEAN_OFF, lean, rough } from '../render/casters';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { machineMaterial } from '../render/materials';
@@ -16,11 +16,9 @@ export class LiftSide {
   private readonly y: Float32Array; private readonly from: number[] = [];
   private pos!: THREE.BufferAttribute; private rope: THREE.BufferAttribute | null = null; private shape!: Float32Array;
   private wait = 0;
-  private readonly mid = new THREE.Vector3();
 
-  constructor(line: LiftLine, main: boolean) { ({ things: this.things, ropes: this.ropes } = liftThings(line, main)); this.y = new Float32Array(this.things.length).fill(-1e6); this.ends = [line.supports[0], line.supports[line.supports.length - 1]]; }
-  private shade!: THREE.Mesh;
-  private readonly ends: { x: number; z: number }[];
+  constructor(line: LiftLine, main: boolean) { ({ things: this.things, ropes: this.ropes } = liftThings(line, main)); this.y = new Float32Array(this.things.length).fill(-1e6); }
+  private shade!: THREE.Mesh; private main!: THREE.Mesh; private full!: THREE.BufferGeometry; private thin!: THREE.BufferGeometry;
 
   async build(): Promise<void> {
     const src = (await model('yard')).scene, geos = new Map<string, THREE.BufferGeometry>();
@@ -57,9 +55,12 @@ export class LiftSide {
     this.from.push(v);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', (this.pos = new THREE.BufferAttribute(P.slice(), 3))); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
-    const m = new THREE.Mesh(g, mat!); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m);
+    const m = (this.main = new THREE.Mesh(g, mat!)); this.full = g; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m);
     // the shadow uses the same points with far fewer triangles, so it moves with the snow at no extra cost
-    const lite = new Map<string, ArrayLike<number>>(), J: number[] = [];
+    const lite = new Map<string, ArrayLike<number>>(), J: number[] = [], K: number[] = [];
+    for (const [part, q] of geos) lite.set(part, (await lean(q, LEAN_OFF)).index!.array);
+    this.things.forEach((t, k) => { const a = lite.get(t.part)!; for (let i = 0; i < a.length; i++) K.push(a[i] + this.from[k]); });
+    this.thin = new THREE.BufferGeometry(); for (const n in g.attributes) this.thin.setAttribute(n, g.getAttribute(n)); this.thin.setIndex(K);
     for (const [part, q] of geos) lite.set(part, (await rough(q, 0.12, 0.05)).index!.array);
     this.things.forEach((t, k) => { const a = lite.get(t.part)!; for (let i = 0; i < a.length; i++) J.push(a[i] + this.from[k]); });
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', this.pos); sg.setIndex(J);
@@ -75,7 +76,9 @@ export class LiftSide {
 
   /** Lift anything the snow has moved under. now: straight away, after a jump in time. */
   update(dt: number, snow: SnowGrid, eye: THREE.Vector3, now = false): void {
-    this.group.visible = this.ends.some((e) => eye.distanceToSquared(this.mid.set(e.x, eye.y, e.z)) < 210 * 210);
+    let d = 1e9; for (const t of this.things) d = Math.min(d, (t.x - eye.x) ** 2 + (t.z - eye.z) ** 2);
+    this.group.visible = d < 1100 * 1100;
+    this.main.geometry = d < LEAN_AT * LEAN_AT ? this.full : this.thin;
     if (!this.group.visible && !now) return;
     if ((this.wait -= dt) > 0 && !now) return;
     this.wait = 0.7;

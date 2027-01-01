@@ -3,7 +3,7 @@ import type { Condition, Seg } from './trails';
 import type { Local } from './data';
 
 /** Everything that can please or annoy a guest. Each one is something that really happened to them. */
-export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park' | 'worn';
+export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'heat' | 'freeze' | 'refund' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park' | 'worn';
 interface Say { cap: number; text: string[] }
 /** {run} and {place} are filled in. cap is the most a cause can move someone's rating. */
 export const SAY: Record<Cause, Say> = {
@@ -25,6 +25,9 @@ export const SAY: Record<Cause, Say> = {
   wind: { cap: 0.5, text: ['Lift was on wind hold for ages', 'Too windy for the lift'] },
   cold: { cap: 0.3, text: ['Bitterly cold up there'] },
   sun: { cap: 0.35, text: ['Blue sky and ocean views', 'Sunshine and good snow'] },
+  heat: { cap: 0.4, text: ['Skied in a T-shirt. In the middle of winter!', 'Soft, sunny snow all day'] },
+  freeze: { cap: 0.5, text: ['So cold my goggles froze', 'My eyelashes froze on the lift'] },
+  refund: { cap: 1, text: ['They opened in that weather, and the lift hardly ran', 'Should have stayed closed. We never got to ski'] },
   storm: { cap: 0.6, text: ['Could not see my own skis in that storm'] },
   rain: { cap: 0.6, text: ['Rained on us all day', 'Soaked through by lunch'] },
   hard: { cap: 0.8, text: ['Nothing open for beginners', '{run} was much too steep for me'] },

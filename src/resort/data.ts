@@ -12,6 +12,7 @@ export const SWITCHES = {
   fuel: ['Fuel', 'Machines use fuel, and it costs money'],
   cold: ['Snowmaking needs cold', 'Guns only work below about -2 °C'],
   windHold: ['Wind holds', 'The lift stops in strong wind'],
+  wild: ['Rare wild weather', 'Once or twice a winter: a rain storm, heat wave, ice storm, gale, deep freeze or giant snowstorm'],
   climate: ['Climate change', 'Each winter is a little warmer on average'],
 } as const;
 export type Switch = keyof typeof SWITCHES;

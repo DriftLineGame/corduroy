@@ -37,7 +37,7 @@ export class Snowfall {
       const sway = vec3(f.w.mul(40).add(S.y.mul(0.9)).sin().mul(0.35), 0, f.w.mul(71).add(S.y.mul(0.7)).cos().mul(0.35)).mul(float(1).sub(this.wet));
       const p = f.xyz.add(S.mul(f.w.mul(0.5).add(0.75)).div(BOX)).sub(C.div(BOX)), q = fract(p).sub(0.5).mul(BOX).add(sway).toVar();
       const d = q.length(), dir = normalize(q), along = normalize(V), side = normalize(cross(along, dir).add(vec3(0.0001, 0, 0))), size = f.w.mul(0.020).add(0.012);
-      const long = V.length().mul(mix(float(0.0075), float(0.022), this.wet)).add(size), thin = select((this.wet as any).greaterThan(0.5), float(0.0035), size);
+      const long = V.length().mul(mix(float(0.0075), float(0.036), this.wet)).add(size), thin = select((this.wet as any).greaterThan(0.5), float(0.0055), size);
       const o = side.mul(positionGeometry.x.mul(thin)).add(along.mul(positionGeometry.y.mul(max(long, size))));
       shade.assign(mix(float(0.66), float(1.3), fract(f.w.mul(37))));
       alpha.assign(smoothstep(BOX * 0.5, BOX * 0.34, d).mul(smoothstep(0.5, 1.6, d)));
@@ -50,7 +50,7 @@ export class Snowfall {
     // some catch the light and some are dark against the sky, so they show against white as well
     m.colorNode = amb.mul(shade).add(vec3(1, 0.9, 0.74).mul(glow));
     const rr = uv().sub(0.5).length().mul(2);
-    m.opacityNode = smoothstep(1, 0.25, rr).mul(alpha).mul(mix(float(0.8), float(0.32), this.wet));
+    m.opacityNode = smoothstep(1, 0.25, rr).mul(alpha).mul(mix(float(0.8), float(0.5), this.wet));
     m.mrtNode = keepNormals();
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;

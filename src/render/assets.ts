@@ -19,6 +19,8 @@ export const MODELS = {
   props: 'models/props.glb',
   crowdSki: 'models/crowd_ski.glb',
   crowdBoard: 'models/crowd_board.glb',
+  extraSki: 'models/extra_ski.glb',
+  extraBoard: 'models/extra_board.glb',
   treeColor: 'models/tree_imp_color.webp',
   treeNormal: 'models/tree_imp_normal.webp',
 } as const;

@@ -9,6 +9,6 @@ export class DebugBar {
     this.el.style.display = on ? '' : 'none';
     if (!on || (this.wait -= dt) > 0) return;
     this.wait = 0.4;
-    put(this.el, `${p.fps.toFixed(0)} fps   ${p.average().toFixed(1)} ms   ${calls} draws   ${(tris / 1e6).toFixed(2)}M triangles   scale ${scale}   ${p.held ? 'held at 30 by this device (Low Power Mode?)   ' : ''}${time}   ${this.backend}`);
+    put(this.el, `${p.fps.toFixed(0)} fps   ${p.average().toFixed(1)} ms (game ${p.work.toFixed(0)}${p.draw ? `, graphics ${p.draw.toFixed(0)}` : ''})   ${calls} draws   ${(tris / 1e6).toFixed(2)}M triangles   scale ${scale}   ${p.held ? 'held at 30 by this device (Low Power Mode?)   ' : ''}${time}   ${this.backend}`);
   }
 }
