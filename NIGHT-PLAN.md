@@ -21,15 +21,15 @@ The terrain park and the second mountain already exist from v12.0. They are left
 - [x] Machine details: exhaust, snow and ice build-up, dirty glass, hydraulics, antennas, gauges, beepers, cab lights
 - [x] Sunrise, sunset and first light on corduroy
 - [x] Real night sky for Vancouver Island: constellations, Milky Way, moon phases
-- [ ] Weakest models, materials and animations
+- [x] Weakest models, materials and animations
 
 ## 4. Opening and loading
-- [ ] Corduroy logo and loading animation
-- [ ] Skippable intro of the mountain after the SCODE splash
-- [ ] Title screen
+- [x] Corduroy logo and loading animation
+- [x] Skippable intro of the mountain after the SCODE splash
+- [x] Title screen
 
 ## 5. More to do
-- [ ] Contracts: task, deadline, pay, bonus
+- [x] Contracts: task, deadline, pay, bonus
 - [ ] More jobs and equipment, each with model, sound, handling, purpose
 - [ ] Modes: Career, Free Play, Challenges with medals
 - [ ] Options: gameplay, realism, controls, camera, graphics, sound, accessibility

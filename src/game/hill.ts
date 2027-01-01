@@ -79,6 +79,8 @@ export class Hill {
     R.onGone = () => { this.stale = true; void this.match(); };
     R.onRuns = () => { g.map?.reshade(); this.fit(); };
     R.onReport = (r) => g.onReport(r);
+    R.board.held = (uid) => this.load?.uid === uid || this.haul.has(uid);
+    R.board.onEnd = (c, paid, fine) => { if (this.live) g.paid(c, paid, fine); };
     R.onSeason = (s) => g.onSeason(s);
     R.onLost = () => g.onLost();
     R.onPeak = () => { this.stale = true; void this.match(); };
@@ -425,6 +427,7 @@ export class Hill {
     const L = this.load, g = this.g, H = this.gear.halos, R = this.resort, floor = (x: number, z: number) => g.world.snow.height(x, z);
     for (const h of H) h.hide();
     const c = this.haul.target(); if (c && !L) H[c.ready ? 1 : 0].show(c.x, c.z, 0.62, 0.62, 0, floor);
+    for (const c of R.board.s.on) { const q = c.kind === 'tower' || c.kind === 'pile' ? R.board.place(c) : null; if (q && (!L || L.kind === 'tower') && Math.hypot(q.x - g.focus.x, q.z - g.focus.z) < 160) { H[1].show(q.x, q.z, q.r, q.r, 0, floor); break; } }
     if (!L) return;
     const it = this.item(L);
     if (!it) { this.load = null; this.tow = null; return; }

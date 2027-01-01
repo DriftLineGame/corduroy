@@ -25,6 +25,7 @@ import { Film, titleSet, titleView } from './titlescene';
 import { DebugBar } from '../ui/debug';
 import { Hud } from '../ui/hud';
 import { HillMap, type Pin } from '../ui/map';
+import { about, type Contract } from '../resort/contracts';
 import { Menus, button } from '../ui/menu';
 import { Wheel, type WheelItem } from '../ui/wheel';
 import { dialog, newGameScreen, pressScreen, sheet, titleScreen, type Tab } from '../ui/screens';
@@ -106,7 +107,7 @@ export class Game {
   private titleT = 0;
   /** Size and sharpness the picture was last made for. */
   private readonly shape = new THREE.Vector3();
-  private readonly focus = new THREE.Vector3();
+  readonly focus = new THREE.Vector3();
   private readonly near: Near = { d: 0, s: 0, side: 0, i: 0 };
   private busy = false;
   private readonly box = new BlackBox();
@@ -641,6 +642,7 @@ export class Game {
     const e = this.hill.resort.s.event;
     const T = this.hill.haul.trailer; if (!this.hill.haul.s.on) out.push({ x: T.p.x, z: T.p.z, heading: T.yaw, label: 'Trailer', me: false });
     if (e && (e.kind === 'rescue' || e.kind === 'tow')) out.push({ x: e.x, z: e.z, heading: Math.PI, label: e.kind === 'rescue' ? 'Hurt skier' : 'Stuck car', me: false });
+    for (const c of this.hill.resort.board.s.on) { const q = c.kind === 'tow' ? null : this.hill.resort.board.place(c); if (q) out.push({ x: q.x, z: q.z, heading: Math.PI, label: q.label, me: false }); }
     for (const p of this.folk.all) if (p === this.here) out.push({ x: p.sim.p.x, z: p.sim.p.z, heading: p.sim.facing, label: PERSON_NAME[p.id], me: p === this.who });
     if (this.at === -1) { const d = c.getWorldDirection(new THREE.Vector3()); out.push({ x: c.position.x, z: c.position.z, heading: Math.atan2(d.x, d.z), label: 'Camera', me: true }); }
     return out;
@@ -826,7 +828,7 @@ export class Game {
     else if (this.playing) this.play(dt);
     if (this.playing && !this.swap) while (this.soon.length) this.soon.shift()!();
     this.hud.el.style.display = this.playing && !this.menus.open ? '' : 'none';
-    if (this.summer) this.sync(0); else if (this.playing) this.place(dt); else this.titleCam(dt);
+    if (this.summer) this.sync(0); else if (this.playing) { this.place(dt); this.wayTo(); } else this.titleCam(dt);
     this.hill.update(this.menus.open && this.playing ? 0 : dt);
     this.fade(dt);
     this.hear(dt);
@@ -1122,18 +1124,44 @@ export class Game {
   }
   /** Runs skied or ridden from top to bottom. */
   private readonly ran = new Set<string>();
-  private tick(): void { for (const j of this.jobs.update(this.facts())) this.hud.toast(`Done: ${j.title}`, 4); }
+  /** A paid job is done: say so properly. */
+  paid(c: Contract, v: number, fine: boolean): void {
+    const B = this.hill.resort.board.s, early = c.until - this.hill.resort.s.t;
+    this.hud.card(about(c).title, [['For', about(c).who], ['Pay', money(c.pay)], ['Bonus', fine ? money(c.bonus) : 'Missed'], ...(early > 0.3 ? [['Time to spare', early > 1.5 ? `${Math.round(early)} hours` : `${Math.round(early * 60)} minutes`] as [string, string]] : []), ['Jobs done', String(B.done)]], money(v), fine);
+    this.sound?.chime(fine ? 5 : 3); if (this.settings.rumble) this.input.rumble(0.2, 0.5, 180);
+  }
+  private tick(): void { const B = this.hill.resort.board, f = this.at === -1 ? null : this.focusOn; if (f) B.at(f.x, f.z); B.check(); for (const j of this.jobs.update(this.facts())) this.hud.toast(`Done: ${j.title}`, 4); }
 
   /** Trouble first, then the job in hand. */
   private taskLine(): string {
     const R = this.hill.resort, e = R.s.event, left = e ? Math.max(0, Math.round((e.until - R.s.t) * 60)) : 0, L = this.hill.load;
     if (L?.kind === 'patient') return `Take the skier to the lodge, ${left} minutes left`;
-    if (L?.kind === 'car') return 'Pull the car to the parking lot';
+    if (L?.kind === 'car') return e?.paid ? 'Pull the van to the parking lot' : 'Pull the car to the parking lot';
+    const J = this.job;
+    if (L?.kind === 'tower' && J?.kind === 'tower') return `${about(J).title}: ${R.board.state(J).say}`;
     if (L) return L.kind === 'gun' ? 'Yellow shows where the snow lands. It needs a hydrant inside the blue ring' : L.kind === 'hydrant' ? 'The blue ring is as far as its hoses reach' : 'The yellow ring is how far the light reaches';
     if (e?.kind === 'rescue') return `Someone is hurt on ${RUNS.find((r) => r.id === e.run)?.name}. Reach them on skis or the snowmobile, ${left} minutes left`;
     if (R.s.lift.fault && R.onHill) return 'The lift has stopped. Walk to the lower station and look';
     if (e?.kind === 'tow') return `A car is stuck on the access road. Tow it with the truck, ${left} minutes left`;
+    if (J) return `${about(J).title}: ${R.board.state(J).say}`;
     return this.jobs.line(this.facts());
+  }
+  /** The paid job with the nearest deadline that can be worked on now. */
+  private get job(): Contract | null { const B = this.hill.resort.board, t = this.hill.resort.s.t; let c: Contract | null = null; for (const o of B.s.on) if (o.from <= t && (!c || o.until < c.until)) c = o; return c; }
+  private readonly spot3 = new THREE.Vector3();
+  /** Shows the way to whoever or whatever is waiting: a hurt skier first, then the job in hand. */
+  private wayTo(): void {
+    const R = this.hill.resort, e = R.s.event, J = this.job, L = this.hill.load;
+    let q: { x: number; z: number; label: string } | null = null;
+    if (L?.kind === 'patient') q = { x: -40, z: 207, label: 'Lodge' }; else if (L?.kind === 'car') q = { x: 96, z: 252, label: 'Parking lot' }; else if (e?.kind === 'rescue') q = { x: e.x, z: e.z, label: 'Hurt skier' }; else if (e?.kind === 'tow') q = { x: e.x, z: e.z, label: e.paid ? 'Van' : 'Stuck car' }; else if (J) { q = R.board.place(J); if (J.kind === 'tower' && L?.uid !== J.uid) { const o = R.s.towers.find((w) => w.uid === J.uid); if (o && Math.hypot(o.x - J.x!, o.z - J.z!) > 11) q = { x: o.x, z: o.z, label: 'Light tower' }; } }
+    const at = this.at === -1 ? this.camera.position : this.focusOn, far = q ? Math.hypot(q.x - at.x, q.z - at.z) : 0;
+    if (!q || far < 7 || this.photo) { this.hud.point(null); return; }
+    const v = this.spot3.set(q.x, this.world.snow.height(q.x, q.z) + 2.6, q.z).project(this.camera), behind = v.z > 1;
+    let x = v.x * (behind ? -1 : 1), y = v.y * (behind ? -1 : 1);
+    const out = behind || Math.abs(x) > 0.94 || Math.abs(y) > 0.72;
+    let turn: number | null = null;
+    if (out) { if (behind) y = Math.min(y, -0.2); const k = 1 / Math.max(Math.abs(x) / 0.6, Math.abs(y) / 0.6, 1e-3); turn = Math.atan2(x, y) + Math.PI; x *= k; y *= k; }
+    this.hud.point({ x: (x + 1) / 2, y: (1 - y) / 2, turn, label: q.label, far: `${far < 100 ? Math.round(far) : Math.round(far / 10) * 10} m` });
   }
   /** What the job list needs to know. */
   facts(): Facts {

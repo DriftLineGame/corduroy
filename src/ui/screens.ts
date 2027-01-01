@@ -5,7 +5,7 @@ import { dateText, timeText } from '../game/clock';
 import { BlackBox } from '../game/blackbox';
 import { JOBS, LATER, type Job } from '../game/jobs';
 import { PEAK, RUNS, ratingOf } from '../world/layout';
-import { badge, buildPage, crewPage, garagePage, moneyPage, overviewPage, reviewsPage, runsPage, weatherPage } from './resortpages';
+import { jobsPage, badge, buildPage, crewPage, garagePage, moneyPage, overviewPage, reviewsPage, runsPage, weatherPage } from './resortpages';
 export { newGameScreen } from './resortpages';
 import { h } from './dom';
 import { glyph, type Glyph } from './icons';
@@ -46,16 +46,16 @@ export function dialog(title: string, text: string, buttons: HTMLElement[], back
   return { el: h('div.screen.dialog', null, h('div', { role: 'dialog', 'aria-label': title }, h('h2', null, title), h('p', null, text), h('div.list', { style: 'padding-left:.95rem' }, ...buttons))), back };
 }
 
-export type Tab = 'Overview' | 'To do' | 'Map' | 'Weather' | 'Runs' | 'Crew' | 'Garage' | 'Money' | 'Reviews' | 'Build' | 'Help' | 'Settings' | 'Controls';
+export type Tab = 'Overview' | 'To do' | 'Jobs' | 'Map' | 'Weather' | 'Runs' | 'Crew' | 'Garage' | 'Money' | 'Reviews' | 'Build' | 'Help' | 'Settings' | 'Controls';
 /** The management tablet. The same sheet, with fewer tabs, serves the title screen. */
-export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Map', 'Weather', 'Runs', 'Crew', 'Garage', 'Money', 'Reviews', 'Build', 'Help', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
+export function sheet(g: Game, tabs: Tab[] = ['Overview', 'To do', 'Jobs', 'Map', 'Weather', 'Runs', 'Crew', 'Garage', 'Money', 'Reviews', 'Build', 'Help', 'Settings', 'Controls'], start: Tab = tabs[0]): Screen {
   let at = tabs.indexOf(start);
   const page = h('div.page');
   const bar = h('div.tabs');
   const top = () => { g.menus.first(); page.scrollTop = 0; };
   const go = (t: Tab) => { at = tabs.indexOf(t); draw(); top(); };
   const pages: Record<Tab, () => HTMLElement> = {
-    Overview: () => overviewPage(g, go, () => g.menus.push(slotsScreen(g, 'save')), () => g.menus.push(slotsScreen(g, 'load'))), 'To do': () => todoPage(g), Map: () => mapPage(g), Weather: () => weatherPage(g), Runs: () => runsPage(g), Crew: () => crewPage(g),
+    Overview: () => overviewPage(g, go, () => g.menus.push(slotsScreen(g, 'save')), () => g.menus.push(slotsScreen(g, 'load'))), 'To do': () => todoPage(g), Jobs: () => jobsPage(g), Map: () => mapPage(g), Weather: () => weatherPage(g), Runs: () => runsPage(g), Crew: () => crewPage(g),
     Garage: () => garagePage(g), Money: () => moneyPage(g), Reviews: () => reviewsPage(g), Build: () => buildPage(g), Help: () => helpPage(g), Settings: () => settingsPage(g), Controls: () => controlsPage(g) };
   const draw = () => {
     bar.replaceChildren(

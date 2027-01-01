@@ -1,5 +1,6 @@
 import { FEATURE, PARK, isJump, shapeOf, type FeatureKind } from '../resort/park';
 import type { Game } from '../game/game';
+import { MOST, about, type Contract } from '../resort/contracts';
 import type { Tab } from './screens';
 import { PEAK, PATHS, RUNS, ratingOf, type Rating } from '../world/layout';
 import { SPEEDS, dateText } from '../game/clock';
@@ -177,6 +178,33 @@ export function crewPage(g: Game): HTMLElement {
         h('h2', { style: 'margin-top:1.2rem' }, 'Night plan'), quiet('These start by themselves when the hill closes at 15:30, one after another.'),
         toggle('Run the plan every night', s.planOn, (v) => { s.planOn = v; }),
         ...s.plan.map((p, i) => h('div.jobrow', null, h('p', null, h('b', null, who(p.hand)), ` ${R.jobName(p)}`), button('Remove', () => { s.plan.splice(i, 1); redo(box, ''); }, { key: `rm${i}` }))), s.plan.length ? null : quiet('Empty. Pick a job on the left and add it.')),
+    ];
+  });
+  return box;
+}
+
+// ------------------------------------------------------------------ paid jobs
+/** How long is left, in words. */
+const left = (h: number) => (h >= 36 ? `${Math.round(h / 24)} days` : h >= 1.5 ? `${Math.round(h)} hours` : `${Math.max(1, Math.round(h * 60))} minutes`);
+export function jobsPage(g: Game): HTMLElement {
+  const R = g.hill.resort, B = R.board;
+  const box: HTMLElement = live(g, 'div.two', () => {
+    const s = B.s, t = R.s.t, say = (no: string, key = '') => { if (no) g.hud.toast(no, 3.5); redo(box, key); };
+    const when = (c: Contract) => `${dateText(Math.floor(c.until / 24))}, ${R.clock(c.until)}`;
+    const card = (c: Contract, mine: boolean) => {
+      const a = about(c), q = mine ? B.state(c) : null, fast = c.early ? (mine ? ` by ${R.clock(c.early)}` : '') : '';
+      return h(`div.gig${mine ? '.mine' : ''}`, null,
+        h('div.gigtop', null, h('h3', null, a.title), h('b', null, money(c.pay))), h('p.gigwho', null, a.who), h('p', null, `${a.task}.`), h('p.quiet0', null, `${a.how}.`),
+        h('dl.gigfacts', null, h('dt', null, 'Finish by'), h('dd', null, `${when(c)}`, h('small', null, ` ${left(c.until - t)} left`)), h('dt', null, 'Bonus'), h('dd', null, `${money(c.bonus)} for ${a.bonus.toLowerCase().replace('grade s', 'grade S')}${fast}`)),
+        q ? h('div.giggo', null, h('div.bar', null, h('i', { style: `width:${q.part * 100}%` })), h('span', null, q.say)) : null,
+        h('div.acts', null, ...(mine ? [q!.met ? button('Hand it in now', () => say(B.handIn(c.id)), { key: `in${c.id}`, note: money(c.pay) }) : null, B.place(c) ? button('Show on the map', () => g.pause('Map'), { key: `map${c.id}` }) : null, button('Give up this job', () => { B.drop(c.id); redo(box, ''); }, { key: `drop${c.id}` })].filter(Boolean) as HTMLElement[] : [button('Take the job', () => say(B.take(c.id)), { key: `take${c.id}`, first: c === s.offers[0] && !s.on.length })])));
+    };
+    return [
+      h('div', null, h('h2', null, s.on.length ? 'Your jobs' : 'No job on right now'), ...s.on.map((c) => card(c, true)),
+        s.on.length ? null : quiet('Take one from the list. Jobs pay when they are done, even before the hill opens.'),
+        h('h3', null, 'So far'), h('dl.facts', null, h('dt', null, 'Done'), h('dd', null, String(s.done)), h('dt', null, 'With the bonus'), h('dd', null, String(s.perfect)), h('dt', null, 'Missed'), h('dd', null, String(s.missed)), h('dt', null, 'Earned'), h('dd', null, money(s.earned))),
+        list(button('Back to the hill', () => g.resume(), { first: !s.offers.length || !!s.on.length }))),
+      h('div', null, h('h2', null, s.offers.length ? 'On offer today' : 'Nothing more today'), ...s.offers.map((c) => card(c, false)), quiet(`New jobs come every morning at 7:00. You can have ${MOST} on at once, and crew can help with grooming and plowing.`)),
     ];
   });
   return box;

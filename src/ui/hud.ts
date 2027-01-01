@@ -24,7 +24,12 @@ export class Hud {
   private readonly feed = h('div.news', { role: 'log' });
   private readonly prompt = h('div.prompt'); private readonly promptText = h('span');
   private lines: { e: HTMLElement; t: number }[] = [];
-  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt, this.ask);
+  private readonly markName = h('b'); private readonly markFar = h('small');
+  private readonly mark = h('div.mark', { 'aria-hidden': 'true' }, h('i'), this.markName, this.markFar);
+  private readonly cards = h('div.cards', { role: 'status' });
+  private queue: { title: string; rows: [string, string][]; big: string; star: boolean }[] = [];
+  private cardFor = 0;
+  readonly el = h('div.hud', null, this.clock, this.gear, this.score, this.task, this.note, this.keys, this.feed, this.prompt, this.ask, this.mark, this.cards);
   /** Seconds the grade stays up after leaving a run. */
   private graded = 0;
   private noteFor = 0;
@@ -46,8 +51,19 @@ export class Hud {
     this.feed.append(e); this.lines.push({ e, t: big ? 13 : 8 });
     while (this.lines.length > 4) this.lines.shift()!.e.remove();
   }
-  clear(): void { for (const l of this.lines) l.e.remove(); this.lines = []; this.setPrompt(''); }
+  clear(): void { this.queue = []; this.cardFor = 0; this.cards.replaceChildren(); this.point(null); for (const l of this.lines) l.e.remove(); this.lines = []; this.setPrompt(''); }
   setPrompt(t: string): void { if (!this.prompt.firstChild) this.prompt.append(glyph('triangle'), this.promptText); this.prompt.classList.toggle('on', !!t); if (t) put(this.promptText, t); }
+  /** Points the way: where it is on the screen (0 to 1 both ways), or at the edge with an arrow when it is out of view. */
+  point(m: { x: number; y: number; turn: number | null; label: string; far: string } | null): void {
+    this.mark.classList.toggle('on', !!m);
+    if (!m) return;
+    this.mark.style.transform = `translate(${(m.x * innerWidth).toFixed(0)}px, ${(m.y * innerHeight).toFixed(0)}px) translate(-50%, -100%)`;
+    this.mark.classList.toggle('edge', m.turn !== null);
+    (this.mark.firstChild as HTMLElement).style.transform = m.turn === null ? '' : `rotate(${m.turn.toFixed(2)}rad)`;
+    put(this.markName, m.label); put(this.markFar, m.far);
+  }
+  /** The end of a job: what it was, how it went, what it paid. One at a time. */
+  card(title: string, rows: [string, string][], big: string, star = false): void { this.queue.push({ title, rows, big, star }); }
   setMoney(cash: string, crowd: string): void { put(this.cash, cash); put(this.crowd, crowd); }
 
   setClock(time: string, date: string, temp: number, rate: string): void {
@@ -74,6 +90,11 @@ export class Hud {
   setTask(t: string): void { if (t !== this.last.task) { this.last.task = t; put(this.task, t); } }
 
   update(dt: number): void {
+    if (this.cardFor > 0) { this.cardFor -= dt; if (this.cardFor < 0.5) this.cards.firstElementChild?.classList.add('out'); if (this.cardFor <= 0) this.cards.replaceChildren(); } else if (this.queue.length) {
+      const c = this.queue.shift()!;
+      this.cards.replaceChildren(h(`div.card${c.star ? '.star' : ''}`, null, h('h2', null, c.title), h('dl', null, ...c.rows.flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)])), h('strong', null, c.big)));
+      this.cardFor = 6.5;
+    }
     if (this.graded > 0 && (this.graded -= dt) <= 0) this.score.classList.add('calm');
     for (const l of [...this.lines]) { l.t -= dt; if (l.t < 0.6) l.e.classList.add('out'); if (l.t <= 0) { l.e.remove(); this.lines.splice(this.lines.indexOf(l), 1); } }
     if (this.noteFor > 0 && (this.noteFor -= dt) <= 0) this.note.classList.remove('on');

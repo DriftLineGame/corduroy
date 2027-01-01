@@ -28,8 +28,8 @@ export function baseSolids(line: LiftLine, alone = false): { posts: Post[]; wall
       part(b, -8.62, -0.8, 1.65, 1.65); part(b, 11.75, -1.2, 7.55, 6.6); part(b, 13.95, 2.45, 1.6, 0.7); part(b, 9, 2.3, 1, 0.65); // chimney, rentals wing, its step and its ski rack
       const c = Math.cos(b.rot), s = Math.sin(b.rot); posts.push({ x: b.x - 7 * c + 11 * s, z: b.z + 7 * s + 11 * c, r: 0.06 }); // flag pole
     }
-    if (b.part === 'booth') part(b, 0, 1.95, 5.0, 0.28); // the counter
-    if (b.part === 'booth') for (const x of [-2.82, 2.82]) { const c = Math.cos(b.rot), s = Math.sin(b.rot); posts.push({ x: b.x + x * c + 2.87 * s, z: b.z - x * s + 2.87 * c, r: 0.12 }); } // the porch posts
+    if (b.part === 'booth') { part(b, 0, 1.95, 5.0, 0.28); part(b, 1.52, -1.85, 1.64, 0.72); } // the counter, and the wood stack behind
+    if (b.part === 'booth') for (const x of [-2.82, 2.82]) { const c = Math.cos(b.rot), s = Math.sin(b.rot); posts.push({ x: b.x + x * c + 2.87 * s, z: b.z - x * s + 2.87 * c, r: 0.19 }); } // the porch posts
   }
   // the garage is hollow: machines can use the open bay. Local x runs west once it faces the hill.
   const g = GARAGE, wall = (lx: number, lz: number, w: number, d: number) => { if (!alone) box(g.x - lx, g.z - lz, w, d); };

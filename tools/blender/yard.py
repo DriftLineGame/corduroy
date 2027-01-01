@@ -122,6 +122,31 @@ for s in (-1, 1): lathe([(.026, -.006), (.032, 0), (.026, .006), (.02, 0), (.026
 
 # ---------------------------------------------------------------- ticket booth: two windows under a deep roof
 B = part('booth')
+# the same timber, cedar and rubble stone as the lodge next door
+import random
+Rn = random.Random(8)
+cedar = surface('ycedar', '#6b4630', .78, 0, wood=True, grime=.8, fade=.35, low=.25)
+beamw = surface('ybeam', '#a4703f', .68, 0, wood=True, grime=.75, fade=.35)
+STONES = [surface('ystone', '#85817b', .9, 0, grime=.9, bump=.8, bump_scale=13), surface('ystone2', '#6a655e', .9, 0, grime=.9, bump=.8, bump_scale=13), surface('ystone3', '#958b7c', .9, 0, grime=.9, bump=.8, bump_scale=13)]
+ice = simple('icicle', '#cfe2f2', .08)
+def rubble(p0, p1, z0, z1, out=.13):
+    (x0, f0), (x1, f1) = p0, p1
+    n = math.hypot(x1 - x0, f1 - f0); ux, uf = (x1 - x0) / n, (f1 - f0) / n; nx, nf = -uf, ux; yaw = math.degrees(math.atan2(-uf, ux)); z = z0
+    while z < z1 - .05:
+        h = min(Rn.uniform(.19, .29), z1 - z)
+        if z1 - z - h < .12: h = z1 - z
+        u = -Rn.uniform(0, .25)
+        while u < n:
+            w = Rn.uniform(.22, .58); a, c = max(0, u), min(n, u + w)
+            if c - a > .07:
+                d = out + Rn.uniform(0, .05); m, k = (a + c) / 2, d / 2 - .03
+                box((c - a - .02, d, h - .02), (x0 + ux * m + nx * k, f0 + uf * m + nf * k, z + h / 2), Rn.choice(STONES), B, rot=(0, 0, yaw), bevel=.028, seg=1)
+            u += w
+        z += h
+def icicles(x0, x1, f, z, n):
+    for _ in range(n):
+        l = Rn.uniform(.06, .30) ** 1.15; rr = .010 + l * .026
+        lathe([(0, 0), (rr, 0), (rr * .8, -l * .25), (rr * .6, -l * .5), (rr * .3, -l * .8), (0, -l)], (Rn.uniform(x0, x1), f, z), (0, 0, 1), ice, B, 6, smooth=60)
 W, D, EH = 2.7, 1.55, 2.75
 box((2 * W + .5, 2 * D + .4, .24), (0, 0, .06), trim, B, bevel=.02)
 box((2 * W + .5, 1.5, .16), (0, D + .85, .03), wood, B, bevel=.02)
@@ -133,13 +158,34 @@ def boards(x0, x1, f, z0, z1, mat, side):
         x = x0 + (i + .5) * w
         if side: box((.05, abs(w) - .006, z1 - z0), (f, x, (z0 + z1) / 2), mat, B, bevel=.010, seg=1)
         else: box((abs(w) - .006, .05, z1 - z0), (x, f, (z0 + z1) / 2), mat, B, bevel=.010, seg=1)
-boards(-W, W, -D, .18, EH, green, 0)
-for s in (-1, 1): boards(-D, D, s * W, .18, EH, green, 1)
-boards(-W, W, D, .18, 1.02, green, 0)
-boards(-W, W, D, 2.18, EH, green, 0)
-for x in (-W + .06, 0, W - .06): box((.30 if x == 0 else .24, .10, 1.2), (x, D, 1.60), cream, B, bevel=.02)
+boards(-W, W, -D, .18, EH, cedar, 0)
+for s in (-1, 1): boards(-D, D, s * W, .18, EH, cedar, 1)
+boards(-W, W, D, .18, 1.02, cedar, 0)
+boards(-W, W, D, 2.18, EH, cedar, 0)
+# stone to knee height all round, with a cap the snow lies on
+SH = .86
+rubble((-W, D), (W, D), .10, SH); rubble((W, D), (W, -D), .10, SH); rubble((-W, -D), (-W, D), .10, SH)
+rubble((W, -D), (-.86, -D), .10, SH); rubble((-1.94, -D), (-W, -D), .10, SH)
+for x0, x1, f0, f1 in ((-W - .17, W + .17, D, D + .19), (-.86, W + .17, -D - .19, -D), (-W - .17, -1.94, -D - .19, -D), (W, W + .19, -D, D), (-W - .19, -W, -D, D)):
+    box((x1 - x0, f1 - f0, .07), ((x0 + x1) / 2, (f0 + f1) / 2, SH + .03), STONES[2], B, bevel=.018)
+cap(-.80, W + .12, -D - .18, -D - .03, SH + .065, .06, B, 8); cap(W + .03, W + .18, -D, D - .1, SH + .065, .05, B, 8); cap(-W - .18, -W - .03, -D, D - .1, SH + .065, .05, B, 8)
+# the back: a lit window, a lamp over the door, a wood stack under a little roof, and a ski left leaning there
+for x in (.55, 1.75):
+    box((.92, .03, .78), (x, -D - .035, 1.72), glow, B, bevel=0)
+    for k in (-1, 1): box((.10, .10, 1.0), (x + k * .51, -D - .06, 1.72), beamw, B, bevel=.014); box((1.16, .11, .10), (x, -D - .065, 1.72 + k * .46), beamw, B, bevel=.014)
+    box((.03, .04, .78), (x, -D - .055, 1.72), cream, B, bevel=.004); box((.92, .04, .03), (x, -D - .055, 1.80), cream, B, bevel=.004)
+    cap(x - .55, x + .55, -D - .15, -D - .03, 1.305, .07, B, 8)
+for a in range(5):
+    for c in range(9 - a % 2):
+        rr = Rn.uniform(.052, .066); cyl(rr, (1.02 + c * .135 + (a % 2) * .068 - .12, -D - .20, .19 + a * .118), (1.02 + c * .135 + (a % 2) * .068 - .12, -D - .56, .19 + a * .118), Rn.choice((wood, beamw, trim)), B, 9, .006)
+for x in (.80, 2.24): box((.08, .46, .95), (x, -D - .38, .58), beamw, B, bevel=.014)
+plate([(.70, -D - .66, 1.00), (2.34, -D - .66, 1.00), (2.34, -D - .16, 1.13), (.70, -D - .16, 1.13)], .04, trim, B, .01)
+cap(.72, 2.32, -D - .64, -D - .18, 1.03, .13, B, 8, tilt=.12)
+lathe([(0, 0), (.05, 0), (.14, -.08), (.15, -.10), (.12, -.10), (0, -.03)], (-1.4, -D - .30, 2.52), (0, 0, 1), dark, B, 20); lathe([(0, 0), (.05, -.01), (.055, -.04), (0, -.07)], (-1.4, -D - .30, 2.47), (0, 0, 1), lamp_, B, 14)
+tube([(-1.4, -D - .02, 2.44), (-1.4, -D - .14, 2.56), (-1.4, -D - .30, 2.52)], .014, dark, B, 7, .05)
+for x in (-W + .06, 0, W - .06): box((.30 if x == 0 else .24, .10, 1.2), (x, D, 1.60), beamw, B, bevel=.02)
 for s in (-1, 1):
-    for f in (-D, D): box((.17, .17, EH - .1), (s * W, f, EH / 2 + .1), cream, B, bevel=.03, seg=3)
+    for f in (-D, D): box((.24, .24, EH - .1), (s * W, f, EH / 2 + .1), beamw, B, bevel=.03, seg=3)
 box((2 * W - .1, .04, EH - .2), (0, -D + .06, EH / 2 + .1), cream, B, bevel=.004)
 box((2 * W - .1, 2 * D - .1, .04), (0, 0, .2), trim, B, bevel=.004)
 for s in (-1, 1): box((.04, 2 * D - .1, EH - .2), (s * (W - .05), 0, EH / 2 + .1), cream, B, bevel=.004)
@@ -154,19 +200,25 @@ for x in (-1.32, 1.32):
     box((2.42, .52, .07), (x, D + .20, 1.04), trim, B, bevel=.028, seg=3)
     for s in (-1, 1): tube([(x + s * .95, D + .04, .68), (x + s * .95, D + .14, .92), (x + s * .95, D + .40, .99)], .022, dark, B, 8, .10, 5)
     box((.30, .22, .22), (x + .62, D - .32, 1.18), dark, B, bevel=.03); box((.26, .02, .17), (x + .62, D - .44, 1.20), blue, B, bevel=.008)
-    lathe([(0, 0), (.20, 0), (.20, .04), (0, .04)], (x, D + .09, 2.42), (0, 1, 0), white, B, 28)
-    text('1' if x < 0 else '2', .26, (x, D + .135, 2.42), (0, 1, 0), (0, 0, 1), green, B, .004)
+    lathe([(0, 0), (.19, 0), (.19, .035), (0, .035)], (x, D + 1.41, 2.50), (0, 1, 0), white, B, 28)
+    text('1' if x < 0 else '2', .26, (x, D + 1.448, 2.50), (0, 1, 0), (0, 0, 1), green, B, .004)
 # deep roof with a rounded edge, on posts, and the big sign
 rz = lambda f: EH + .30 - (f + D + .5) * .055
 prof = [(-D - .5, rz(-D - .5) - .16), (-D - .56, rz(-D - .5) - .02), (-D - .5, rz(-D - .5) + .04), (D + 1.55, rz(D + 1.55) + .04), (D + 1.64, rz(D + 1.55) - .03), (D + 1.62, rz(D + 1.55) - .15), (D + 1.5, rz(D + 1.55) - .19)]
 prism(prof, -W - .5, W + .5, trim, B, .03, 3)
 cap(-W - .46, W + .46, -D - .46, D + 1.52, rz(-D - .46) + .06, .36, B, 14, tilt=rz(D + 1.52) - rz(-D - .46))
 for s in (-1, 1):
-    cyl(.075, (s * (W + .12), D + 1.32, .10), (s * (W + .12), D + 1.32, rz(D + 1.32) - .12), cream, B, 20, .01)
-    lathe([(.075, 0), (.13, 0), (.13, .10), (.075, .16)], (s * (W + .12), D + 1.32, .10), (0, 0, 1), cream, B, 20)
-    tube([(s * (W + .12), D + 1.32, 2.05), (s * (W - .30), D + 1.34, rz(D + 1.32) - .16)], .04, cream, B, 8, 0)
+    box((.19, .19, rz(D + 1.32) - .62), (s * (W + .12), D + 1.32, (rz(D + 1.32) - .12 + .5) / 2), beamw, B, bevel=.022, seg=2)
+    for k in range(3): box((.38 - k * .02, .38 - k * .02, .155), (s * (W + .12), D + 1.32, .18 + k * .16), STONES[k], B, rot=(0, 0, k * 4 - 4), bevel=.035)
+    for z_ in (.72, 2.30): box((.205, .205, .05), (s * (W + .12), D + 1.32, z_), dark, B, bevel=.006)
+    tube([(s * (W + .12), D + 1.32, 2.05), (s * (W - .30), D + 1.34, rz(D + 1.32) - .16)], .055, beamw, B, 8, 0)
     lathe([(0, 0), (.05, 0), (.17, -.10), (.18, -.12), (.15, -.12), (.03, -.03), (0, -.03)], (s * 1.32, D + .95, rz(D + .95) - .16), (0, 0, 1), dark, B, 24)
     lathe([(0, 0), (.06, -.01), (.07, -.05), (0, -.09)], (s * 1.32, D + .95, rz(D + .95) - .21), (0, 0, 1), lamp_, B, 16)
+# rafter ends under the eaves, and icicles
+for k in range(8): box((.10, .50, .13), (-W + .1 + k * (2 * W - .2) / 7, D + 1.30, rz(D + 1.3) - .20), beamw, B, bevel=.012)
+for k in range(8): box((.10, .42, .13), (-W + .1 + k * (2 * W - .2) / 7, -D - .24, rz(-D - .24) - .20), beamw, B, bevel=.012)
+box((2 * W + .5, .17, .20), (0, D + 1.32, rz(D + 1.32) - .27), beamw, B, bevel=.02)
+icicles(-W - .4, W + .4, D + 1.60, rz(D + 1.6) - .14, 34); icicles(-W - .4, W + .4, -D - .53, rz(-D - .5) - .14, 22)
 sg = [(-2.1 + 4.2 * i / 24, D + 1.60, rz(D + 1.6) + .02 + .16 * math.sin(math.pi * i / 24)) for i in range(25)]
 plate([(-2.1, D + 1.64, rz(D + 1.6) + .02), (2.1, D + 1.64, rz(D + 1.6) + .02)] + [(x, D + 1.64, z + .52) for x, _, z in reversed(sg)], .08, green, B, .01)
 tube([(x, D + 1.64, z + .53) for x, _, z in sg], .035, cream, B, 8, 0)
@@ -232,7 +284,7 @@ if 'review' in A:
         made[n].location = P(x, f, 0)
     if 'down' in A: made['ramp'].rotation_euler = (math.radians(110), 0, 0)
     studio('night' in A)
-    views = {'trailer': ((5.8, 7.2, 2.6), (0, .4, .6), 40), 'back': ((-4.6, -8.2, 2.6), (0, -1.6, .6), 40), 'booth': ((5.6, 9.6, 2.3), (9, .6, 1.7), 32), 'signs': ((16.6, 9.4, 2.0), (17.4, 0, 1.3), 34)}
+    views = {'trailer': ((5.8, 7.2, 2.6), (0, .4, .6), 40), 'back': ((-4.6, -8.2, 2.6), (0, -1.6, .6), 40), 'booth': ((5.6, 9.6, 2.3), (9, .6, 1.7), 32), 'boothb': ((13.6, -7.6, 2.3), (9, -.6, 1.5), 32), 'signs': ((16.6, 9.4, 2.0), (17.4, 0, 1.3), 34)}
     for v in [v for v in views if v in A] or list(views):
         shot(f'{d}/yard_{v}.jpg', *views[v][:2], lens=views[v][2], samples=10)
 elif 'bake' in A:

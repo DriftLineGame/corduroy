@@ -3,6 +3,7 @@ import { CELL, HALF, LIFT, PEAK, LOT, N, PATHS, ROAD_PATH, RUNS, nearest, rating
 import { clamp, lerp } from '../world/noise';
 import type { SnowGrid } from '../world/snow';
 import { gradeOf } from '../world/snow';
+import { Board, type Contracts } from './contracts';
 import { SUMMIT_LIFT, CLEARING, DIFFICULTY, EXTRAS, FOOD, FUEL_PRICE, GUNS, HANDS, HYDRANT, LIFTMODEL, LIFTS, LOAN, LOCALS, MODEL, RUNNING, SEASON_MAX, TOWER, money, type Difficulty, type Extra, type Hand, type Switch } from './data';
 import { choose, descend, feel, rate, write, type Guest, type OpenRun, type Review, type Scene } from './guests';
 import { Ledger, type Heading, type Sums } from './ledger';
@@ -22,7 +23,7 @@ export type Task = 'groom' | 'plow' | 'clear' | 'lift' | 'fix' | 'spread' | 'par
 export const TASK: Record<Task, string> = { groom: 'Groom', plow: 'Plow the lot', clear: 'Clear', lift: 'Service the lift', fix: 'Repair', spread: 'Spread piles on', park: 'Reshape the park' };
 export interface Job { id: number; task: Task; target: string; hand: string; rig: string; start: number; hours: number; done: number; pay: number; quality: number; held: string }
 export interface PlanRow { task: Task; target: string; hand: string; rig: string }
-export interface Happening { kind: 'race' | 'rescue' | 'tow' | 'contest'; run: string; x: number; z: number; until: number; prize: number; state: 'offered' | 'on'; carried?: boolean; /** Which way a stuck car points, once it has been moved. */ yaw?: number }
+export interface Happening { kind: 'race' | 'rescue' | 'tow' | 'contest'; run: string; x: number; z: number; until: number; prize: number; state: 'offered' | 'on'; carried?: boolean; /** It is a paid job, settled by the contract. */ paid?: boolean; /** Which way a stuck car points, once it has been moved. */ yaw?: number }
 export interface Goal { id: string; text: string; reward: number; done: boolean; aim: number }
 export interface DayReport { day: number; guests: number; turned: number; passes: number; sums: Sums; net: number; stars: number; was: number; weather: string; wild?: Wild; high: number; low: number; snow: number; reviews: Review[]; notes: string[]; best: string }
 export interface Season { year: number; type: WinterType; days: number; length: number; snow: number; bestDay: number; bestDate: number; stars: number; profit: number; guests: number; photo?: string; payout: number; goals: string[] }
@@ -43,6 +44,7 @@ interface State {
   /** The day the hill is being kept shut, and the first day rare weather may start this winter. */
   shut?: number; wildFrom?: number;
   rigs: Rig[]; guns: Gun[]; hydrants: [number, number][]; towers: Tower[]; extras: Partial<Record<string, number>>; orders: { what: string; id: string; day: number }[];
+  /** Paid jobs from outside. */ work?: Contracts;
   park?: Park; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; trailer: TrailerState; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
 }
 export interface Offer { run: string; name: string; ok: boolean; can: boolean; why: string; c: Condition }
@@ -74,6 +76,7 @@ export class Resort {
   readonly weather = new Weather();
   readonly sky: SnowSky;
   readonly book = new Ledger();
+  readonly board: Board;
   s!: State;
   winter!: Winter;
   now: Now;
@@ -109,6 +112,7 @@ export class Resort {
     for (const r of RUNS) for (const k of trails.scores.list(r.id)) all.push(k);
     this.every = Uint32Array.from([...new Set([...all, ...this.lot, ...this.road])]);
     this.now = {} as Now;
+    this.board = new Board(this);
     this.fresh(1, 'normal');
   }
 
@@ -133,6 +137,7 @@ export class Resort {
     s.picks = this.offerGoals();
     this.sky.reset(); this.guests.length = 0; this.open = []; this.dawn();
     this.weather.at(this.day, this.hour, this.now);
+    if (s.work) { s.work.on = []; s.work.offers = []; s.work.day = -1; s.towers = s.towers.filter((t) => !t.uid.startsWith('film-')); }
   }
   private dawn(): void { this.today = { guests: 0, turned: 0, passes: 0, reviews: [], notes: [], due: 0, sold: 0, eveDue: 0, eveSold: 0, high: -99, low: 99, best: '' }; this.s.starsAm = this.s.stars; this.s.dayFell = 0; }
 
@@ -179,6 +184,7 @@ export class Resort {
     if (cross(SHUTS + 0.2)) this.close();
     if (cross(EVE_END + 0.2) && s.evening && this.today.eveSold) this.report();
     s.t = Math.round((s.t + H) * 1000) / 1000;
+    this.board.check();
     if (s.event && s.t > s.event.until) this.eventOver();
     if (this.day !== d) this.midnight(d);
   }
@@ -207,11 +213,13 @@ export class Resort {
     if (!g.wild && g.t > 2 && this.now.temp < 2 && s.phase === 'season') this.tell('A warm spell is on the way. Thin runs will suffer');
     if (this.holiday(day + 3) && !this.holiday(day + 2)) this.tell(`${this.holiday(day + 3)[0].toUpperCase() + this.holiday(day + 3).slice(1)} start in three days. Expect a crowd`, true);
     this.happen();
+    this.board.morning();
     if (s.phase === 'season' && day >= SEASON_MAX) this.endSeason('The last possible day of the season has come');
     if (s.phase === 'season' && day > 60 && !this.offers().some((o) => o.can) && this.weather.gunHours(day, 0) < 4) this.endSeason('There is no longer enough snow to open any run');
   }
   /** The county clears the public road, but never in the middle of a blizzard. The lot is yours. */
   private countyPlow(): void {
+    if (this.board.s.on.some((c) => c.kind === 'road')) return; // someone else has the job
     if (this.now.sky === 'blizzard' && this.now.snow > 1) return;
     const g = this.snow;
     let deep = 0;
@@ -680,6 +688,8 @@ export class Resort {
     this.onOrder?.(what, uid);
     if (!rent) this.tell(`${this.nameOf(uid)} has arrived at the garage`);
   }
+  /** Something that was only lent goes back to its owner. */
+  forget(uid: string): void { this.remove(uid); }
   private remove(uid: string): void { const s = this.s; s.rigs = s.rigs.filter((x) => x.uid !== uid); s.guns = s.guns.filter((x) => x.uid !== uid); s.towers = s.towers.filter((x) => x.uid !== uid); this.onGone?.(uid); }
   sell(uid: string): string { const s = this.s, m = s.rigs.find((x) => x.uid === uid); if (!m) return 'No such machine'; if (m.rent) return 'It is rented. Return it instead'; if (m.gift) return 'It belongs to the hill'; if (m.busy) return 'It is out on a job'; if (s.rigs.filter((x) => MODEL[x.model].kind === MODEL[m.model].kind && !x.rent).length < 2) return 'You need at least one of these'; this.pay('Sales', this.worth(uid)); this.remove(uid); return ''; }
   atGarage(x: number, z: number): boolean { return Math.abs(x - 34) < 32 && Math.abs(z - 222) < 28; }
@@ -780,6 +790,7 @@ export class Resort {
   private eventOver(): void {
     const s = this.s, e = s.event!;
     s.event = null;
+    if (e.paid) return;
     if (e.kind === 'race') {
       if (e.state !== 'on') return;
       const g = this.trails.scores.score(e.run), c = this.trails.condition(e.run), name = RUNS.find((r) => r.id === e.run)?.name;
@@ -791,7 +802,7 @@ export class Resort {
     } else if (e.kind === 'rescue') { this.rateHill(1, 24); this.note('An injured skier waited too long for help'); this.tell('Patrol from the next valley had to bring the skier down. People will talk', true); } else { this.rateHill(1.5, 8); this.tell('A tow truck from town pulled the car out. The driver was not impressed'); }
   }
   /** Someone was brought in, or a car towed. */
-  helped(): void { const s = this.s, e = s.event; if (!e || e.kind === 'race' || e.kind === 'contest') return; s.event = null; if (e.kind === 'tow') { this.pay('Prizes', e.prize); this.rateHill(4.5, 8); this.tell(`The car is free. The driver paid ${money(e.prize)}`); } else { this.rateHill(5, 16); this.tell('Safe at the lodge. Everyone heard how fast you were', true); } }
+  helped(): void { const s = this.s, e = s.event; if (!e || e.kind === 'race' || e.kind === 'contest') return; s.event = null; if (e.paid) { this.board.towed(); return; } if (e.kind === 'tow') { this.pay('Prizes', e.prize); this.rateHill(4.5, 8); this.tell(`The car is free. The driver paid ${money(e.prize)}`); } else { this.rateHill(5, 16); this.tell('Safe at the lodge. Everyone heard how fast you were', true); } }
 
   // ------------------------------------------------------------------ goals, insurance, end of winter
   private offerGoals(): Goal[] {
