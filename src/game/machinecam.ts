@@ -48,10 +48,13 @@ export class MachineCam {
       this.at.lerp(m.body.p, this.fresh ? 1 : k);
       // the camera also must not lag far behind when moving fast
       this.at.addScaledVector(m.body.v, dt * (1 - k));
-      const h = this.head + this.yaw + Math.PI, p = -(orbit ? 0.16 : 0.27) + this.pitch;
+      const h = this.head + this.yaw + Math.PI, p = -(orbit ? 0.16 : (v.chase.tip ?? 0.27)) + this.pitch;
       this.dir.set(Math.sin(h) * Math.cos(p), -Math.sin(p), Math.cos(h) * Math.cos(p));
       const base = this.eye.copy(this.at);
       base.y += v.chase.up;
+      // far enough back that the fresh stripe behind a tiller is in the picture
+      const aft = orbit ? 0 : (v.chase.back ?? 0) * Math.max(0, Math.cos(this.yaw));
+      base.x -= Math.sin(this.head) * aft; base.z -= Math.cos(this.head) * aft; if (aft) base.y = Math.max(base.y - m.body.forward.y * aft, this.ob.floor(base.x, base.z) + 1);
       const want = (orbit ? v.chase.dist * 1.15 : v.chase.dist) * s.back + this.tow + Math.abs(m.speed) * 0.12;
       let d = 2.2;
       for (; d < want; d += 0.4) if (this.ob.blocked(base.x + this.dir.x * d, base.y + this.dir.y * d, base.z + this.dir.z * d, 0.45)) break;

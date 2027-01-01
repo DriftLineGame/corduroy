@@ -44,7 +44,8 @@ export class Spray {
     // puffs right in front of the camera thin out
     const nearby = varying(smoothstep(1.2, 4.5, (cameraViewMatrix as any).mul(vec4(pa.xyz, 1)).z.negate()));
     // lit by the sky, a little by the sun, and by the machine's own lamps at night
-    const amb = mix((sky as any).horizon, (sky as any).zenith, 0.45).mul(0.72).add((sky.sunColor as any).mul(0.17));
+    // thrown snow is white: it takes the brightness of the light round it, and only a little of its colour
+    const raw: any = mix((sky as any).horizon, (sky as any).zenith, 0.5).mul(0.78).add((sky.sunColor as any).mul(0.17)), amb = mix(vec3(raw.dot(vec3(0.2126, 0.7152, 0.0722))).mul(vec3(0.93, 0.99, 1.12)), raw, 0.3);
     m.colorNode = amb.add(vec3(1.0, 0.86, 0.66).mul(this.lamp.mul(0.10)));
     m.opacityNode = puff.mul(o).mul(nearby).mul(float(1.35)).min(1);
     m.mrtNode = keepNormals();

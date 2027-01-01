@@ -123,6 +123,7 @@ function settingsPage(g: Game): HTMLElement {
       toggle('Help with driving', s.steady, on('steady'), 'The snowcat holds its line when you let go of the stick'),
       toggle('Hold the clock to 12x while operating a machine', s.slowClock, on('slowClock')),
       toggle('Point the way to jobs', s.markers, on('markers'), 'The marker with a name and a distance'),
+      toggle('Hints', s.tips, on('tips'), 'A line of help, only when something is going wrong'),
       choice('Save by itself', [[1, 'Every minute'], [2, 'Every 2 min'], [5, 'Every 5 min'], [10, 'Every 10 min']] as [number, string][], s.autosave, on('autosave')),
       toggle('Opening film', s.intro, on('intro'), 'Any button skips it'),
       ...(live ? [h('h3', null, 'How real this hill is'), real('breakdowns'), real('fuel'), real('cold'), real('windHold'), choice('Difficulty', (Object.keys(DIFFICULTY) as Difficulty[]).map((k) => [k, DIFFICULTY[k].name] as [Difficulty, string]), R.s.level, (v) => { R.s.level = v; }, 'Changes guests and the bank from now on, not the money you have')] : []),

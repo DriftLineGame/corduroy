@@ -21,7 +21,7 @@ export interface Settings {
   /** Picture: brightness, glow round lights, and the most frames a second (0 for no limit). */
   bright: number; glow: number; limit: number;
   /** Screen: solid panels, how many button hints, miles instead of kilometres, and the marker that points the way. */
-  contrast: boolean; hints: string; miles: boolean; markers: boolean;
+  contrast: boolean; hints: string; miles: boolean; markers: boolean; /** Short hints when something goes wrong. */ tips: boolean;
   /** Minutes between autosaves. */
   autosave: number;
 }
@@ -29,7 +29,7 @@ export const DEFAULTS: Settings = {
   preset: null, dynamicRes: true, machines: 0.8, ambience: 0.7, interface: 0.7, look: 1, invertY: false, rumble: true,
   slowClock: true, textScale: 1, reduceMotion: false, debug: false, shapes: false, music: 0.5, steady: true, beeper: true, intro: true,
   master: 1, dead: 0.12, quick: 0.5, hold: 0.32, swapSticks: false, buzz: 1, wide: 0, back: 1, recentre: true, bright: 1, glow: 1, limit: 0,
-  contrast: false, hints: 'all', miles: false, markers: true, autosave: 2,
+  contrast: false, hints: 'all', miles: false, markers: true, tips: true, autosave: 2,
 };
 const KEY = 'corduroy.settings';
 

@@ -36,6 +36,8 @@ export const FAULTS: { clue: string; fix: string }[] = [
 ];
 
 /** What is said when the weather stops the lift, and what goes in the day's report. */
+/** A sentence used in the middle of another one. */
+const low = (t: string) => t[0].toLowerCase() + t.slice(1);
 const HOLD: Record<string, [string, string]> = { wind: ['The lift is on wind hold', 'Wind stopped the lift'], lightning: ['Lightning is close. The lift has to wait', 'Lightning stopped the lift'], ice: ['The lift is coated in ice and cannot run', 'Ice stopped the lift'], cold: ['It is too cold to run the lift safely', 'The cold stopped the lift'] };
 interface State {
   seed: number; year: number; level: Difficulty; off: Partial<Record<Switch, boolean>>; t: number; phase: 'before' | 'season' | 'over' | 'lost';
@@ -291,7 +293,7 @@ export class Resort {
     const O = this.offers(), runs = O.filter((o) => o.ok).map((o) => o.run), room = this.parking(), lift = Math.round(LIFTMODEL[this.s.lift.model].perHour * 0.34), snow = O.filter((o) => o.ok).reduce((a, o) => a + PATHS[o.run].len * 0.34, 0);
     const limit = Math.max(10, Math.floor(Math.min(room, lift, snow) / 10) * 10), thin = O.filter((o) => o.can && !o.ok);
     const why = limit >= room - 10 ? 'the lot is the tightest spot' : limit >= lift - 10 ? 'the lift is the tightest spot' : 'the runs are the tightest spot';
-    const text = !runs.length ? (thin.length ? `${thin.map((o) => o.name).join(' and ')}: ${thin[0].why.toLowerCase()}. Better to stay closed and make snow` : 'Nothing is ready to open') : `Open ${runs.map((r) => RUNS.find((x) => x.id === r)!.name).join(', ')} and sell up to ${limit} passes, because ${why}.${thin.length ? ` Leave ${thin.map((o) => o.name).join(' and ')} shut` : ''}`;
+    const text = !runs.length ? (thin.length ? `${thin.map((o) => o.name).join(' and ')}: ${low(thin[0].why)}. Better to stay closed and make snow` : 'Nothing is ready to open') : `Open ${runs.map((r) => RUNS.find((x) => x.id === r)!.name).join(', ')} and sell up to ${limit} passes, because ${why}.${thin.length ? ` Leave ${thin.map((o) => o.name).join(' and ')} shut` : ''}`;
     return { runs, limit, text, offers: O };
   }
   /** People that fit: cleared parking times 2.6 to a car, plus the shuttle. */
@@ -324,7 +326,7 @@ export class Resort {
     }
     this.settle();
     const O = this.offers(), use = s.runs.filter((id) => O.find((o) => o.run === id)?.can);
-    for (const id of s.runs) if (!use.includes(id)) { const o = O.find((x) => x.run === id); if (o) { this.tell(`${o.name} could not open: ${o.why.toLowerCase()}`); this.note(`${o.name} stayed shut: ${o.why.toLowerCase()}`); } }
+    for (const id of s.runs) if (!use.includes(id)) { const o = O.find((x) => x.run === id); if (o) { this.tell(`${o.name} could not open: ${low(o.why)}`); this.note(`${o.name} stayed shut: ${o.why.toLowerCase()}`); } }
     if (!use.length) { this.open = []; this.note('No run could open today'); return; }
     this.refresh(use, O);
     const want = this.demand(), room = this.parking(), cap = s.limit > 0 ? Math.min(s.limit, room) : room, come = Math.min(want, cap);

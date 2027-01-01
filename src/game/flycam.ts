@@ -19,12 +19,13 @@ export class FlyCam {
   set(s: number[]): void { this.p.set(s[0], s[1], s[2]); this.yaw = s[3]; this.pitch = s[4]; this.v.set(0, 0, 0); }
   get(): number[] { return [this.p.x, this.p.y, this.p.z, this.yaw, this.pitch].map((n) => Math.round(n * 1000) / 1000); }
 
-  update(dt: number, i: Input, s: Settings): void {
+  /** calm: slow and steady, for framing a picture. */
+  update(dt: number, i: Input, s: Settings, calm = false): void {
     const inv = s.invertY ? -1 : 1;
-    this.yaw -= i.right.x * dt * 2.1 * s.look + i.mouse.x * 0.0022 * s.look;
-    this.pitch = clamp(this.pitch - (i.right.y * dt * 1.6 * s.look + i.mouse.y * 0.0022 * s.look) * inv, -1.45, 1.45);
-    const fast = i.held(Btn.L3) || i.fast || i.held(Btn.Cross);
-    const sp = fast ? 75 : 20;
+    this.yaw -= i.right.x * dt * (calm ? 1 : 2.1) * s.look + i.mouse.x * 0.0022 * s.look;
+    this.pitch = clamp(this.pitch - (i.right.y * dt * (calm ? 0.8 : 1.6) * s.look + i.mouse.y * 0.0022 * s.look) * inv, -1.45, 1.45);
+    const fast = i.held(Btn.L3) || i.fast || (!calm && i.held(Btn.Cross));
+    const sp = calm ? (fast ? 24 : 5) : fast ? 75 : 20;
     const pad = i.device === 'pad';
     const rise = pad ? i.throttle - i.brake : i.up;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), cp = Math.cos(this.pitch);

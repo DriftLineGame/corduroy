@@ -509,7 +509,8 @@ export class Hill {
         if (tower && near('tower', tower)) return { text: 'Hook up the light tower', run: () => this.take('tower', tower.uid) };
         if ((gun || tower) && !m.hand) return { text: `Back up closer to the ${gun ? 'snow gun' : 'light tower'}`, run: () => {} };
       }
-      return still && m.hand ? { text: m.kind === 'sled' ? 'Get off' : 'Get out', run: () => g.hopOff() } : null;
+      // the button hints already name L3 for this, so Triangle does it too without a sign across the picture
+      return still && m.hand ? { text: '', run: () => g.hopOff() } : null;
     }
     if (!p) return null;
     const ride = p.walker ? g.reachable(x, z) : -1;

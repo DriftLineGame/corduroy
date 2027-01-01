@@ -10,7 +10,8 @@ export interface MachineView {
   readonly views: CamView[];
   /** How far the driver's head moves up and forward to watch the blade, metres. */
   readonly lean: [number, number];
-  readonly chase: { dist: number; up: number };
+  /** Chase camera: how far behind, how high it looks, how steeply down, and how far behind the middle of the machine it aims. */
+  readonly chase: { dist: number; up: number; tip?: number; back?: number };
   /** How much the cab shakes. */
   readonly rough: number;
   wipers: boolean;

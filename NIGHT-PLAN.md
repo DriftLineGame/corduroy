@@ -42,9 +42,9 @@ The terrain park and the second mountain already exist from v12.0. They are left
 ## 7. Extras, only after 1 to 6
 - [ ] Critique loop with scores
 - [ ] Quicker or livelier trip back up
-- [ ] Living mountain
+- [x] Living mountain
 - [ ] Satisfying feedback
-- [ ] Photo mode: focus, time of day, logo on the picture
+- [x] Photo mode: focus, time of day, logo on the picture
 - [ ] Hints only when needed
 
 ## Before stopping

@@ -27,7 +27,7 @@ export class Hud {
   private readonly markName = h('b'); private readonly markFar = h('small');
   private readonly mark = h('div.mark', { 'aria-hidden': 'true' }, h('i'), this.markName, this.markFar);
   private readonly cards = h('div.cards', { role: 'status' });
-  private queue: { title: string; rows: [string, string][]; big: string; star: boolean }[] = [];
+  private queue: { title: string; rows: [string, string][]; big: string; star: boolean; pics?: [string, string] }[] = [];
   private cardFor = 0;
   private readonly trialTime = h('b'); private readonly trialAim = h('span'); private readonly trialBar = h('i'); private readonly trialName = h('small');
   private readonly trial = h('div.trial', null, this.trialName, this.trialTime, h('div.bar', null, this.trialBar), this.trialAim);
@@ -72,7 +72,7 @@ export class Hud {
     put(this.markName, m.label); put(this.markFar, m.far);
   }
   /** The end of a job: what it was, how it went, what it paid. One at a time. */
-  card(title: string, rows: [string, string][], big: string, star = false): void { this.queue.push({ title, rows, big, star }); }
+  card(title: string, rows: [string, string][], big: string, star = false, pics?: [string, string]): void { this.queue.push({ title, rows, big, star, pics }); }
   /** The clock of a challenge, with how far along it is and the medal still in reach. */
   setTrial(t: { name: string; time: string; aim: string; medal: string; part: number } | null): void {
     this.el.classList.toggle('timed', !!t);
@@ -98,7 +98,7 @@ export class Hud {
     }
   }
   setScore(s: ScoreInfo | null): void {
-    if (!s) return;
+    if (!s) { this.graded = 0; this.score.classList.add('calm'); return; }
     put(this.run, s.run); put(this.grade, s.grade === '-' ? '' : s.grade); put(this.pct, `${s.percent.toFixed(s.percent < 10 ? 1 : 0)}% ${s.what ?? 'groomed'}`); put(this.pass, s.pass);
     const w = `${s.percent.toFixed(1)}%`;
     if (this.bar.style.width !== w) this.bar.style.width = w;
@@ -110,8 +110,8 @@ export class Hud {
   update(dt: number): void {
     if (this.cardFor > 0) { this.cardFor -= dt; if (this.cardFor < 0.5) this.cards.firstElementChild?.classList.add('out'); if (this.cardFor <= 0) this.cards.replaceChildren(); } else if (this.queue.length) {
       const c = this.queue.shift()!;
-      this.cards.replaceChildren(h(`div.card${c.star ? '.star' : ''}`, null, h('h2', null, c.title), h('dl', null, ...c.rows.flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)])), h('strong', null, c.big)));
-      this.cardFor = 6.5;
+      this.cards.replaceChildren(h(`div.card${c.star ? '.star' : ''}`, null, c.pics ? h('div.wipe', null, h('img', { src: c.pics[0], alt: 'Before' }), h('img.after', { src: c.pics[1], alt: 'After' }), h('i'), h('span', null, 'Before'), h('span.r', null, 'After')) : null, h('h2', null, c.title), h('dl', null, ...c.rows.flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b)])), h('strong', null, c.big)));
+      this.cardFor = c.pics ? 11 : 6.5;
     }
     if (this.graded > 0 && (this.graded -= dt) <= 0) this.score.classList.add('calm');
     for (const l of [...this.lines]) { l.t -= dt; if (l.t < 0.6) l.e.classList.add('out'); if (l.t <= 0) { l.e.remove(); this.lines.splice(this.lines.indexOf(l), 1); } }

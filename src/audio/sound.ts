@@ -207,7 +207,49 @@ export class Sound {
     const rush = p ? Math.min(1, p.speed / 24) ** 1.6 : 0;
     this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16 + this.storm * 0.30) * (0.5 + gust * (1 + this.storm * 0.4)) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
     this.to(this.drops.g.gain, this.rain * (m?.inside ? 0.20 : 0.15) * (0.85 + gust * 0.3), 0.6); this.to(this.drops.f.frequency, m?.inside ? 900 : 3400, 0.2);
+    this.hill(dt, m?.inside ? 0.3 : 1);
     this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900 + this.storm * 260, 0.3);
+  }
+
+  /** How close the chairlift is, 0 to 1, how fast its rope runs, and whether it is a still night. */
+  lift = 0; turning = 0; night = false;
+  private hum: GainNode | null = null; private rattle = 2; private owl = 25;
+  /** The lift's drive humming, chair grips rattling over the tower wheels, and an owl on quiet nights. All made here from tones and noise. */
+  private hill(dt: number, open: number): void {
+    const c = this.ctx;
+    if (!this.hum) {
+      const g = (this.hum = c.createGain()), f = c.createBiquadFilter(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 210; f.connect(g); g.connect(this.ambience);
+      for (const [hz, v] of [[49, 0.5], [98.4, 0.35], [147, 0.12]]) { const o = c.createOscillator(), q = c.createGain(); o.type = 'triangle'; o.frequency.value = hz; q.gain.value = v; o.connect(q).connect(f); o.start(); }
+    }
+    const run = Math.min(1, Math.abs(this.turning) / 2);
+    this.to(this.hum.gain, this.lift * run * 0.16 * open, 0.4);
+    if (run > 0.3 && this.lift > 0.03 && (this.rattle -= dt) < 0) {
+      this.rattle = (4.5 + Math.random() * 2.5) / run;
+      for (let i = 0; i < 7; i++) this.tick(i * 0.055 / run, 750 + Math.random() * 500, this.lift * 0.10 * open * (1 - Math.abs(i - 3) * 0.16));
+    }
+    if (!this.night) this.owl = Math.max(this.owl, 15); else if ((this.owl -= dt) < 0) {
+      this.owl = 50 + Math.random() * 90;
+      const k = 0.94 + Math.random() * 0.1, v = (0.012 + Math.random() * 0.014) * open;
+      for (const [at, len] of [[0, 0.3], [0.52, 0.14], [0.72, 0.14], [1.18, 0.42], [1.9, 0.42]]) this.hoot(at, len, 335 * k, v);
+    }
+  }
+  private tick(at: number, hz: number, level: number): void {
+    const c = this.ctx, b = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at;
+    b.buffer = this.noise; q.type = 'bandpass'; q.frequency.value = hz; q.Q.value = 5;
+    g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.05); b.connect(q).connect(g).connect(this.ambience); b.start(t, Math.random()); b.stop(t + 0.06);
+  }
+  private hoot(at: number, len: number, hz: number, level: number): void {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+    o.frequency.setValueAtTime(hz * 0.95, t); o.frequency.linearRampToValueAtTime(hz, t + len * 0.3); o.frequency.linearRampToValueAtTime(hz * 0.93, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + len * 0.25); g.gain.linearRampToValueAtTime(level * 0.8, t + len * 0.7); g.gain.linearRampToValueAtTime(0, t + len + 0.08);
+    o.connect(g).connect(this.ambience); o.start(t); o.stop(t + len + 0.1);
+  }
+  /** A load of snow landing under a tree. near is 0 to 1. */
+  flump(near: number): void {
+    const c = this.ctx, b = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + 0.5;
+    b.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(140, t + 0.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(near * 0.22, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+    b.connect(f).connect(g).connect(this.ambience); b.start(t, Math.random()); b.stop(t + 0.8);
   }
 
   private backT = 0; private backN = 0;

@@ -99,7 +99,7 @@ const DRESS: Record<string, { paint?: Paint; part?: 'winch' | 'drum' }> = {
 export class SnowcatModel implements MachineView {
   readonly views: CamView[];
   readonly lean: [number, number] = [0.16, 0.34];
-  readonly chase: { dist: number; up: number };
+  readonly chase: { dist: number; up: number; tip: number; back: number };
   private readonly size: number;
   /** The mulcher's head, in place of a blade. */
   private drum: THREE.Object3D | null = null;
@@ -122,7 +122,7 @@ export class SnowcatModel implements MachineView {
   private constructor(scene: THREE.Object3D, id: string, parts?: THREE.Object3D) {
     const make = CATS[id], g = (this.size = make.size), D = DRESS[id];
     this.look = { snow: TSL.uniform(0.0), paint: D.paint };
-    this.chase = { dist: 11.6 * (0.3 + 0.7 * g) + (make.tiller > 4.1 ? 1.2 : 0), up: 2.9 * g };
+    this.chase = { dist: 11.6 * (0.3 + 0.7 * g) + (make.tiller > 4.1 ? 1.2 : 0), up: 2.9 * g, tip: 0.34, back: make.tiller > 0 ? 2.6 * g : 0 };
     this.weather = new Weathering(this.look, this.glass);
     const d = dress(scene, this.look, this.lamps, this.glass);
     this.root = d.root;
