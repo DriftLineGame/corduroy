@@ -149,13 +149,52 @@ export class Game {
       this.draw(0.016);
       await this.gpu();
     }
+    await this.showAll();
+  }
+  /**
+   * Draw everything in the scene once, a few things at a time, also what is hidden now: every gun, guest, hat, trailer and lamp.
+   * Their shaders are then ready before play, so nothing makes the picture hitch the first time it turns up.
+   */
+  private warming = false;
+  async showAll(): Promise<void> {
+    this.warming = true;
+    type Any = THREE.Object3D & { isMesh?: boolean; isLine?: boolean; isSprite?: boolean; isInstancedMesh?: boolean; count: number; geometry?: THREE.InstancedBufferGeometry };
+    const was: [Any, boolean, boolean, number, number][] = [], drawn: Any[] = [];
+    this.world.scene.traverse((q) => {
+      const o = q as Any, g = o.geometry;
+      was.push([o, o.visible, o.frustumCulled, o.isInstancedMesh ? o.count : -1, g?.isInstancedBufferGeometry ? g.instanceCount : -1]);
+      if (o.isMesh || o.isLine || o.isSprite) drawn.push(o);
+    });
+    for (const [o] of was) o.visible = true;
+    // layers, not visibility, take out what is done: hiding a mesh would hide its children too
+    const layers = drawn.map((o) => o.layers.mask); for (const o of drawn) o.layers.mask = 0;
+    const mask = new Map(drawn.map((o, i) => [o, layers[i]])), todo = [...drawn];
+    while (todo.length) {
+      const now = todo.splice(0, 24);
+      for (const o of now) { o.layers.mask = mask.get(o)!; o.frustumCulled = false; if (o.isInstancedMesh && !o.count) o.count = 1; if (o.geometry?.isInstancedBufferGeometry && !o.geometry.instanceCount) o.geometry.instanceCount = 1; }
+      this.world.shadows?.all();
+      this.draw(0);
+      await this.gpu();
+      for (const o of now) o.layers.mask = 0;
+    }
+    drawn.forEach((o, i) => { o.layers.mask = layers[i]; });
+    for (const [o, v, f, n, k] of was) { o.visible = v; o.frustumCulled = f; if (n >= 0) o.count = n; if (k >= 0) o.geometry!.instanceCount = k; }
+    // and the merged copies that stand in for parked machines
+    for (const v of this.views) { let c = this.shells.get(v); if (!c) this.shells.set(v, (c = new Shell(v))); c.show(true, false); v.root.traverse((o) => { o.frustumCulled = false; }); }
+    this.world.shadows?.all(); this.draw(0); await this.gpu();
+    for (const v of this.views) { this.shells.get(v)!.show(false); v.root.traverse((o) => { o.frustumCulled = true; }); }
+    for (const [o, , f] of was) o.frustumCulled = f;
+    this.world.shadows?.all();
+    this.warming = false;
   }
 
   private async addMachines(): Promise<void> {
     const w = this.world, snow = w.snow;
     void snow;
     await this.hill.match();
+    await this.hill.ready('sled');
     this.rig = new LampRig(this.q);
+    w.scene.add(this.rig.group);
     this.spray = new Spray(w.sky);
     this.rolls = [0, 1].map(() => new SnowRoll(w.sky, w.detail));
     w.scene.add(...this.rolls.map((r) => r.mesh), this.spray.mesh);
@@ -748,6 +787,7 @@ export class Game {
     requestAnimationFrame(this.frame);
     const raw = now - this.last;
     this.last = now;
+    if (this.warming) return;
     try { this.turn(raw); this.stumbles = 0; if (this.playing && (this.steadyFor += raw) > 120000) { this.steadyFor = 0; sessionStorage.removeItem('corduroy.stuck'); } } catch (e) { this.steadyFor = 0; this.stumble(e); }
   };
   /** Milliseconds played without a fault. Two minutes of it, and an old one no longer counts. */
@@ -1126,6 +1166,7 @@ export class Game {
     }
     this.folk.sync(dt, p, this.here, this.camera.position, this.rcam.inside, this.rcam.hidden, this.playing);
     this.rig.set(on, !!p);
+    if (on) this.rig.follow();
     (this.spray.lamp as any).value = on && dark < 2 ? 1 : 0;
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import './render/lights';
 import '@fontsource/barlow-semi-condensed/500.css';
 import '@fontsource/barlow-semi-condensed/600.css';
 import '@fontsource/barlow-semi-condensed/700.css';

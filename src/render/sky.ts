@@ -188,10 +188,9 @@ export class Sky {
     if (!force && Math.abs(key - this.envKey) < 0.6) return;
     this.envKey = key;
     this.pmrem ??= new THREE.PMREMGenerator(renderer);
-    const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
-    scene.environment = rt.texture;
-    this.envRT?.dispose();
-    this.envRT = rt;
+    // always the same texture: a new one would make every lit material build its shader again, all through the day
+    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { renderTarget: this.envRT ?? null } as any);
+    if (scene.environment !== this.envRT.texture) scene.environment = this.envRT.texture;
   }
 }
 

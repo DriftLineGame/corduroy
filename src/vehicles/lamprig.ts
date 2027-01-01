@@ -15,6 +15,16 @@ export class LampRig {
   private readonly dome = new THREE.PointLight(0xffb870, 0, 4, 2);
   private on = false;
   private worn = false;
+  /**
+   * The lamps stay in one place in the scene and are carried along by hand. Hanging them on the machine instead
+   * changes the order of the scene's lights, and then every shader in the picture is built again at each swap.
+   */
+  readonly group = new THREE.Group();
+  private readonly holders: THREE.Object3D[] = [];
+  private readonly home: THREE.Vector3[] = [];
+  private readonly aim: THREE.Vector3[] = [];
+  private cab: THREE.Object3D | null = null;
+  private readonly seat = new THREE.Vector3();
 
   constructor(q: Quality) {
     for (const [i, [, , , angle]] of SPOTS.entries()) {
@@ -28,28 +38,39 @@ export class LampRig {
         l.shadow.normalBias = 0.04;
         l.shadow.autoUpdate = false;
       }
-      this.spots.push(l);
+      this.spots.push(l); this.home.push(new THREE.Vector3()); this.aim.push(new THREE.Vector3()); this.group.add(l, l.target);
     }
+    this.group.add(this.dome);
   }
 
   attach(v: MachineView): void {
     SPOTS.forEach(([part, dir, , , down], i) => {
-      const l = this.spots[i];
-      l.position.set(0, 0.05, dir * 0.12);
-      l.target.position.set(0, -down * 10, dir * 10);
-      v.find(part).add(l, l.target);
+      this.home[i].set(0, 0.05, dir * 0.12);
+      this.aim[i].set(0, -down * 10, dir * 10);
+      this.holders[i] = v.find(part);
     });
     const cab = v.views.find((c) => c.kind === 'cab')!.at!;
-    this.dome.position.set(0, cab[1] + 0.3, cab[2] + 0.05);
-    v.root.add(this.dome);
+    this.seat.set(0, cab[1] + 0.3, cab[2] + 0.05);
+    this.cab = v.root;
+    this.follow();
+  }
+  /** Bring the lamps to where their holders are now. */
+  follow(): void {
+    this.holders.forEach((h, i) => {
+      if (!this.on && i) return;
+      const l = this.spots[i];
+      h.updateWorldMatrix(true, false);
+      l.position.copy(this.home[i]).applyMatrix4(h.matrixWorld); l.target.position.copy(this.aim[i]).applyMatrix4(h.matrixWorld);
+    });
+    if (this.cab) this.dome.position.copy(this.seat).applyMatrix4(this.cab.matrixWorld);
   }
 
   /** A headlamp for someone on foot or on snow. The other lamps stay behind, dark. */
   wear(g: THREE.Object3D): void {
-    const l = this.spots[0];
-    l.position.set(0, 0.45, 0.75);
-    l.target.position.set(0, -1.9, 10);
-    g.add(l, l.target);
+    this.home[0].set(0, 0.45, 0.75);
+    this.aim[0].set(0, -1.9, 10);
+    this.holders[0] = g;
+    this.follow();
   }
 
   set(on: boolean, worn = false): void {

@@ -165,6 +165,8 @@ export class Hill {
     if (at) g.at = g.machines.findIndex((m) => m.id === at);
   }
   static view(model: string): Promise<MachineView> { const k = MODEL[model].kind; return k === 'sled' ? SledModel.create() : k === 'truck' ? TruckModel.create(model) : SnowcatModel.create(model); }
+  /** Load a model before it is needed, so that it is warmed up with the rest. */
+  async ready(model: string): Promise<void> { if (this.g.machines.some((m) => m.model === model) || this.spare.get(model)?.length) return; const v = await Hill.view(model); this.keep(model, v); this.g.world.scene.add(v.root); }
   private keep(model: string, v: MachineView): void { v.root.visible = false; this.spare.set(model, [...(this.spare.get(model) ?? []), v]); }
   private drop(k: number): void {
     const g = this.g, m = g.machines[k];

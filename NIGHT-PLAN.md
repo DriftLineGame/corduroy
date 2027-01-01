@@ -11,9 +11,9 @@ The terrain park and the second mountain already exist from v12.0. They are left
 - [x] Long play over several in-game days: memory, slowdown, saves, errors
 
 ## 2. Performance
-- [ ] Measure: where a frame goes, stutters, memory
-- [ ] Fix the slowest parts without losing quality, with before and after numbers
-- [ ] iPad Safari: background, return, graphics reset
+- [x] Measure: where a frame goes, stutters, memory
+- [x] Fix the slowest parts without losing quality, with before and after numbers
+- [x] iPad Safari: background, return, graphics reset
 
 ## 3. Visuals
 - [ ] New lodge: timber, stone, lit interiors, signs, deck, railings, snow, icicles
@@ -54,3 +54,5 @@ The terrain park and the second mountain already exist from v12.0. They are left
 - [ ] Pull request (not merged) and report
 
 ## Log
+- Performance, same tour of plowing, grooming, swapping, opening and night: shaders built in the middle of play went from 59 to 0. Two causes built nearly the whole scene again: swapping machines (the lamps changed place in the scene), and every refresh of the sky light, which happens all day long. `tools/play/hitch.cjs` now checks for it.
+- Lamps that are off are no longer worked out for every pixel. Software drawing got about 4% faster; a real graphics chip could gain more or less, and that is not measured.
