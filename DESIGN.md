@@ -10,8 +10,8 @@ Both were built in one unattended night session, with the owner's permission to 
 v2.6 to v2.9 fix the owner's later bug reports: a bouncing plow, missing ground, tires that dug, stiff snow, a slow truck and an awkward snowcat.
 Chunk 3 (v3.0) is live: skis, snowboard and walking. The owner then said the game kept crashing, and that skiing is a side quest, not the main game. v3.1 (live) cuts graphics memory by a third.
 Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. The owner played v12.0 on an iPad ("so fun", 30 fps).
-v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. v13.5 is the public build.
-v13.6 fixes a fault that stopped the game after a long time grooming. It is on the branch and not public yet.
+v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. v13.6 fixes a fault that stopped the game after a long time grooming, and is the public build.
+v13.7 to v14.1 are on the branch and not public yet: proper towing, no detail popping in, lifelike and varied guests, rare wild weather, and nothing sinking into the snow.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -83,7 +83,9 @@ Models face +Z, and their +X is the machine's **left**.
 - **Reviews** are written only from causes a guest really felt (`feel()` and `SAY` in `guests.ts`), with the run and place.
 - **Machines are data** (`MODEL` in `data.ts`). `Hill.match()` makes or removes the real machines to fit `resort.s.rigs`.
 - **`hill.ts`** joins the resort to the world: weather to sky, gear, the lift, Triangle, carrying things and crew machines. `life.ts` moves the visible guests and cars. Their number depends on the graphics preset, never on the money.
-- **Guests are baked** into textures of poses (`crowd.ts`), so a hundred cost a few draw calls.
+- **Guests are baked** into textures of poses (`crowd.ts`), so a hundred cost a few draw calls. Bodies come from `tools/crowd.mjs`, and hats, hair, packs and carried skis from `tools/blender/extras.py`. Each guest's look follows from one number. Only those in view are drawn.
+- **Rare weather** (`WILD` and `addWild` in `weather.ts`) is laid over the ordinary days with its own random numbers, so every other day stays as it was. One or two a winter, never in the first 24 days. A winter already under way when the feature arrived gets it from five days ahead (`wildFrom`). `npm test` keeps it honest, and over 16 automatic winters it took about 7% off the profit on Normal and closed nobody.
+- **Loose things stand on the snow.** `BaseArea.seat` keeps racks and tables on top, and `Machine.lifted` moves a parked, sleeping machine with the snow under it. Anything new that is not fixed to the ground needs the same.
 - **Balance** was set with `npm run winters`, 50 winters a level with a sensible automatic player. On Normal the first winter ended with about $80,000 to $190,000 and no hill lost. On Hard 2 hills of 10 went under in the first winter. Doing nothing loses money on Normal and Hard.
 - **Skiing is a side activity**: its jobs are all marked extra.
 - **The second mountain** (`PEAK` in `layout.ts`) is always in the terrain. Buying it cuts its runs and makes a second `BaseArea` with only a lift.
@@ -119,6 +121,8 @@ Models face +Z, and their +X is the machine's **left**.
 | `node tools/play/day.cjs open`, `crew`, `year`, `peak` or `park` | Running the hill by controller: snowmaking, opening, guests, faults, crew, garage, seasons, the second mountain, the park |
 | `node tools/play/haul.cjs OUT load` or `tow` | The trailer: hitch, load, tow, save, unload, and the help page |
 | `node tools/play/guests.cjs OUT base` or `top` | Guests buy tickets, walk the line and sit down; seat height; pictures of both ends of the lift |
+| `node tools/play/wild.cjs OUT [kinds] [pages]` | Pictures of each kind of rare weather, lightning, the forecast and the choice to stay closed |
+| `node tools/play/tow.cjs OUT truck` (or `cat`, `sled`, `foot`, `car`, `hurt`, `skis`) | Hitching and towing everything that can be towed |
 | `node tools/play/limits.cjs OUT high day` | WebGPU errors and textures per shader. Run it for `medium` and `high`, `day` and `night`, after touching any material |
 | `node tools/play/long.cjs` | A hill groomed for hours: full close-up snow, more grooming on top, saving, and mending a hurt save |
 | `node tools/play/soak.cjs 1 40` | 40 minutes of random play, faster than real time: faults, bad numbers and leaks |
@@ -142,5 +146,4 @@ Paths in the build are relative (`base: './'`), so it works from any folder. To 
 - **Never run on real graphics hardware.** Frame rates here come from a software renderer and say nothing about the iPad.
 - Sound has only been measured, never heard.
 - On first person on the snowboard, the board is out of view unless you look down.
-- Guests can pass through each other on a busy run.
 - From the snowcat's cab the blade hides most of the snow it pushes. The heap shows best in the chase and orbit views.
