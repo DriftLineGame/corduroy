@@ -17,6 +17,7 @@ export class SledModel implements MachineView {
   readonly lean: [number, number] = [0, 0];
   readonly chase = { dist: 5.6, up: 1.35 };
   readonly rough = 0.7;
+  readonly stack: [number, number, number] = [-0.3, 0.28, 0.75];
   wipers = false;
   /** Someone sits on it while it is in use. */
   manned = false;
@@ -52,6 +53,11 @@ export class SledModel implements MachineView {
     m.body.at(0, 0, 0, this.root.position);
     this.root.quaternion.copy(m.body.q);
     this.find('ski_L').rotation.y = this.find('ski_R').rotation.y = s.skis;
+    // each ski rides on the snow it touches, on its own springs
+    for (const [n, x] of SKIS) {
+      const k = this.find(n), y0 = (k.userData.y0 ??= k.position.y) as number, at = m.body.at(x, 0, 1.1, this.hitch), up = Math.max(-0.05, Math.min(0.13, m.surface.snow.height(at.x, at.z) - at.y - 0.008));
+      k.position.y += (y0 + up - k.position.y) * Math.min(1, dt > 0 ? dt * 22 : 1);
+    }
     this.find('bars').rotation.y = s.skis * 0.9;
     // lugs run round by repeating the same small step
     this.find('lugs').position.z = -((((m.travel[0] % 0.063) + 0.063) % 0.063) - 0.03) * 0.35;
@@ -73,4 +79,5 @@ export class SledModel implements MachineView {
     } else this.swing = NaN;
   }
 }
+const SKIS = [['ski_L', 0.49], ['ski_R', -0.49]] as const;
 const TILT = new THREE.Quaternion(), SIDE = new THREE.Vector3(1, 0, 0);

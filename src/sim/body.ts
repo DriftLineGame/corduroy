@@ -1,11 +1,13 @@
 import { Quaternion, Vector3 } from 'three';
 
 /** One spot where a machine touches the snow. unit picks the track or wheel that drives it, -1 for bare hull. */
-export interface Contact { x: number; y: number; z: number; unit: number; steer?: boolean; mu?: number;
+export interface Contact { x: number; y: number; z: number; unit: number; /** Turns with the wheel. -1: turns the other way, as the back wheels of a loader do. */ steer?: boolean | -1; mu?: number;
   /** Wheel radius: the ground is felt under the whole tyre, not just its lowest point. */
   wheel?: number;
   /** Half the length of stiff track this spot stands for: it bridges hollows and rides on the highest snow under it. */
   belt?: number;
+  /** Half the width of the track: its whole width carries it, not just the middle. */
+  broad?: number;
   /** Part of the roof or upper sides: only felt once the machine leans. */
   top?: boolean }
 
@@ -164,6 +166,11 @@ export class Body {
     T.addScaledVector(f, -w * sp.inertia[2] * 5 * Math.min(1, (lean - 0.12) * 4));
   }
 
+  /** Measure how deep every contact is without moving, for a machine that is carried along a path. */
+  feel(s: Surface): void {
+    this.spec.contacts.forEach((c, i) => { const p = this.at(c.x, c.y, c.z, this.P); this.pen[i] = c.top ? 0 : s.height(p.x, p.z) - p.y; });
+  }
+
   step(dt: number, s: Surface, drive: (unit: number, v: number) => number): void {
     const sp = this.spec, cs = sp.contacts, n = cs.length;
     this.axes();
@@ -194,6 +201,11 @@ export class Body {
           const d = (e * ct.belt) / 2, y = s.height(P.x + f.x * d, P.z + f.z * d) - slope * d;
           if (y > h) h = y;
         }
+        if (ct.broad) {
+          // the high side of a cross slope or a ridge under one edge of the belt
+          const L = this.s.crossVectors(this.up, f), tilt = L.y / Math.max(0.2, Math.hypot(L.x, L.z));
+          for (const d of [-ct.broad, ct.broad]) { const y = s.height(P.x + L.x * d, P.z + L.z * d) - tilt * d; if (y > h) h += (y - h) * 0.7; }
+        }
       }
       s.normal(P.x, P.z, this.n);
       const pen = (h - P.y) * this.n.y;
@@ -207,7 +219,7 @@ export class Body {
       if (ct.unit >= 0) touching++;
       const f = this.f.copy(this.forward);
       side.crossVectors(this.up, this.forward);
-      if (ct.steer) f.multiplyScalar(cSt).addScaledVector(side, sSt);
+      if (ct.steer) f.multiplyScalar(cSt).addScaledVector(side, ct.steer === -1 ? -sSt : sSt);
       f.addScaledVector(this.n, -f.dot(this.n)).normalize();
       side.crossVectors(this.n, f);
       const vf = vp.dot(f), vs = vp.dot(side);

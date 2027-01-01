@@ -17,7 +17,7 @@ export const SWITCHES = {
 } as const;
 export type Switch = keyof typeof SWITCHES;
 
-export type Tool = 'cat' | 'truck' | 'sled' | 'mulcher';
+export type Tool = 'cat' | 'truck' | 'sled' | 'mulcher' | 'blower';
 export interface Model {
   id: string; name: string; kind: Tool; buy: number; rent: number; note: string;
   /** What the crew and the books see: working width in metres, metres a second at work, chance of trouble. */
@@ -33,6 +33,7 @@ export const MODELS: Model[] = [
   { id: 'truck2', name: 'Heavy plow truck', kind: 'truck', buy: 38000, rent: 760, width: 3.6, pace: 8, wear: 0.4, burn: 20, tank: 160, note: 'A wide plow and the weight to push with' },
   { id: 'sled', name: 'Snowmobile and rescue sled', kind: 'sled', buy: 11000, rent: 220, width: 1, pace: 15, wear: 0.6, burn: 8, tank: 40, note: 'The fast way around. Brings hurt skiers down' },
   { id: 'mulcher', name: 'Forestry mulcher', kind: 'mulcher', buy: 130000, rent: 2600, width: 3.2, pace: 1.6, wear: 0.7, burn: 38, tank: 260, note: 'Chews brush and trees to clear a run' },
+  { id: 'blower', name: 'Loader with snow blower', kind: 'blower', buy: 64000, rent: 980, width: 2.2, pace: 1.6, wear: 0.4, burn: 28, tank: 130, note: 'Eats deep drifts and banks, and throws the snow 15 m. You drive this one yourself' },
 ];
 export const MODEL = Object.fromEntries(MODELS.map((m) => [m.id, m])) as Record<string, Model>;
 

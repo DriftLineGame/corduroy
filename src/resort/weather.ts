@@ -38,6 +38,13 @@ const K: Record<WinterType, Omit<Winter, 'type' | 'hint'>> = {
   late: { base: -6.8, start: 24, snow: 1.25, storms: 1.25, rain: 0.6, spells: 0.8, spring: 122 },
 };
 
+/** Skies to choose from in Free Play. Each lasts until another is picked. */
+const held = (sky: Sky, t: number, more: Partial<Day> = {}): Day => ({ t, swing: 3, fall: 0, from: 0, to: 24, wind: 2, cloud: 0.1, fog: 0, hum: 70, sky, ...more });
+export const PICKS: Partial<Record<Sky, Day>> = {
+  clear: held('clear', -9), cloudy: held('cloudy', -6, { cloud: 0.8 }), flurries: held('flurries', -7, { fall: 6, cloud: 0.7 }), snow: held('snow', -7, { fall: 26, cloud: 1, wind: 4, hum: 90 }),
+  blizzard: held('blizzard', -10, { fall: 60, cloud: 1, wind: 15, hum: 94 }), fog: held('fog', -3, { fog: 0.9, cloud: 0.9, hum: 98, wind: 0.6, swing: 1 }), rain: held('rain', 4, { fall: 18, cloud: 1, wind: 5, hum: 96 }), thaw: held('thaw', 6, { cloud: 0.3, hum: 60 }),
+};
+
 /** What kind of winter this will be. Year 0 is always ordinary; easier games never get two bad ones running. */
 export function rollWinter(seed: number, year: number, opt: { climate: boolean; kind: boolean; last?: WinterType }): Winter {
   const r = rng(Math.imul(seed ^ 0x51ab, 31) + year * 7919), warmth = opt.climate ? Math.min(1.5, year * 0.15) : 0;
@@ -128,7 +135,9 @@ export class Weather {
   seed = 1; year = 0;
   /** wild is the first day a rare event may start, or -1 for none this winter. */
   set(seed: number, year: number, w: Winter, wild = -1): void { this.seed = seed; this.year = year; this.winter = w; this.days = makeDays(seed, year, w); if (wild >= 0) addWild(seed, year, w, this.days, wild); }
-  day(d: number): Day { return this.days[d] ?? CALM; }
+  /** In Free Play the player can hold one kind of weather. */
+  hold: Day | null = null;
+  day(d: number): Day { return this.hold ?? this.days[d] ?? CALM; }
   /** The weather at a moment. Days blend into each other around midnight. */
   at(d: number, h: number, out: Now = {} as Now): Now {
     const a = this.day(d), b = h < 4 ? this.day(d - 1 < 0 ? 0 : d - 1) : h > 20 ? this.day(d + 1) : a, m = h < 4 ? 0.5 * (1 - h / 4) : h > 20 ? 0.5 * ((h - 20) / 4) : 0;

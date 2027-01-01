@@ -88,7 +88,9 @@ export class HillMap {
     }
     c.font = '600 44px "Barlow Semi Condensed", sans-serif';
     c.lineJoin = 'round';
+    const put: [number, number, number][] = [];
     const label = (t: string, x: number, z: number, fill = '#0d1627') => {
+      put.push([x, z, c.measureText(t).width / 2]);
       c.lineWidth = 9; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(t, x, z); c.fillStyle = fill; c.fillText(t, x, z);
     };
     const R = this.resort, oval = (x: number, z: number, L: number, W: number, yaw: number, fill: string, edge: string) => { c.beginPath(); c.ellipse(X(x), Z(z), L * K, W * K, Math.PI / 2 - yaw, 0, 7); c.fillStyle = fill; c.fill(); c.strokeStyle = edge; c.lineWidth = 4; c.stroke(); };
@@ -133,7 +135,12 @@ export class HillMap {
       c.fillStyle = p.me ? '#c2410c' : '#26364f'; c.fill();
       c.restore();
       c.restore();
-      label(p.label, X(p.x) + 6, Z(p.z) - 46, p.me ? '#9a3412' : '#26364f');
+    }
+    // names of machines parked side by side stack up instead of printing over each other
+    for (const p of [...pins].sort((a, b) => Number(b.me ?? false) - Number(a.me ?? false) || b.z - a.z)) {
+      const x = X(p.x) + 6, half = c.measureText(p.label).width / 2; let z = Z(p.z) - 46;
+      for (let n = 0; n < 12 && put.some(([a, b, w]) => Math.abs(a - x) < w + half && Math.abs(b - z) < 44); n++) z -= 22;
+      label(p.label, x, z, p.me ? '#9a3412' : '#26364f');
     }
   }
 }

@@ -4,7 +4,7 @@ import { Music } from './music';
 import { Loop, STEP_SLOT, loadLoops, loadSteps, type LoopName } from './loops';
 
 export interface MachineSound {
-  kind: 'cat' | 'truck' | 'sled';
+  kind: 'cat' | 'truck' | 'sled' | 'blower';
   rpm: number; strain: number;
   /** Metres a second over the ground. */
   speed: number;
@@ -14,6 +14,10 @@ export interface MachineSound {
   hydraulic: number;
   /** 1 inside the cab. */
   inside: number;
+  /** Backing up, with the reversing beeper on. */
+  reverse: boolean;
+  /** A snow blower: fan speed, and how much snow is going through it, 0 to 1. */
+  fan: number; flow: number;
 }
 /** Someone on skis, a board or in boots. All 0 to 1 except speed. */
 export interface RiderSound { speed: number; soft: number; ice: number; groomed: number; rough: number; cut: number; skid: number; air: number; brake: number; board: boolean; foot: boolean }
@@ -27,6 +31,8 @@ const ENGINES = {
   cat: { idle: 37, top: 104, low: [42.6, 0.95], load: [79, 1.25], high: [103, 0.8], bright: [2600, 4200], level: 0.95 },
   // a tired V8 with a leaky exhaust: a deep burble that opens into a roar
   truck: { idle: 46, top: 215, low: [63, 1.15], load: [163, 1.1], high: [126, 1.0], bright: [1000, 4600], level: 1.0 },
+  // the loader's smaller diesel: the same family as the snowcat's, quicker and drier, with a whistle from its turbo
+  blower: { idle: 56, top: 158, low: [42.6, 0.8], load: [79, 1.1], high: [103, 1.0], bright: [3000, 5200], level: 0.88 },
   // a small, eager engine: the truck's recordings wound up high, thin and buzzy
   sled: { idle: 98, top: 330, low: [63, 0.55], load: [163, 1.05], high: [126, 1.15], bright: [3200, 6500], level: 0.85 },
 };
@@ -129,7 +135,7 @@ export class Sound {
   get running(): boolean { return this.ctx.state === 'running'; }
 
   volumes(s: Settings): void {
-    this.to(this.machines.gain, s.machines); this.to(this.ambience.gain, s.ambience); this.to(this.ui.gain, s.interface); this.to(this.music.out.gain, s.music * 1.1);
+    const k = s.master; this.to(this.machines.gain, s.machines * k); this.to(this.ambience.gain, s.ambience * k); this.to(this.ui.gain, s.interface * k); this.to(this.music.out.gain, s.music * 1.1 * k);
   }
   private to(p: AudioParam, v: number, time = 0.06): void { p.setTargetAtTime(v, this.ctx.currentTime, time); }
 
@@ -141,8 +147,8 @@ export class Sound {
     if (level > 0) this.to(l.rate!, Math.min(2.2, Math.max(0.4, rate)), time);
   }
   private engine(k: Kind, m: MachineSound | null): void {
-    const E = ENGINES[k === 'truck' && m?.kind === 'sled' ? 'sled' : k];
-    if (!m || (m.kind === 'cat') !== (k === 'cat')) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
+    const E = ENGINES[k === 'truck' && m?.kind === 'sled' ? 'sled' : k === 'cat' && m?.kind === 'blower' ? 'blower' : k];
+    if (!m || (m.kind === 'cat' || m.kind === 'blower') !== (k === 'cat')) { for (const l of ['idle', 'load', 'high'] as const) this.play(`${k}-${l}`, 0, 1, 0.2); return; }
     // an old engine hunts a little when it has nothing to do
     const r = Math.min(1, Math.max(0, (m.rpm - 0.18) / 0.82)), s = Math.min(1, Math.max(0, m.strain)), idle = 1 - smooth(0.06, 0.42, r);
     const f = (E.idle + (E.top - E.idle) * r) * (1 + (Math.sin(this.t * 1.7) * 0.014 + Math.sin(this.t * 5.3) * 0.008) * (0.3 + idle));
@@ -166,27 +172,31 @@ export class Sound {
     this.t += dt;
     this.to(this.master.gain, quiet ? 0.28 : 0.9, 0.12);
     this.engine('cat', m); this.engine('truck', m);
-    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck', sled = m?.kind === 'sled', slip = m?.slip ?? 0;
+    const v = m ? Math.abs(m.speed) : 0, cat = m?.kind === 'cat', truck = m?.kind === 'truck' || m?.kind === 'blower', blower = m?.kind === 'blower', sled = m?.kind === 'sled', slip = m?.slip ?? 0;
     // steel tracks clank faster with speed; tyres hiss and rumble, and howl when they spin
     this.play('cat-tracks', cat ? Math.min(1, v / 4.5) * 0.62 + slip * 0.2 : 0, 0.55 + v * 0.10);
     this.play('truck-tires', truck ? Math.min(1, v / 11) * 0.75 + slip * 0.45 : 0, 0.7 + v * 0.035 + slip * 0.5);
     this.play('ski-glide', sled ? Math.min(1, v / 14) * 0.5 : 0, 0.8 + v * 0.02, 0.08);
-    this.to(this.jet.g.gain, this.hiss * 0.32, 0.2); this.to(this.jet.f.frequency, 1900 + Math.sin(this.t * 2.3) * 160);
+    // a blower's fan howls up as it spins, and drops to a heavy roar when snow goes through it
+    const fan = m?.fan ?? 0, flow = m?.flow ?? 0, near = blower ? fan * (0.13 + 0.25 * flow) : 0;
+    this.to(this.jet.g.gain, Math.max(this.hiss * 0.32, near), 0.15); this.to(this.jet.f.frequency, near > this.hiss * 0.32 ? 500 + 1100 * fan - 520 * flow : 1900 + Math.sin(this.t * 2.3) * 160);
     this.music.level = this.calm; this.music.update();
     // the snowcat's pumps whine all the time it drives, and louder when a cylinder moves; the plow has its own electric pump
     const h = m?.hydraulic ?? 0;
     this.play('cat-hydraulic', cat ? Math.min(1, v / 5) * 0.09 + h * 0.5 : 0, 0.72 + (m?.rpm ?? 0) * 0.45 + h * 0.08, 0.1);
     this.play('truck-pump', truck ? h * 0.55 : 0, 1, 0.05);
     const w = m ? m.tiller * (0.75 + 0.25 * m.strain) : 0;
-    this.play('cat-tiller', cat ? w * 0.36 : 0, 0.55 + w * 0.5, 0.16);
+    this.play('cat-tiller', cat ? w * 0.36 : blower ? fan * (0.16 + 0.3 * flow) : 0, blower ? 0.95 + fan * 0.55 - flow * 0.3 : 0.55 + w * 0.5, 0.16);
     const push = m?.blade ?? 0;
+    // the reversing beeper, one a second; after a while it drops back, as the good ones do
+    if (m?.reverse && !quiet) { this.backT -= dt; if (this.backT <= 0) { this.backT = 1; this.backN++; this.beep(m.kind === 'truck' ? 1320 : 1130, this.backN > 5 ? 0.035 : 0.07); } } else { this.backT = 0.15; this.backN = Math.max(0, this.backN - dt * 2); }
     // skis: a soft hiss while gliding, a tearing edge in a hard turn, a rattle on ice, and a hush in powder
     const s = p && !p.foot ? p : null, go = s ? Math.min(1, s.speed / 16) * (1 - s.air) : 0, firm = s ? 1 - s.soft : 0, edge = s ? Math.max(s.cut, s.brake * Math.min(1, s.speed / 6)) * go : 0;
     if (!sled) this.play('ski-glide', s ? go * (0.20 + 0.30 * go) * (0.35 + 0.65 * firm) * (1 + s.rough * 0.6) : 0, 0.70 + (s?.speed ?? 0) * 0.018 - (s?.board ? 0.1 : 0), 0.08);
     this.to(this.glideTone.frequency, sled ? 2400 : s ? 900 + s.speed * 190 * firm + s.ice * 2500 : 900);
     this.play('ski-carve', s ? edge * (0.75 * firm + s.ice * 0.35) : 0, (s?.board ? 0.72 : 0.92) + (s ? s.ice * 0.35 + s.speed * 0.008 : 0), 0.05);
     this.to(this.edgeTone.frequency, s ? 1500 + 3200 * s.groomed + 6500 * s.ice + s.skid * 1500 : 3000);
-    this.play('snow-spray', w * 0.26 + push * (cat ? 0.10 : 0.16) + (s ? s.soft * go * (0.22 + 0.35 * edge) : 0), (s ? 0.62 : 0.8) + (s ? s.speed * 0.012 : v * 0.03), 0.12);
+    this.play('snow-spray', flow * 0.5 + w * 0.26 + push * (cat ? 0.10 : 0.16) + (s ? s.soft * go * (0.22 + 0.35 * edge) : 0), (s ? 0.62 : 0.8) + (s ? s.speed * 0.012 : v * 0.03), 0.12);
     // the snowcat shoves a dull heap; the plow's steel edge rings on asphalt
     this.play('snow-scrape', push * (cat ? 0.55 : 0.85) + (s ? s.ice * go * (0.12 + 0.5 * edge) : 0), (s ? 1.35 : cat ? 0.6 : 1.0) + v * 0.03, 0.1);
     this.to(this.scrapeTone.frequency, s ? 5200 : cat ? 900 + v * 60 : 3200 + v * 200);
@@ -197,9 +207,58 @@ export class Sound {
     const rush = p ? Math.min(1, p.speed / 24) ** 1.6 : 0;
     this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16 + this.storm * 0.30) * (0.5 + gust * (1 + this.storm * 0.4)) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
     this.to(this.drops.g.gain, this.rain * (m?.inside ? 0.20 : 0.15) * (0.85 + gust * 0.3), 0.6); this.to(this.drops.f.frequency, m?.inside ? 900 : 3400, 0.2);
+    this.hill(dt, m?.inside ? 0.3 : 1);
     this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900 + this.storm * 260, 0.3);
   }
 
+  /** How close the chairlift is, 0 to 1, how fast its rope runs, and whether it is a still night. */
+  lift = 0; turning = 0; night = false;
+  private hum: GainNode | null = null; private rattle = 2; private owl = 25;
+  /** The lift's drive humming, chair grips rattling over the tower wheels, and an owl on quiet nights. All made here from tones and noise. */
+  private hill(dt: number, open: number): void {
+    const c = this.ctx;
+    if (!this.hum) {
+      const g = (this.hum = c.createGain()), f = c.createBiquadFilter(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 210; f.connect(g); g.connect(this.ambience);
+      for (const [hz, v] of [[49, 0.5], [98.4, 0.35], [147, 0.12]]) { const o = c.createOscillator(), q = c.createGain(); o.type = 'triangle'; o.frequency.value = hz; q.gain.value = v; o.connect(q).connect(f); o.start(); }
+    }
+    const run = Math.min(1, Math.abs(this.turning) / 2);
+    this.to(this.hum.gain, this.lift * run * 0.16 * open, 0.4);
+    if (run > 0.3 && this.lift > 0.03 && (this.rattle -= dt) < 0) {
+      this.rattle = (4.5 + Math.random() * 2.5) / run;
+      for (let i = 0; i < 7; i++) this.tick(i * 0.055 / run, 750 + Math.random() * 500, this.lift * 0.10 * open * (1 - Math.abs(i - 3) * 0.16));
+    }
+    if (!this.night) this.owl = Math.max(this.owl, 15); else if ((this.owl -= dt) < 0) {
+      this.owl = 50 + Math.random() * 90;
+      const k = 0.94 + Math.random() * 0.1, v = (0.012 + Math.random() * 0.014) * open;
+      for (const [at, len] of [[0, 0.3], [0.52, 0.14], [0.72, 0.14], [1.18, 0.42], [1.9, 0.42]]) this.hoot(at, len, 335 * k, v);
+    }
+  }
+  private tick(at: number, hz: number, level: number): void {
+    const c = this.ctx, b = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at;
+    b.buffer = this.noise; q.type = 'bandpass'; q.frequency.value = hz; q.Q.value = 5;
+    g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.05); b.connect(q).connect(g).connect(this.ambience); b.start(t, Math.random()); b.stop(t + 0.06);
+  }
+  private hoot(at: number, len: number, hz: number, level: number): void {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+    o.frequency.setValueAtTime(hz * 0.95, t); o.frequency.linearRampToValueAtTime(hz, t + len * 0.3); o.frequency.linearRampToValueAtTime(hz * 0.93, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + len * 0.25); g.gain.linearRampToValueAtTime(level * 0.8, t + len * 0.7); g.gain.linearRampToValueAtTime(0, t + len + 0.08);
+    o.connect(g).connect(this.ambience); o.start(t); o.stop(t + len + 0.1);
+  }
+  /** A load of snow landing under a tree. near is 0 to 1. */
+  flump(near: number): void {
+    const c = this.ctx, b = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + 0.5;
+    b.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(140, t + 0.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(near * 0.22, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+    b.connect(f).connect(g).connect(this.ambience); b.start(t, Math.random()); b.stop(t + 0.8);
+  }
+
+  private backT = 0; private backN = 0;
+  private beep(f: number, level: number): void {
+    const c = this.ctx, o = c.createOscillator(), q = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    o.type = 'square'; o.frequency.value = f; q.type = 'bandpass'; q.frequency.value = f * 1.4; q.Q.value = 0.8;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.01); g.gain.setValueAtTime(level, t + 0.42); g.gain.linearRampToValueAtTime(0, t + 0.45);
+    o.connect(q).connect(g).connect(this.machines); o.start(t); o.stop(t + 0.5);
+  }
   private note(freq: number, at: number, len: number, level: number, type: OscillatorType = 'sine'): void {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
     o.type = type; o.frequency.value = freq;

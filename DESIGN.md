@@ -11,7 +11,8 @@ v2.6 to v2.9 fix the owner's later bug reports: a bouncing plow, missing ground,
 Chunk 3 (v3.0) is live: skis, snowboard and walking. The owner then said the game kept crashing, and that skiing is a side quest, not the main game. v3.1 (live) cuts graphics memory by a third.
 Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. The owner played v12.0 on an iPad ("so fun", 30 fps).
 v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. v13.6 fixes a fault that stopped the game after a long time grooming, and is the public build.
-v13.7 to v14.1 are on the branch and not public yet: proper towing, no detail popping in, lifelike and varied guests, rare wild weather, and nothing sinking into the snow.
+v13.7 to v14.1 (live) bring proper towing, no detail popping in, lifelike and varied guests, rare wild weather, and nothing sinking into the snow.
+**v15.0 is the overnight build, on `claude/night-build` and not public yet.** Its plan, log and critique scores are in `NIGHT-PLAN.md`, and its pictures in `docs/night-build`.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -109,6 +110,21 @@ Models face +Z, and their +X is the machine's **left**.
 - **Shaping a jump** (`shape` in `park.ts`) finds how much of the snow beside it to use, then levels the rest. An older version balanced weight instead of height and got stuck near 88% in deep snow.
 - **The snow shader is at its limit** of 16 textures on High. One more and the ground vanishes on WebGPU, while WebGL shows nothing wrong. Put new data in a spare channel, as the slope map does.
 
+- **The snowcat on slopes:** each road wheel has its own spring (`travel`), the belts bend over what they touch, and a last net (`machines.ts`) lifts a hull the snow has come through. The blade tilts and the tiller floats to the snow under them.
+- **Solids** are measured from the models. `Machine.solids`, trunks and furniture all go through `Obstacles`. Settings > Picture has a view that draws them, and `tools/play/shapes.cjs` compares them with the picture.
+- **The plow's load is capped** at a little over its own height (the spill step in `Blade.work`). The rest lands in rows beside it, so weight is kept.
+- **Warm-up** (`showAll` in `game.ts`) draws everything once while loading, hidden things too. Anything that hides itself every frame must stay visible while `warming` is set, or its shader is built in the middle of play. It makes loading longer: about 27 s here against 16 s before, on a software renderer.
+- **Modes:** Career, Free Play (any weather, no bills) and Challenges (`challenges.ts`, never saved as hills; medals live apart in `corduroy.medals`). The slalom holds you at the gate until you push off.
+- **Paid jobs** are `resort/contracts.ts`: what is offered depends on the weather and what you own. The county lends a loader for drifts.
+- **The loader** (`sim/blower.ts`) feeds snow to a fan and throws it where the chute points. None is made or lost.
+- **Rounds** (`rounds.ts`) time a run or the lot from under 25% to done, and keep personal bests in `corduroy.bests`. `nextLane` picks the next stripe from the snow grid itself.
+- **Hints** (`tips.ts`) wait until a trouble has lasted. Add one there, never as a pop-up on a timer.
+- **The living mountain** is `render/living.ts`: smoke, falling snow and ridge plumes are `Spray`s, and the ravens are one draw.
+- **Photo mode** (`photo.ts`) only changes the picture. The blur needs extra graphics memory, so it is built when focus is first used and freed on leaving.
+- **Sleeves and glove cuffs** hang on the forearm (`cuffs` and `tuck` in `rider.ts`). Left on the hand they tear.
+- **The sky** holds real star positions, turned by date and time for 49.7° north, and a moon worked out from the date.
+- **The logo** is drawn by `ui/logo.ts` and nowhere else, so the title, loading screen and photos always match.
+
 ## Testing
 
 | Command | What it checks |
@@ -127,6 +143,10 @@ Models face +Z, and their +X is the machine's **left**.
 | `node tools/play/long.cjs` | A hill groomed for hours: full close-up snow, more grooming on top, saving, and mending a hurt save |
 | `node tools/play/soak.cjs 1 40` | 40 minutes of random play, faster than real time: faults, bad numbers and leaks |
 | `node tools/play/heal.cjs OUT once` | The game repairs a missing ground |
+| `node tools/play/challenge.cjs OUT slalom` (or any challenge) | A timed challenge from menu to medal |
+| `node tools/play/free.cjs OUT`, `options.cjs OUT`, `photo.cjs OUT` | Free Play; every new setting; photo mode |
+| `node tools/play/first20.cjs OUT high 20` | A new player's first evening by controller, with numbered pictures |
+| `node tools/play/days.cjs 8`, `hitch.cjs`, `shapes.cjs` | Several days with saves and memory; shaders built mid-play; solid shapes against the picture |
 | `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
 | `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |
 | `node tools/play/look.cjs OUT "name:js" high 960x540 [webgpu]` | Screenshots of any situation |
@@ -147,3 +167,5 @@ Paths in the build are relative (`base: './'`), so it works from any folder. To 
 - Sound has only been measured, never heard.
 - On first person on the snowboard, the board is out of view unless you look down.
 - From the snowcat's cab the blade hides most of the snow it pushes. The heap shows best in the chase and orbit views.
+- Loading takes longer than in v14.1, because shaders are prepared up front. Not measured on a real device.
+- The snowcat is too big for the trailer.

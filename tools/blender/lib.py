@@ -228,6 +228,20 @@ def ram(a, b, r, body, rod, part=None, split=0.58):
         cyl(r * 0.95, (p[0] - r * 0.9, p[1], p[2]), (p[0] + r * 0.9, p[1], p[2]), body, part, 14)
 
 
+def hyd(parts, name, a, b, r, body, rod, pa, pb, split=0.58):
+    """A cylinder that works in the game: the barrel hangs on part pa at point a and the rod on part pb at point b.
+    The game turns each about its own eye so they always point at each other (src/vehicles/rams.ts)."""
+    A, B = Vector(a), Vector(b)
+    parts[name + '_a'] = (tuple(a), pa)
+    parts[name + '_b'] = (tuple(b), pb)
+    m = A.lerp(B, split)
+    cyl(r, a, tuple(m), body, name + '_a', 16)
+    cyl(r * 1.15, tuple(A.lerp(B, split - 0.05)), tuple(A.lerp(B, split + 0.01)), body, name + '_a', 16)
+    cyl(r * 0.5, tuple(A.lerp(B, 0.12)), b, rod, name + '_b', 12)
+    for p, n in ((a, '_a'), (b, '_b')):
+        cyl(r * 0.95, (p[0] - r * 0.9, p[1], p[2]), (p[0] + r * 0.9, p[1], p[2]), body, name + n, 14)
+
+
 def bolts(points, axis, r, mat, part=None, h=0.012):
     for p in points:
         q = tuple(p[i] + axis[i] * h for i in range(3))

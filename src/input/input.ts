@@ -11,11 +11,11 @@ export const DEAD = 0.12;
 export const HOLD = 0.32;
 
 /** Removes the dead zone and softens the middle of a stick, keeping the full range. */
-export function shape(x: number, y: number, out: { x: number; y: number }): void {
+export function shape(x: number, y: number, out: { x: number; y: number }, dead = DEAD, soft = 0.45): void {
   const m = Math.hypot(x, y);
-  if (m < DEAD) { out.x = out.y = 0; return; }
-  const k = Math.min(1, (m - DEAD) / (0.97 - DEAD));
-  const s = (0.55 * k + 0.45 * k * k * k) / m;
+  if (m < dead) { out.x = out.y = 0; return; }
+  const k = Math.min(1, (m - dead) / (0.97 - dead));
+  const s = ((1 - soft) * k + soft * k * k * k) / m;
   out.x = x * s; out.y = y * s;
 }
 
@@ -24,6 +24,8 @@ export class Input {
   readonly right = { x: 0, y: 0 };
   throttle = 0;
   brake = 0;
+  /** Set from the player's settings. quick runs from 0, gentle round the middle, to 1, straight through. */
+  readonly tune = { dead: DEAD, quick: 0.5, hold: HOLD, swap: false, buzz: 1 };
   /** Mouse movement since the last frame, in pixels, while looking around. */
   readonly mouse = { x: 0, y: 0, wheel: 0 };
   readonly axis = { x: 0, y: 0 };
@@ -111,13 +113,15 @@ export class Input {
     if (p) {
       let used = false;
       for (let i = 0; i < 16 && i < p.buttons.length; i++) if (p.buttons[i].pressed || p.buttons[i].value > 0.5) { this.now[i] = 1; used = true; if (!this.was[i]) this.any = true; }
-      const s = this.axis;
-      shape(p.axes[0] ?? 0, p.axes[1] ?? 0, s);
+      const s = this.axis, T = this.tune, a = T.swap ? 2 : 0;
+      shape(p.axes[a] ?? 0, p.axes[a + 1] ?? 0, s, T.dead, 0.9 * (1 - T.quick));
       if (s.x || s.y) { this.left.x = s.x; this.left.y = s.y; used = true; }
-      shape(p.axes[2] ?? 0, p.axes[3] ?? 0, s);
+      shape(p.axes[2 - a] ?? 0, p.axes[3 - a] ?? 0, s, T.dead);
       if (s.x || s.y) { this.right.x = s.x; this.right.y = s.y; used = true; }
-      this.throttle = Math.max(this.throttle, p.buttons[7]?.value ?? 0);
-      this.brake = Math.max(this.brake, p.buttons[6]?.value ?? 0);
+      // a worn trigger that never quite lets go must not creep the machine forward
+      const pull = (v: number) => Math.max(0, Math.min(1, (v - 0.05) / 0.92));
+      this.throttle = Math.max(this.throttle, pull(p.buttons[7]?.value ?? 0));
+      this.brake = Math.max(this.brake, pull(p.buttons[6]?.value ?? 0));
       if (used) this.use('pad');
     }
     this.mouse.x = this.mx; this.mouse.y = this.my; this.mouse.wheel = this.mw;
@@ -126,7 +130,7 @@ export class Input {
       this.taps[i] = 0;
       if (this.now[i]) this.t[i] += dt;
       else {
-        if (this.was[i] && this.t[i] < HOLD && !this.spent[i]) this.taps[i] = 1;
+        if (this.was[i] && this.t[i] < this.tune.hold && !this.spent[i]) this.taps[i] = 1;
         this.t[i] = 0;
         this.spent[i] = 0;
       }
@@ -140,7 +144,7 @@ export class Input {
   tapped(b: Btn): boolean { return this.taps[b] === 1; }
   /** True once, when a button has been down long enough. */
   heldLong(b: Btn): boolean {
-    if (this.now[b] && this.t[b] >= HOLD && !this.spent[b]) { this.spent[b] = 1; return true; }
+    if (this.now[b] && this.t[b] >= this.tune.hold && !this.spent[b]) { this.spent[b] = 1; return true; }
     return false;
   }
   /** 1 to 9 on the keyboard, or 0. */
@@ -150,9 +154,14 @@ export class Input {
   /** Forget current presses, so closing a menu does not also press something in the game. */
   flush(): void { this.was.fill(1); this.spent.fill(1); this.now.fill(1); this.any = false; }
 
+  private felt = 0; private feltUntil = 0;
   rumble(strong: number, weak: number, ms: number): void {
+    // a hard knock is felt to its end; the steady hum of work does not cut it short
+    const now = performance.now(), f = strong + weak;
+    if (now < this.feltUntil && f < this.felt) return;
+    this.felt = f; this.feltUntil = now + ms * 0.9;
     const p = this.padIndex >= 0 ? navigator.getGamepads?.()[this.padIndex] : null;
     const a = p?.vibrationActuator as any;
-    a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {});
+    a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong * this.tune.buzz), weakMagnitude: Math.min(1, weak * this.tune.buzz) })?.catch?.(() => {});
   }
 }

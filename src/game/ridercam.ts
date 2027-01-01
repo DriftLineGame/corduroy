@@ -62,7 +62,7 @@ export class RiderCam {
 
     // ---- which way is ahead. On foot the player turns the camera; on snow it follows the path
     if (foot) {
-      if (view === 'chase' && this.idle > 1.1 && speed > 0.5) this.turn += angDiff(p.yaw, this.turn) * (1 - Math.exp(-0.9 * dt)) * (Math.abs(angDiff(p.yaw, this.turn)) < 2.3 ? 1 : 0);
+      if (view === 'chase' && s.recentre && this.idle > 1.1 && speed > 0.5) this.turn += angDiff(p.yaw, this.turn) * (1 - Math.exp(-0.9 * dt)) * (Math.abs(angDiff(p.yaw, this.turn)) < 2.3 ? 1 : 0);
       this.yaw = this.turn;
       this.pitch = clamp(this.pitch, -1.15, view === 'first' ? 1.1 : 0.45);
       if (view === 'first' && speed > 0.3) p.sim.heading += 0;
@@ -83,7 +83,7 @@ export class RiderCam {
     // look down the hill the rider is on, not level across it
     const fall = -Math.atan2(p.sim.v.y, Math.max(3, Math.hypot(p.sim.v.x, p.sim.v.z)));
     this.slope = damp(this.slope, clamp(fall, -0.5, 0.6), 2.4, dt);
-    const want = (foot ? 3.4 : wide ? 13 : 4.0 + Math.min(4.5, speed * 0.13)) * (foot ? 1 : this.zoom);
+    const want = (foot ? 3.4 : wide ? 13 : 4.0 + Math.min(4.5, speed * 0.13)) * s.back * (foot ? 1 : this.zoom);
     const h = this.yaw + Math.PI + (wide ? 0.62 * this.side : -lean * 0.24), pt = (foot ? -0.16 : wide ? -0.17 : -0.20) - this.slope * 0.55 + this.pitch;
     const dir = this.dir.set(Math.sin(h) * Math.cos(pt), -Math.sin(pt), Math.cos(h) * Math.cos(pt));
     let d = 0.9;
@@ -137,7 +137,7 @@ export class RiderCam {
       } else fov = seen;
     }
     if (this.inside <= 0) this.head.copy(p.rider.eye(this.a).applyMatrix4(p.rider.root.matrixWorld));
-    cam.fov = fov;
+    cam.fov = fov + s.wide;
     this.fresh = false;
   }
 

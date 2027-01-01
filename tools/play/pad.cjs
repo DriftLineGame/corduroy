@@ -5,7 +5,7 @@ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2
 module.exports = async function play({ preset = process.env.PRESET || 'low', size = process.env.SIZE || '640x360', query = 'webgl&test', settings = {}, ctx, gpu = false, init, arg } = {}) {
   const [width, height] = size.split('x').map(Number);
   const args = gpu ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-  const b = await chromium.launch({ args });
+  const b = await chromium.launch({ args: [...args, '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   const c = await b.newContext({ viewport: { width, height }, acceptDownloads: true, ...(ctx || {}) });
   const p = await c.newPage();
   const logs = [];
@@ -19,7 +19,7 @@ module.exports = async function play({ preset = process.env.PRESET || 'low', siz
     window.frames = 0;
     const tick = () => { window.frames++; requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
-  }, [{ preset, dynamicRes: false, ...settings }, preset !== 'none']);
+  }, [{ preset, dynamicRes: false, intro: false, ...settings }, preset !== 'none']);
   if (init) await p.addInitScript(init, arg);
   await p.goto(`${process.env.URL || `http://localhost:${process.env.PORT || 5173}/`}?${query}`);
   const frames = (n) => p.evaluate((k) => new Promise((ok) => { const to = window.frames + k; const w = () => (window.frames >= to ? ok() : setTimeout(w, 5)); w(); }), n);

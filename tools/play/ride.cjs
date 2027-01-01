@@ -5,7 +5,7 @@
   const wait = (ms) => g.p.waitForTimeout(ms), who = () => g.ev(() => { const p = game.who, s = p?.sim; return p && { id: p.id, p: s.p.toArray(), v: s.speed * 3.6, view: s.view, inside: game.rcam.inside, down: s.down ?? -1, air: !!s.air, feel: s.feel.name, cam: game.camera.position.toArray(), n: s.n?.y }; });
   const at = (n) => g.ev((k) => { game.at = k; game.select(); game.rcam.reset(); game.hints(); }, n), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
   /** Point at a wheel item by its label, and let go. */
-  const wheel = async (label) => { await g.btn('circle'); await wait(500); const k = await g.ev((l) => { const it = game.wheel.items ?? []; return [it.findIndex((x) => x.it.label === l), it.length]; }, label); if (k[0] < 0) { await g.btn('circle', 0); return false; } const a = (k[0] / k[1]) * Math.PI * 2; await g.axes(Math.sin(a), -Math.cos(a), 0, 0); await wait(200); await g.btn('circle', 0); await g.axes(0, 0, 0, 0); await wait(200); return true; };
+  const wheel = async (label) => { await g.btn('circle'); await wait(500); const k = await g.ev((l) => { const it = game.wheel.items ?? []; return it.find((x) => x.it.label === l)?.a ?? null; }, label); if (k === null) { await g.btn('circle', 0); return false; } const a = k; await g.axes(Math.sin(a), -Math.cos(a), 0, 0); await wait(200); await g.btn('circle', 0); await g.axes(0, 0, 0, 0); await wait(200); return true; };
   await g.toTitle(); await g.ev(async () => { game.menus.clear(); await game.found('1', 'normal', {}, false, 7); game.clock.hour = 10; game.timeJumped(); }); await wait(400);
   if (part === 'foot') {
     ok((await g.ev('game.driving')) === 'cat', 'a new game still starts in the snowcat');

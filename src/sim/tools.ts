@@ -35,7 +35,7 @@ class Trail {
   }
 }
 
-export interface BladeSpec { half: number; z: number; height: number; lo: number; hi: number; down: number; up: number; yaw: number; scrape: boolean }
+export interface BladeSpec { half: number; z: number; height: number; lo: number; hi: number; down: number; up: number; yaw: number; scrape: boolean; /** How far it can tilt sideways, radians. */ tilt?: number; /** How far it slides forward as it turns, metres a radian, so its end clears the tracks. */ swing?: number }
 
 /** Below this setting the snowcat's blade is working and levels itself. */
 const LEVEL = 0.4;
@@ -65,10 +65,14 @@ export const SLICES = 24;
  * front of the blade, where it heaps up, slumps to its own angle, fills hollows, and runs off the ends in rows.
  */
 export class Blade {
+  /** How far ahead of the machine its middle is now. */
+  get ahead(): number { return this.spec.z + (this.spec.swing ?? 0) * Math.abs(this.yaw); }
   /** Height of the edge against the machine's own ground plane, metres. */
   set: number;
   goal: number;
   yaw = 0;
+  /** Side tilt, radians: the left end (+x) up. The edge lies along the ground even when the machine rocks. */
+  tilt = 0;
   /** Snow in front of the blade, kg. */
   load = 0;
   /** Push back on the machine, newtons. */
@@ -111,6 +115,13 @@ export class Blade {
       want = Math.min(s.hi, Math.max(-0.6, this.set + (floor + Math.max(0.02, this.bed - SKIM + this.goal - s.down) - c.y)));
       rate = 2.2;
     } else this.bed = -1;
+    // the edge floats to lie along the ground under the snow, left to right
+    let lean = 0;
+    if (s.tilt && this.goal < (s.up + s.down) / 2) {
+      const l = this.edge(body, 0.85, 0, this.a), fl = snow.floor(l.x, l.z) - l.y, r = this.edge(body, -0.85, 0, this.b), fr = snow.floor(r.x, r.z) - r.y;
+      lean = Math.max(-s.tilt, Math.min(s.tilt, this.tilt + (fl - fr) / (1.7 * s.half)));
+    }
+    this.tilt += (lean - this.tilt) * Math.min(1, dt * 7);
     const step = dt * rate;
     this.set += Math.max(-step, Math.min(step, want - this.set));
     this.yaw = Math.min(s.yaw, Math.max(-s.yaw, this.yaw + angle * dt * 0.5));
@@ -119,7 +130,7 @@ export class Blade {
   /** Model-space point along the edge, u from -1 (right, -x) to 1 (left, +x). */
   edge(body: Body, u: number, ahead: number, out: Vector3): Vector3 {
     const x = u * this.spec.half, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    return body.at(x * c + ahead * s, this.set, this.spec.z - x * s + ahead * c, out);
+    return body.at(x * c + ahead * s, this.set + x * Math.tan(this.tilt), this.ahead - x * s + ahead * c, out);
   }
 
   /**
@@ -127,8 +138,9 @@ export class Blade {
    * or the blade would be lifted onto its own heap and jump every time the heap changes.
    */
   shown(body: Body, snow: SnowGrid): number {
-    const e = this.edge(body, 0, 0, this.a);
-    return Math.max(this.set, this.set + snow.sample(snow.surface, e.x, e.z) - snow.sample(snow.depth, e.x, e.z) + 0.02 - e.y);
+    let up = 0;
+    for (let u = -1; u <= 1; u += 0.5) { const e = this.edge(body, u, 0, this.a); up = Math.max(up, snow.floor(e.x, e.z) + 0.02 - e.y); }
+    return this.set + up;
   }
 
   /** Forget the heap, after a reset or when parked. The snow itself stays where it is. */
@@ -233,6 +245,16 @@ export class Blade {
         wH[q] -= m; wS[q] = Math.max(0, wS[q] - m) || -0.05;
         wH[to] += m; wS[to] = Math.max(0, wS[to]) + m;
       }
+      // ---- spill: a plow only holds so much. What stands well over its top runs off both ends and is left in rows
+      if (s.scrape && moved > 0) for (let e = 0; e < n; e++) {
+        const q = act[e], u = wU[q], a = wA[q];
+        if (a < 0 || Math.abs(u) > half || wS[q] < 0.01) continue;
+        const over = wH[q] - (wB[q] + s.height * (1.05 + 0.15 * wet));
+        if (over <= 0) continue;
+        const m = Math.min(wS[q], over * 0.6), side = u < 0 ? -1 : 1, to = side * (half + 0.72 + Math.min(0.5, over)) - u, back2 = -0.25 - 0.3 * a;
+        wH[q] -= m; wS[q] = Math.max(0, wS[q] - m) || -0.05;
+        this.put(q, i0, j0, FineSnow.pos(i0 + (q % W)) + ex * to + nx * back2, FineSnow.pos(j0 + ((q / W) | 0)) + ez * to + nz * back2, m);
+      }
       // ---- flow: moving snow behaves like a thick liquid. Neighbours even out, which rounds off every ridge and corner
       const thin = 0.17 * (1 - 0.6 * wet + 0.25 * dry);
       if (moved > 0) {
@@ -325,6 +347,8 @@ export class Blade {
 
 export interface PassInfo { quality: number; overlap: number; clean: boolean }
 
+/** How far the snow stands above the machine's plane under the bar. */
+const TD = new Float32Array(18);
 /** The tiller: chews and presses snow into corduroy, and judges how tidy the pass is. */
 export class Tiller {
   /** 0 lifted, 1 on the snow. */
@@ -348,8 +372,26 @@ export class Tiller {
 
   constructor(readonly half: number, readonly z: number, readonly best: number) {}
 
-  move(dt: number): void {
+  /** Where the bar floats against the machine's own ground plane: height in metres, side tilt and nose-up tilt in radians. */
+  ride = 0; roll = 0; pitch = 0;
+
+  move(dt: number, body: Body, snow: SnowGrid): void {
     this.drop = Math.min(1, Math.max(0, this.drop + (this.on ? dt : -dt) * 1.3));
+    const k = Math.min(1, dt * 10);
+    if (!this.drop) { this.ride = this.roll = this.pitch = 0; return; }
+    // the bar hangs on a hitch that lets it lie on the snow whatever the machine in front of it is doing
+    let m = 0, sx = 0, sz = 0;
+    for (let i = -4; i <= 4; i++) for (const e of [-0.4, 0.4]) {
+      const x = (i / 4) * this.half, p = body.at(x, 0, this.z + e, this.a), d = (TD[(i + 4) * 2 + (e > 0 ? 1 : 0)] = snow.height(p.x, p.z) - p.y);
+      m += d / 18; sx += d * x; sz += d * e;
+    }
+    const roll = sx / (7.5 * this.half * this.half), pitch = sz / (18 * 0.16);
+    let hi = 0;
+    for (let i = -4; i <= 4; i++) for (const e of [0, 1]) hi = Math.max(hi, TD[(i + 4) * 2 + e] - m - (i / 4) * this.half * roll);
+    // it is heavy and cuts the top off a bump, but rides up over most of it
+    this.ride += (Math.max(-0.7, Math.min(0.9, m + hi * 0.6)) - this.ride) * k;
+    this.roll += (Math.max(-0.3, Math.min(0.3, roll)) - this.roll) * k;
+    this.pitch += (Math.max(-0.35, Math.min(0.35, pitch)) - this.pitch) * k;
   }
 
   work(snow: SnowGrid, body: Body, marks: Marks, ds: number, speed: number, temp: number): void {

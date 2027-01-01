@@ -1,5 +1,42 @@
 # Changelog
 
+## 15.0
+
+The overnight build. Old saves still load.
+
+**Fixed**
+
+- **The snowcat follows the snow on any slope.** Each wheel springs, the tracks bend, the blade tilts and the tiller floats with the ground. Nothing sinks into a hill any more, and it slides on ice like a heavy machine should.
+- **Solid shapes match what you see.** Machines, trunks, signs, lift cabins and guests' cars stop you exactly where they are drawn, and a gap that looks wide enough is. Settings has a view that shows the shapes.
+- **Get unstuck** is on the quick wheel everywhere, and always finds open snow.
+- **No more hitches from shaders.** Everything is prepared while loading. On the same tour of the hill, builds in the middle of play went from 59 to none.
+- **The plow spills what it cannot hold.** The pile used to grow taller than the hood. It now runs off both ends in rows, and heavy wet snow slows the truck less.
+- **Ski and snowboard sleeves** no longer tear at the wrist, and skis go on facing open snow.
+- **The snowcat's cab** has a clear view ahead: the driver sits left of the post, and the wipers sweep side by side and park low.
+
+**New to look at**
+
+- **A timber-frame lodge** with stone, decks, railings, icicles and rooms behind its windows, and a garage, ticket booth and snowmobile to match.
+- **The real winter sky** over Vancouver Island: constellations, Milky Way and moon phases in the right places. Sunrises and sunsets burn, and fresh corduroy catches the first light.
+- **Working machine details:** exhaust in the cold, snow building up, dirty glass, moving rams, whipping antennas, live gauges, beepers and warm cabs.
+- **A living mountain:** smoke from the lodge, ravens, snow sliding off branches, plumes off the ridges, and a lift you can hear.
+- **A new logo**, a loading screen that grooms it line by line, and a short opening film you can skip.
+
+**New to do**
+
+- **Paid jobs** with a task, a deadline, pay and a bonus: plowing, night grooming, race prep, towing and wind drifts.
+- **A loader with a snow blower** that cuts through what a plow cannot.
+- **Free Play**, with any weather and no bills, and **seven timed challenges** with medals.
+- **Next stripe** on the quick wheel lines you up for the next pass, for 5 minutes of game time. No more long drives back.
+- **A summary when a run or the lot is done:** before and after, grade, time and your personal best.
+- **Photo mode** has lens focus, time of day, and the logo on the picture.
+
+**Feel**
+
+- **Settings in six sections,** with steering, dead zone, camera, brightness, frame limit, high contrast, vibration, hold-this-speed and more.
+- **Hints** appear only when something is going wrong, and can be turned off.
+- **The view behind the snowcat** shows the corduroy you are making, and the current job sits at the top of the screen.
+
 ## 14.1
 
 - **Parked machines stay on top of the snow.** New snow used to rise around them while they slept. They now go up with it, and come down when it melts. Machines already buried in an old save are lifted out.

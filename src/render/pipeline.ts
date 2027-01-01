@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { packNormalToRGB, sample, unpackRGBToNormal } from 'three/tsl';
+import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { TSL } from './tsl';
@@ -15,6 +16,20 @@ export class Pipeline {
   readonly flash = uniform(0);
   /** Frost and snow on the windscreen, for cab view. */
   readonly vignette = uniform(0.24);
+  private glowing: any = null;
+  /** Glow round bright lights, 1 as it was made. */
+  set glow(v: number) { if (this.glowing) this.glowing.strength.value = 0.16 * v; }
+
+  private readonly sharp: any; private soft: any = null; private lens: any = null;
+  private readonly far = uniform(10); private readonly range = uniform(6); private readonly blur = uniform(2.2);
+  /** Camera lens focus for photographs, metres away. 0 is everything sharp, and frees what the blur needs. */
+  focus(m: number): void {
+    if (m > 0) { this.far.value = m; this.range.value = Math.max(1.5, m * 0.9); }
+    if (m > 0 === !!this.lens) return;
+    if (m > 0) { const l = this.make(); this.lens = l.lens; this.soft = l.out; } else { this.lens.dispose(); this.lens = this.soft = null; }
+    this.rp.outputNode = this.soft ?? this.sharp; this.rp.needsUpdate = true;
+  }
+  private readonly make: () => { lens: any; out: any };
 
   constructor(readonly renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, q: Quality) {
     renderer.toneMapping = THREE.AgXToneMapping;
@@ -42,8 +57,8 @@ export class Pipeline {
       const keep = smoothstep(0.35, 1.5, luminance(col.rgb));
       c = col.rgb.mul(mix(mix(vec3(0.42, 0.50, 0.66), vec3(1), occ), vec3(1), keep.mul(0.7)));
     } else c = sp.getTextureNode('output').rgb;
-    if (q.bloom) c = c.add((bloom(vec4(c, 1) as any, 0.16, 0.55, 1.15) as any).rgb);
-    const graded = Fn(() => {
+    if (q.bloom) { const b = (this.glowing = bloom(vec4(c, 1) as any, 0.16, 0.55, 1.15) as any); c = c.add(b.rgb); }
+    const grade = (c: any) => Fn(() => {
       const t = renderOutput(vec4(max(c, 0), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar();
       // AgX is gentle; bring back some contrast and colour without clipping snow
       const l = luminance(t);
@@ -57,7 +72,9 @@ export class Pipeline {
       t.addAssign(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(255));
       return vec4(t, 1);
     })();
-    rp.outputNode = q.msaa ? graded : fxaa(graded as any);
+    const finish = (c: any) => { const g: any = grade(c); return q.msaa ? g : fxaa(g); };
+    this.make = () => { const lens: any = dof(vec4(max(c, 0), 1) as any, sp.getViewZNode(), this.far as any, this.range as any, this.blur as any); return { lens, out: finish(lens.rgb) }; };
+    rp.outputNode = this.sharp = finish(c);
   }
 
   render(): void {

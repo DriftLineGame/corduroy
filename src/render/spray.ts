@@ -44,7 +44,8 @@ export class Spray {
     // puffs right in front of the camera thin out
     const nearby = varying(smoothstep(1.2, 4.5, (cameraViewMatrix as any).mul(vec4(pa.xyz, 1)).z.negate()));
     // lit by the sky, a little by the sun, and by the machine's own lamps at night
-    const amb = mix((sky as any).horizon, (sky as any).zenith, 0.45).mul(0.72).add((sky.sunColor as any).mul(0.17));
+    // thrown snow is white: it takes the brightness of the light round it, and only a little of its colour
+    const raw: any = mix((sky as any).horizon, (sky as any).zenith, 0.5).mul(0.78).add((sky.sunColor as any).mul(0.17)), amb = mix(vec3(raw.dot(vec3(0.2126, 0.7152, 0.0722))).mul(vec3(0.93, 0.99, 1.12)), raw, 0.3);
     m.colorNode = amb.add(vec3(1.0, 0.86, 0.66).mul(this.lamp.mul(0.10)));
     m.opacityNode = puff.mul(o).mul(nearby).mul(float(1.35)).min(1);
     m.mrtNode = keepNormals();
@@ -54,11 +55,11 @@ export class Spray {
     this.mesh.visible = false;
   }
 
-  emit(p: THREE.Vector3, vx: number, vy: number, vz: number, size: number, opacity: number, life: number): void {
+  emit(p: THREE.Vector3, vx: number, vy: number, vz: number, size: number, opacity: number, life: number, spread = 0.4): void {
     const i = this.next, r = Math.random;
     this.next = (i + 1) % this.max;
-    this.a[i * 4] = p.x + (r() - 0.5) * 0.4; this.a[i * 4 + 1] = p.y + r() * 0.1; this.a[i * 4 + 2] = p.z + (r() - 0.5) * 0.4; this.a[i * 4 + 3] = size * (0.6 + r() * 0.8);
-    this.v[i * 3] = vx + (r() - 0.5) * 0.8; this.v[i * 3 + 1] = vy * (0.6 + r() * 0.8); this.v[i * 3 + 2] = vz + (r() - 0.5) * 0.8;
+    this.a[i * 4] = p.x + (r() - 0.5) * spread; this.a[i * 4 + 1] = p.y + r() * 0.1; this.a[i * 4 + 2] = p.z + (r() - 0.5) * spread; this.a[i * 4 + 3] = size * (0.6 + r() * 0.8);
+    this.v[i * 3] = vx + (r() - 0.5) * 2 * spread; this.v[i * 3 + 1] = vy * (0.6 + r() * 0.8); this.v[i * 3 + 2] = vz + (r() - 0.5) * 2 * spread;
     this.life[i * 2] = this.life[i * 2 + 1] = life * (0.7 + r() * 0.6);
     this.b[i * 2 + 1] = opacity;
   }

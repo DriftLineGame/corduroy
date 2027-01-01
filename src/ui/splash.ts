@@ -46,17 +46,18 @@ export function splashMark(): SVGElement {
 
 /** Plays once, and waits for the loading work behind it. Any press skips the show (not the loading). */
 export class Splash {
-  private readonly status = h('p.splash-status', { role: 'status' }, '');
-  readonly el = h('div.splash', null, h('div.splash-in', null, splashMark(), h('div.splash-word', null, 'SCODE')), this.status);
+  readonly el = h('div.splash', null, h('div.splash-in', null, splashMark(), h('div.splash-word', null, 'SCODE')));
   private done = false;
   private readonly began = performance.now();
   constructor(private readonly quick: boolean) { if (quick) this.el.classList.add('plain'); }
-  say(s: string): void { this.status.textContent = s; }
   skip(): void { this.done = true; }
+  private over: () => void = () => {};
+  /** Settles once the mark has played or been skipped. */
+  readonly gone = new Promise<void>((ok) => { this.over = ok; });
   async finish(): Promise<void> {
     const len = this.quick ? 0 : 2600;
     while (!this.done && performance.now() - this.began < len) await new Promise((r) => setTimeout(r, 40));
     this.el.classList.add('out');
-    setTimeout(() => this.el.remove(), 500);
+    setTimeout(() => this.el.remove(), 500); this.over();
   }
 }

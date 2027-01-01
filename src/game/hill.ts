@@ -1,3 +1,4 @@
+import { shovelRound } from '../world/shovel';
 import { FEATURE, isJump, placeFor, shapeOf, type FeatureKind } from '../resort/park';
 import { slidesOf, type Slide } from '../sim/slide';
 import * as THREE from 'three/webgpu';
@@ -12,6 +13,7 @@ import { FAULTS, Resort, type Gun, type Job, type Rig, type Tower } from '../res
 import { Trails } from '../resort/trails';
 import type { Now } from '../resort/weather';
 import { Snowcat, makeMachine, type Machine } from '../sim/machines';
+import { LoaderModel } from '../vehicles/loadermodel';
 import { SledModel } from '../vehicles/sledmodel';
 import { SnowcatModel } from '../vehicles/snowcatmodel';
 import { TruckModel } from '../vehicles/truckmodel';
@@ -25,6 +27,7 @@ import { HOOK, Tow, rest } from './tow';
 import type { Game } from './game';
 import type { Person } from './folk';
 import type { Chair } from './base';
+import { gap } from './hop';
 import type { SaveData } from './save';
 
 /** Open places on the garage apron to leave a machine: x, z. */
@@ -77,6 +80,8 @@ export class Hill {
     R.onGone = () => { this.stale = true; void this.match(); };
     R.onRuns = () => { g.map?.reshade(); this.fit(); };
     R.onReport = (r) => g.onReport(r);
+    R.board.held = (uid) => this.load?.uid === uid || this.haul.has(uid);
+    R.board.onEnd = (c, paid, fine) => { if (this.live) g.paid(c, paid, fine); };
     R.onSeason = (s) => g.onSeason(s);
     R.onLost = () => g.onLost();
     R.onPeak = () => { this.stale = true; void this.match(); };
@@ -90,12 +95,18 @@ export class Hill {
     this.mist = new Spray(w.sky, this.g.q.preset === 'low' ? 260 : 620, 1.15, 0.75, 0.85, 70);
     w.scene.add(this.gear.group, crowd.group, this.mist.mesh);
     this.g.ob.more = () => this.posts;
+    this.g.ob.cars = (x, z, out) => {
+      this.life.solids(x, z, out);
+      const e = this.resort.s.event; // the one stuck in the snowbank
+      if (e?.kind === 'tow' && this.load?.kind !== 'car' && Math.hypot(e.x - x, e.z - z) < 20) out.push({ x: e.x, z: e.z, w: 1.72, d: 3.8, rot: e.yaw ?? 1.9 });
+    };
+    this.life.inWay = (x, z, r) => (!!this.g.who && Math.hypot(this.g.focusOn.x - x, this.g.focusOn.z - z) < r + 0.3) || this.g.machines.some((m) => m.body.p.x < x + 12 && m.body.p.x > x - 12 && Math.abs(m.body.p.z - z) < 12 && gap(m, x, z) < r);
   }
 
   // ------------------------------------------------------------------ starting and saving
   /** A calm hill with nobody on it, behind the title. */
   stage(): void { this.live = false; this.sky = CALM; this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(1, 'normal'); this.settle(); }
-  begin(seed: number, level: Difficulty, off: Partial<Record<Switch, boolean>>): void { this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(seed, level, off); this.live = true; this.sky = null; this.settle(); }
+  begin(seed: number, level: Difficulty, off: Partial<Record<Switch, boolean>>, free = false, t = 6.6): void { this.trails.reset(); this.g.world.trees.recut(); this.resort.fresh(seed, level, off, t, free); this.live = true; this.sky = null; this.settle(); }
   private settle(): void {
     this.load = null; this.tow = null; this.masts.clear(); this.ride = null; this.act = null; this.haul.load(); this.nags.clear(); this.stale = true; this.life?.taken.clear(); this.life?.taken2.clear(); this.life?.clear(); this.fit(); this.weather(true); this.pads(true); this.g.map?.reshade();
   }
@@ -119,7 +130,7 @@ export class Hill {
   until(t: number, skipping = false): void {
     if (!this.live) return;
     this.resort.until(t, skipping);
-    if (skipping) this.pads(true);
+    if (skipping) { this.pads(true); shovelRound(this.g.world.snow, 0, 0, true); }
     if (skipping) { this.resort.sky.flush(); this.life.clear(); this.stale = true; }
   }
   private weather(now = false): void { this.g.world.setWeather(this.sky ?? this.resort.now, now); this.tick = 0; }
@@ -157,7 +168,9 @@ export class Hill {
     g.machines.splice(0, 99, ...M); g.views.splice(0, 99, ...V);
     if (at) g.at = g.machines.findIndex((m) => m.id === at);
   }
-  static view(model: string): Promise<MachineView> { const k = MODEL[model].kind; return k === 'sled' ? SledModel.create() : k === 'truck' ? TruckModel.create(model) : SnowcatModel.create(model); }
+  static view(model: string): Promise<MachineView> { const k = MODEL[model].kind; return k === 'sled' ? SledModel.create() : k === 'blower' ? LoaderModel.create() : k === 'truck' ? TruckModel.create(model) : SnowcatModel.create(model); }
+  /** Load a model before it is needed, so that it is warmed up with the rest. */
+  async ready(model: string): Promise<void> { if (this.g.machines.some((m) => m.model === model) || this.spare.get(model)?.length) return; const v = await Hill.view(model); this.keep(model, v); this.g.world.scene.add(v.root); }
   private keep(model: string, v: MachineView): void { v.root.visible = false; this.spare.set(model, [...(this.spare.get(model) ?? []), v]); }
   private drop(k: number): void {
     const g = this.g, m = g.machines[k];
@@ -182,7 +195,7 @@ export class Hill {
       }
       m.steady = g.settings.steady; m.fuel = r.fuel; m.limp = !!r.broken || (r.fuel <= 0 && !R.s.off.fuel);
     });
-    if (settle) this.useT = 0;
+    if (settle) { this.useT = 0; const p = g.focusOn, me = g.at >= 0 ? g.machines[g.at]?.id : ''; R.board.tidy((r) => r.uid === me || Math.hypot(r.x - p.x, r.z - p.z) < 45); }
   }
   private warn(r: Rig): void {
     const k = r.uid + (r.fuel <= 0 ? 'empty' : r.fuel < 0.12 ? 'low' : ''), n = MODEL[r.model].name.toLowerCase();
@@ -192,7 +205,7 @@ export class Hill {
   private readonly from = new Map<string, number>();
   /** Crew machines move smoothly between the resort's three-minute steps. */
   private crewDrive(m: Machine, r: Rig, j: Job, dt: number): void {
-    const b = m.body, R = this.resort, late = Math.min(0.05, Math.max(0, this.g.clock.day * 24 + this.g.clock.hour - R.s.t)), u = clamp((j.done + (j.held ? 0 : late)) / j.hours, 0, 1);
+    const g = this.g, b = m.body, R = this.resort, late = Math.min(0.05, Math.max(0, this.g.clock.day * 24 + this.g.clock.hour - R.s.t)), u = clamp((j.done + (j.held ? 0 : late)) / j.hours, 0, 1);
     let x = r.x, z = r.z, yaw = b.heading, tool = !j.held;
     if ((j.task === 'groom' || j.task === 'spread') && PATHS[j.target]) {
       const p = PATHS[j.target], run = RUNS.find((q) => q.id === j.target)!, q = (u * 3) % 2, f = q > 1 ? 2 - q : q, n = Math.min(p.n - 2, f * (p.n - 1)), i = Math.max(0, Math.floor(n)), t = n - i, dx = p.x[i + 1] - p.x[i], dz = p.z[i + 1] - p.z[i], l = Math.hypot(dx, dz) || 1, lane = (Math.min(2, Math.floor(u * 3)) - 1) * run.width * 0.3;
@@ -206,8 +219,9 @@ export class Hill {
     m.place(x, z, turn);
     for (let i = 0; i < m.travel.length; i++) m.travel[i] += dist;
     m.lights = R.dark; m.hand = true;
-    if (m.tiller) { m.tiller.on = tool; m.tiller.drop += ((tool ? 1 : 0) - m.tiller.drop) * Math.min(1, dt * 3); }
-    const S = m.blade.spec; m.blade.goal = tool ? S.down : S.up; m.blade.set += (m.blade.goal - m.blade.set) * Math.min(1, dt * 2); m.blade.load = 0; m.blade.yaw = j.task === 'plow' && tool ? 0.3 : 0;
+    b.feel(m.surface);
+    if (m.tiller) { m.tiller.on = tool; m.tiller.move(dt, b, g.world.snow); }
+    const S = m.blade.spec; m.blade.goal = tool ? S.down : S.up; m.blade.move(dt, 0, 0, b, g.world.snow); m.blade.load = 0; m.blade.yaw = j.task === 'plow' && tool ? 0.3 : 0;
     if (m instanceof Snowcat) { m.drum = tool && m.kind === 'mulcher'; m.spin += ((m.drum ? 1 : 0) - m.spin) * Math.min(1, dt * 2); }
     m.rpm = tool ? 0.75 : 0.25;
   }
@@ -268,7 +282,7 @@ export class Hill {
   }
   update(dt: number): void {
     const g = this.g, w = g.world, R = this.resort, s = R.s, eye = g.camera.position;
-    if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); if (this.live) this.pads(); this.tick = 0.5; }
+    if ((this.tick -= dt) <= 0) { if (this.live) this.warmth(); this.weather(); if (this.live) { this.pads(); shovelRound(w.snow, eye.x, eye.z, false); } this.tick = 0.5; }
     if (this.live) { R.sky.step(g.q.preset === 'low' ? 24 : 40); this.work(dt); this.home(); }
     // ---- the lift
     const L = LIFTMODEL[s.lift.model], h = R.hour, near = this.live && g.who && (this.ride || Math.hypot(g.who.sim.p.x - LIFT.bottom[0], g.who.sim.p.z - LIFT.bottom[1]) < 45), shift = s.phase === 'season' && ((h > 8.6 && h < 15.75) || R.lit(h));
@@ -308,6 +322,7 @@ export class Hill {
       if (isJump(k)) { for (const [f, d] of [[-F.up, 0.3], [0, 0.7], [F.down, 0.3]]) for (const q of [-1, 1]) { const px = x + a * f + b * q * (F.wide / 2 + d), pz = z + b * f - a * q * (F.wide / 2 + d); G.put('pole', px, y(px, pz), pz, yaw + q); } return; }
       const l = (F.up + F.down) / 2, y0 = y(x - a * l, z - b * l), y1 = y(x + a * l, z + b * l); G.put(k as 'box', x, (y0 + y1) / 2, z, yaw, Math.atan2(y0 - y1, l * 2));
     };
+    for (const f of this.g.trial?.flags ?? []) G.put(f.blue ? 'flag_b' : 'flag_a', f.x, y(f.x, f.z), f.z, f.yaw);
     for (const o of s.park?.items ?? []) if (o.uid !== L?.uid) feature(o.kind, o.x, o.z, o.yaw);
     if (L && L.kind in FEATURE) feature(L.kind as FeatureKind, L.x, L.z, L.yaw);
     if (L?.kind === 'hydrant') G.put('hydrant', L.x, y(L.x, L.z), L.z, L.yaw);
@@ -328,7 +343,7 @@ export class Hill {
       for (const [x, z] of s.hydrants) this.posts.push({ x, z, r: 0.22 });
       for (const t of s.towers) if (t.uid !== held) this.posts.push({ x: t.x, z: t.z, r: 0.75 });
       this.slides = slidesOf(s.park?.items ?? []); for (const o of this.slides) { o.rest(w.snow); this.posts.push(...o.posts()); }
-      if (s.peak && w.base2) { this.posts.push(...w.base2.posts); for (const q of w.base2.walls) this.posts.push({ x: q.x, z: q.z, r: Math.min(q.w, q.d) / 2 }); }
+      if (s.peak && w.base2) this.posts.push(...w.base2.posts);
       w.tex.setLights(this.resort.lights());
       w.base.towers = s.towers.filter((t) => (this.masts.get(t.uid) ?? 1) > 0.99).map((t) => { const a = this.aim(t); return { p: new THREE.Vector3(t.x + Math.sin(a) * 1.5, y(t.x, t.z) + 6.3, t.z + Math.cos(a) * 1.5), power: 220 }; });
     }
@@ -404,7 +419,7 @@ export class Hill {
     const W = this.tow!, g = this.g, p = W.cart.p;
     W.posts.length = W.walls.length = 0;
     for (const o of g.ob.near(p.x, p.z, 6)) W.posts.push({ ...o });
-    for (const w of g.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 24) W.walls.push(w);
+    g.ob.boxes(p.x, p.z, W.walls);
     for (const o of g.machines) if (o !== m && !this.haul.has(o.id) && o.body.p.distanceToSquared(p) < 180) W.walls.push(...o.solids().map((b) => ({ ...b })));
     if (this.haul.trailer.p.distanceToSquared(p) < 180) W.walls.push(...this.haul.trailer.solids().map((b) => ({ ...b })));
   }
@@ -414,6 +429,7 @@ export class Hill {
     const L = this.load, g = this.g, H = this.gear.halos, R = this.resort, floor = (x: number, z: number) => g.world.snow.height(x, z);
     for (const h of H) h.hide();
     const c = this.haul.target(); if (c && !L) H[c.ready ? 1 : 0].show(c.x, c.z, 0.62, 0.62, 0, floor);
+    for (const c of R.board.s.on) { const q = c.kind === 'tower' || c.kind === 'pile' ? R.board.place(c) : null; if (q && (!L || L.kind === 'tower') && Math.hypot(q.x - g.focus.x, q.z - g.focus.z) < 160) { H[1].show(q.x, q.z, q.r, q.r, 0, floor); break; } }
     if (!L) return;
     const it = this.item(L);
     if (!it) { this.load = null; this.tow = null; return; }
@@ -493,7 +509,8 @@ export class Hill {
         if (tower && near('tower', tower)) return { text: 'Hook up the light tower', run: () => this.take('tower', tower.uid) };
         if ((gun || tower) && !m.hand) return { text: `Back up closer to the ${gun ? 'snow gun' : 'light tower'}`, run: () => {} };
       }
-      return still && m.hand ? { text: m.kind === 'sled' ? 'Get off' : 'Get out', run: () => g.hopOff() } : null;
+      // the button hints already name L3 for this, so Triangle does it too without a sign across the picture
+      return still && m.hand ? { text: '', run: () => g.hopOff() } : null;
     }
     if (!p) return null;
     const ride = p.walker ? g.reachable(x, z) : -1;
