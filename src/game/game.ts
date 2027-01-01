@@ -917,7 +917,7 @@ export class Game {
     this.machines.forEach((m, k) => {
       if (this.hill.taken(k) || this.hill.haul.has(m.id)) return;
       // parked machines sleep until something moves them
-      if (k !== this.at && m.hand && m.body.v.lengthSq() < 0.0004 && m.body.w.lengthSq() < 0.0004 && Math.abs(m.blade.goal - m.blade.set) < 0.001) return;
+      if (k !== this.at && m.hand && m.body.v.lengthSq() < 0.0004 && m.body.w.lengthSq() < 0.0004 && Math.abs(m.blade.goal - m.blade.set) < 0.001 && !m.lifted()) return;
       const p = m.body.p, posts = this.ob.near(p.x, p.z, 7);
       this.boxes.length = 0;
       for (const w of this.ob.walls) if (Math.hypot(w.x - p.x, w.z - p.z) < 26) this.boxes.push(w);

@@ -150,7 +150,7 @@ export class World {
     this.trees.update(camera);
     this.shadows.update(camera);
     this.base.towerGlow = this.ground.towers.value as number;
-    this.base.update(camera.position, this.yard); this.base.side.update(dt, this.snow, camera.position);
+    this.base.update(camera.position, this.yard); this.base.seat(dt, this.snow); this.base.side.update(dt, this.snow, camera.position);
     if (this.base2?.group.visible) { this.base2.update(camera.position, NONE); this.base2.side.update(dt, this.snow, camera.position); }
     this.sky.updateEnv(renderer, this.scene);
   }

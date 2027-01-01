@@ -136,6 +136,24 @@ export abstract class Machine {
     this.acc = 0;
   }
 
+  private loaded = false; private bed = NaN; private bedX = 0; private bedZ = 0;
+  /** True if the snow under a parked machine has risen or melted since it stopped. It is moved with the snow, and has to settle again. */
+  lifted(): boolean {
+    const p = this.body.p, h = this.surface.snow.height(p.x, p.z), here = Math.hypot(p.x - this.bedX, p.z - this.bedZ) < 0.3, up = h - this.bed;
+    if (here && Math.abs(up) < 0.02) return false;
+    this.bed = h; this.bedX = p.x; this.bedZ = p.z;
+    // saved by an older version with new snow up to its doors: lift it out, once
+    if (this.loaded) {
+      this.loaded = false; let in0 = 0, n = 0;
+      for (const c of this.body.spec.contacts) if (c.unit >= 0) { const q = this.body.at(c.x, c.y, c.z, this.a); in0 += this.surface.snow.height(q.x, q.z) - q.y; n++; }
+      if (in0 / n > 0.12) { p.y += in0 / n; this.lastP.y = p.y; return true; }
+    }
+    // just stopped: this is the snow it stands on
+    if (!here || Number.isNaN(up)) return false;
+    p.y += up; this.lastP.y += up;
+    return true;
+  }
+
   /** Put down gently: let it sink onto its suspension, so nothing hovers or drops when it is first seen. */
   settle(): void {
     const { x, z } = this.body.p, was = this.hand;
@@ -150,6 +168,7 @@ export abstract class Machine {
 
   /** One physics step. */
   step(dt: number): void {
+    this.bed = NaN;
     this.control(dt);
     this.blade.move(dt, this.controls.lift, this.controls.angle, this.body, this.snow);
     this.tiller?.move(dt);
@@ -270,7 +289,7 @@ export abstract class Machine {
     Object.assign(this.blade, s.blade);
     if (this.tiller) { this.tiller.on = !!s.tiller; this.tiller.drop = s.tiller ? 1 : 0; }
     this.lights = s.lights; this.fuel = s.fuel; this.view = s.view; this.hand = true;
-    this.lastP.copy(b.p);
+    this.lastP.copy(b.p); this.loaded = true; this.bed = NaN;
   }
 }
 

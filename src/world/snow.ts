@@ -35,6 +35,17 @@ export class SnowGrid {
     this.reset();
   }
 
+  /** Snow standing more than most metres above the ground around it slides down onto its four neighbours. Nothing is made or lost. */
+  slump(cells: readonly number[], most: number): void {
+    const s = this.surface;
+    for (const k of cells) {
+      const over = s[k] - (s[k - 1] + s[k + 1] + s[k - N] + s[k + N]) / 4 - most;
+      if (over <= 0 || this.depth[k] < 0.3) continue;
+      const rho = this.density[k], kg = this.cut(k, Math.min(this.depth[k] * 0.5, over * 0.8));
+      for (const q of [k - 1, k + 1, k - N, k + N]) this.add(q, kg / 4, rho);
+    }
+  }
+
   /** December 1: natural snow in the woods, a thin but skiable green run. Later winters can begin barer. */
   reset(cover = 1): void {
     this.fine.clear();

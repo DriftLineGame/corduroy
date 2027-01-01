@@ -605,7 +605,13 @@ export class Resort {
     if (j.task === 'clear') { const T = this.trails.standing(j.target), left = Math.ceil(T.length * (1 - (b - a) / Math.max(1e-6, 1 - a))), ids = T.slice(0, T.length - left); for (const i of ids) this.trails.cut(i); if (ids.length) { this.onCut?.(ids); if (m) { m.x = this.trails.forest.x[ids[ids.length - 1]]; m.z = this.trails.forest.z[ids[ids.length - 1]]; } } }
   }
   /** Plowed snow goes in banks along the two long sides of the lot. */
-  private bank(kg: number): void { const g = this.snow, n = Math.floor(LOT.w / CELL); for (let i = 0; i < n; i++) for (const [side, rows] of [[-1, 2], [1, 2]]) for (let q = 0; q < rows; q++) g.add(g.index(LOT.x - LOT.w / 2 + i * CELL, LOT.z + side * (LOT.d / 2 + 3 + q * CELL)), kg / (n * 4), 420); }
+  /** Pile plowed snow beside the lot: a rounded bank that tapers off at both ends, and slumps where it would stand up in points. */
+  private bank(kg: number): void {
+    const g = this.snow, n = Math.floor(LOT.w / CELL), rows = [0.55, 1, 1, 0.55, 0.2], at: number[] = [], w: number[] = []; let sum = 0;
+    for (let i = 0; i < n; i++) for (const side of [-1, 1]) for (let q = 0; q < rows.length; q++) { const v = rows[q] * Math.sin(((i + 0.5) / n) * Math.PI) ** 0.6; at.push(g.index(LOT.x - LOT.w / 2 + i * CELL, LOT.z + side * (LOT.d / 2 + 3 + q * CELL))); w.push(v); sum += v; }
+    at.forEach((k, i) => g.add(k, (kg * w[i]) / sum, 420));
+    g.slump(at, 0.3); g.slump(at, 0.3);
+  }
   /** Move snow from the deepest parts of a run to its thinnest. */
   spread(id: string, to = 1): void {
     const g = this.snow, c = this.trails.scores.list(id); let sum = 0;

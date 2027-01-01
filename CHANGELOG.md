@@ -1,5 +1,11 @@
 # Changelog
 
+## 14.1
+
+- **Parked machines stay on top of the snow.** New snow used to rise around them while they slept. They now go up with it, and come down when it melts. Machines already buried in an old save are lifted out.
+- **Picnic tables and ski racks** stand on the snow and lean with the slope, instead of sinking into it.
+- **Crew snowbanks** beside the parking lot are rounded and taper off. After a long winter they used to end in sharp points.
+
 ## 14.0
 
 - **Rare wild weather, once or twice a winter:** rain storm with lightning, heat wave, ice storm, gale, deep freeze and giant snowstorm. Each one changes the real snow.
