@@ -1,5 +1,10 @@
 # Changelog
 
+## 15.7
+
+- **More money to start with.** New worlds begin with $250,000 on Normal, $350,000 on Relaxed and $180,000 on Hard. Every world you already have gets a grant of $200,000, once, when you load it.
+- Terrain park features last longer under traffic, and young guests care more about a good park.
+
 ## 15.6
 
 - **Weather and temperature always agree.** At -1 °C and colder it snows, never rains. Just below freezing, an ice storm is now called freezing rain. The forecast follows the same rule.

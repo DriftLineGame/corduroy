@@ -56,10 +56,10 @@ export interface Look { mask: number; pattern: number; size: number; wide: numbe
 export function outfit(seed: number, out: Look): Look {
   const crew = seed >= STAFF, r = (k: number) => roll(seed, k), kid = (out.kid = !crew && r(1) < 0.13), h = r(2), add = (...p: Part[]) => { out.mask |= parts(...p); };
   out.mask = 1; out.size = kid ? 0.66 + r(3) * 0.17 : 0.90 + r(3) * 0.13; out.wide = kid ? 1.05 : 0.93 + r(4) * 0.19; out.head = kid ? 1.24 : 1 + (1 - out.size) * 0.4; out.pattern = crew ? 2 : Math.floor(r(5) * 9);
-  if (!crew && (kid || h < 0.62)) add('helmet', 'goggles'); else { add('beanie', 'goggles'); if (r(6) < 0.45) add('pom'); }
-  if (r(7) < 0.3) add('braids');
-  if (!kid && r(9) < 0.24) add('pack');
-  if (!kid && r(10) < 0.2) add('coat');
+  if (!crew && (kid || h < 0.62)) add('helmet', 'goggles'); else { add('beanie', 'goggles'); if (r(6) < 0.5) add('pom'); }
+  if (r(7) < 0.36) add('braids');
+  if (!kid && r(9) < 0.32) add('pack');
+  if (!kid && r(10) < 0.27) add('coat');
   return out;
 }
 

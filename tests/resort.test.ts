@@ -105,7 +105,7 @@ describe('money', () => {
     expect(R.book.all.Fees).toBe(-1.5 * rate * 2);
     expect(R.book.balanced).toBe(true);
   });
-  it('will not spend money that is not there', () => { expect(R.buy('rig', 'cat3')).toMatch(/costs/); expect(R.s.orders).toHaveLength(0); });
+  it('will not spend money that is not there', () => { R.book.start(60000); expect(R.buy('rig', 'cat3')).toMatch(/costs/); expect(R.s.orders).toHaveLength(0); });
 });
 
 describe('crew', () => {

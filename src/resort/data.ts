@@ -2,10 +2,12 @@
 export type Difficulty = 'relaxed' | 'normal' | 'hard';
 export interface Rules { cash: number; guests: number; picky: number; name: string; note: string }
 export const DIFFICULTY: Record<Difficulty, Rules> = {
-  relaxed: { cash: 120000, guests: 1.15, picky: -0.3, name: 'Relaxed', note: '$120,000 to start, forgiving guests, and the bank always waits' },
-  normal: { cash: 60000, guests: 1, picky: 0, name: 'Normal', note: '$60,000 to start, fair guests. After three missed payments the bank sells a machine' },
-  hard: { cash: 35000, guests: 0.92, picky: 0.25, name: 'Hard', note: '$35,000 to start, picky guests. Three missed payments and it is over' },
+  relaxed: { cash: 350000, guests: 1.15, picky: -0.3, name: 'Relaxed', note: '$350,000 to start, forgiving guests, and the bank always waits' },
+  normal: { cash: 250000, guests: 1, picky: 0, name: 'Normal', note: '$250,000 to start, fair guests. After three missed payments the bank sells a machine' },
+  hard: { cash: 180000, guests: 0.92, picky: 0.25, name: 'Hard', note: '$180,000 to start, picky guests. Three missed payments and it is over' },
 };
+/** Paid once into every world that was started before new worlds began with more money. */
+export const GRANT = 200000;
 /** Parts of the real thing that can be switched off, whatever the difficulty. */
 export const SWITCHES = {
   breakdowns: ['Breakdowns', 'Machines and the lift wear out and stop'],

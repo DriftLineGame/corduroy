@@ -37,7 +37,7 @@ export const SAY: Record<Cause, Say> = {
   lodge: { cap: 0.3, text: ['Hot chocolate in the lodge was lovely', 'Friendly little lodge'] },
   parking: { cap: 0.6, text: ['Took forever to find a parking spot', 'The parking lot was full of snow'] },
   closed: { cap: 0.6, text: ['A run I wanted was closed'] },
-  park: { cap: 0.6, text: ['The jumps are so good', 'Best little terrain park around'] },
+  park: { cap: 0.9, text: ['The jumps are so good', 'Best little terrain park around'] },
   worn: { cap: 0.5, text: ['The jumps on {run} were falling apart', 'The park on {run} needs reshaping'] },
 };
 

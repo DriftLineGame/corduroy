@@ -4,7 +4,7 @@ import { clamp, lerp } from '../world/noise';
 import type { SnowGrid } from '../world/snow';
 import { gradeOf } from '../world/snow';
 import { Board, type Contracts } from './contracts';
-import { SUMMIT_LIFT, CLEARING, DIFFICULTY, EXTRAS, FOOD, FUEL_PRICE, GUNS, HANDS, HYDRANT, LIFTMODEL, LIFTS, LOAN, LOCALS, MODEL, RUNNING, SEASON_MAX, TOWER, money, type Difficulty, type Extra, type Hand, type Switch } from './data';
+import { SUMMIT_LIFT, CLEARING, DIFFICULTY, EXTRAS, FOOD, FUEL_PRICE, GRANT, GUNS, HANDS, HYDRANT, LIFTMODEL, LIFTS, LOAN, LOCALS, MODEL, RUNNING, SEASON_MAX, TOWER, money, type Difficulty, type Extra, type Hand, type Switch } from './data';
 import { choose, descend, feel, rate, write, type Guest, type OpenRun, type Review, type Scene } from './guests';
 import { Ledger, type Heading, type Sums } from './ledger';
 import { FEATURE, PARK, isJump, parkFun, placeFor, shape, shapeOf, wearPark, type FeatureKind, type Park } from './park';
@@ -55,7 +55,7 @@ interface State {
   rigs: Rig[]; guns: Gun[]; hydrants: [number, number][]; towers: Tower[]; extras: Partial<Record<string, number>>; orders: { what: string; id: string; day: number }[];
   /** Paid jobs from outside. */ work?: Contracts;
   /** Free Play: everything costs nothing and arrives at once. The sky can be held, and the clock stopped. */
-  free?: boolean; sky?: Sky; still?: boolean;
+  free?: boolean; /** It began with the larger purse, or has been given the difference. */ grant?: boolean; sky?: Sky; still?: boolean;
   park?: Park; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; trailer: TrailerState; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
 }
 export interface Offer { run: string; name: string; ok: boolean; can: boolean; why: string; c: Condition }
@@ -139,6 +139,7 @@ export class Resort {
       lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }, giftSled('home')],
       guns: STARTER.guns.map((g) => ({ ...g })), hydrants: STARTER.hydrants.map(([x, z]) => [x, z]), towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], trailer: newTrailer(), ignored: 0, dayFell: 0, starsAm: 1.5,
     };
+    this.s.grant = true;
     if (free) { this.s.free = true; this.s.loan = 0; }
     this.book.start(free ? 1e6 : D.cash);
     this.holdSky();
@@ -495,7 +496,7 @@ export class Resort {
       if (g.at === 'queue') {
         if (seats >= 1) { seats--; g.at = 'lift'; g.t = crossTime; const m = g.waited * 60; if (m > 9) feel(g, 'line', -0.07 * (m / 9), '', -1, Math.round(m)); g.waited = 0; } else if (!going) line++; else { g.waited += H; line++; if (stopped && r() < 0.05) feel(g, s.lift.hold ? 'wind' : 'stopped', -0.16); if (g.waited > 0.9 && r() < 0.1) { feel(g, s.lift.fault ? 'stopped' : s.lift.hold ? 'wind' : 'line', -0.4, '', -1, Math.round(g.waited * 60)); g.t = -9; } }
       } else if ((g.t -= H) <= 0) {
-        if (g.at === 'lift') { if (g.up && seats2 < 1) { g.t = 0; if (high) { g.up = false; g.at = 'ski'; g.t = 0.05; feel(g, 'wind', -0.2); } continue; } const o = choose(g, g.up ? { ...S, runs: S.runs.filter((x) => x.peak) } : S, r); if (g.up) seats2--; if (!o) { g.t = -9; continue; } g.run = o.id; g.at = 'ski'; g.t = o.len / (4.2 + g.skill * 2.8) / 3600 * (1 + r() * 0.5) + (o.peak ? g.up ? 0 : peakTime + 0.05 : 0); g.up = o.peak; this.slid[o.id] = (this.slid[o.id] ?? 0) + 1; if (g.young && s.park?.run === o.id && s.park.items.length > 1) { if (this.fun > 0.25) feel(g, 'park', 0.3 * Math.min(1.3, this.fun), o.id); else if (r() < 0.4) feel(g, 'worn', -0.15, o.id); } if (descend(g, o, S, r)) this.hurt(o, g); } else if (g.at === 'ski' && g.up && !high && r() < 0.62) { g.at = 'lift'; g.t = peakTime; } else if (g.at === 'ski' || g.at === 'lodge') { g.up = false; g.at = g.at === 'ski' && r() < 0.13 ? 'lodge' : 'queue'; g.t = g.at === 'lodge' ? 0.3 + r() * 0.4 : 0; if (g.at === 'lodge') this.pay('Food and rentals', FOOD * (s.extras.cafe ? 0.9 : 0.6)); }
+        if (g.at === 'lift') { if (g.up && seats2 < 1) { g.t = 0; if (high) { g.up = false; g.at = 'ski'; g.t = 0.05; feel(g, 'wind', -0.2); } continue; } const o = choose(g, g.up ? { ...S, runs: S.runs.filter((x) => x.peak) } : S, r); if (g.up) seats2--; if (!o) { g.t = -9; continue; } g.run = o.id; g.at = 'ski'; g.t = o.len / (4.2 + g.skill * 2.8) / 3600 * (1 + r() * 0.5) + (o.peak ? g.up ? 0 : peakTime + 0.05 : 0); g.up = o.peak; this.slid[o.id] = (this.slid[o.id] ?? 0) + 1; if (g.young && s.park?.run === o.id && s.park.items.length > 1) { if (this.fun > 0.25) feel(g, 'park', 0.5 * Math.min(1.3, this.fun), o.id); else if (r() < 0.4) feel(g, 'worn', -0.15, o.id); } if (descend(g, o, S, r)) this.hurt(o, g); } else if (g.at === 'ski' && g.up && !high && r() < 0.62) { g.at = 'lift'; g.t = peakTime; } else if (g.at === 'ski' || g.at === 'lodge') { g.up = false; g.at = g.at === 'ski' && r() < 0.13 ? 'lodge' : 'queue'; g.t = g.at === 'lodge' ? 0.3 + r() * 0.4 : 0; if (g.at === 'lodge') this.pay('Food and rentals', FOOD * (s.extras.cafe ? 0.9 : 0.6)); }
       }
     }
     this.queue = line;
@@ -504,7 +505,7 @@ export class Resort {
     for (const g of this.guests) if (g.t === -9) this.leave(g, S); else stay.push(g);
     this.guests = stay;
   }
-  private wearRuns(): void { for (const id in this.slid) { if (this.slid[id] && this.trails.scores.list(id)) traffic(this.snow, this.trails.scores.list(id), this.slid[id], this.now.temp); if (this.slid[id] && this.s.park?.run === id) { wearPark(this.snow, this.s.park, this.slid[id] * 0.24); this.fun = parkFun(this.snow, this.s.park); } this.slid[id] = 0; } }
+  private wearRuns(): void { for (const id in this.slid) { if (this.slid[id] && this.trails.scores.list(id)) traffic(this.snow, this.trails.scores.list(id), this.slid[id], this.now.temp); if (this.slid[id] && this.s.park?.run === id) { wearPark(this.snow, this.s.park, this.slid[id] * 0.16); this.fun = parkFun(this.snow, this.s.park); } this.slid[id] = 0; } }
 
   /** What the place itself is worth to a guest, before the day begins. */
   base(): number {
@@ -939,7 +940,7 @@ export class Resort {
     let payout = 0;
     if (s.insured && (s.daysOpen < I.days || s.fell < I.snow)) { payout = I.pays; this.pay('Insurance', payout); }
     for (const g of s.goals) if (!g.done && this.progress(g) >= 1) this.won(g);
-    const out: Season = { year: s.year, type: this.winter.type, days: s.daysOpen, length: this.day, snow: Math.round(s.fell), bestDay: s.bestDay[0], bestDate: s.bestDay[1], stars: Math.round(s.stars * 10) / 10, profit: Math.round(Ledger.sum(this.book.winter)), guests: s.total - this.from.total, payout, goals: s.goals.filter((g) => g.done).map((g) => g.text) };
+    const out: Season = { year: s.year, type: this.winter.type, days: s.daysOpen, length: this.day, snow: Math.round(s.fell), bestDay: s.bestDay[0], bestDate: s.bestDay[1], stars: Math.round(s.stars * 10) / 10, profit: Math.round(Ledger.sum(this.book.winter) - (this.book.winter.Grant ?? 0)), guests: s.total - this.from.total, payout, goals: s.goals.filter((g) => g.done).map((g) => g.text) };
     if (s.photo) { out.photo = s.photo; delete s.photo; }
     s.history.push(out); s.phase = 'over'; s.jobs.length = 0; for (const m of s.rigs) delete m.busy; s.event = null;
     if (why) this.tell(why, true);
@@ -981,6 +982,7 @@ export class Resort {
     this.fun = s.park ? parkFun(this.snow, s.park) : 0;
     this.open = []; this.ready = []; this.last = []; if (d.open?.length) this.refresh(d.open.filter((id: string) => PATHS[id]));
     if (d.ready?.length) this.ready = this.list(d.ready.filter((id: string) => PATHS[id]));
+    if (!s.grant) { s.grant = true; if (!s.free && s.phase !== 'lost') { this.write('Grant', GRANT); this.tell(`The province gave your hill a grant of ${money(GRANT)}`, true); } }
     // a save from before the hours could be moved
     if (d.today?.stage === undefined) { const h = this.hour, H = this.hours; this.today.stage = h < H.open - EARLY ? DAWN : h < H.shut ? DAY : s.evening && this.today.eveSold && h < H.end ? (h < H.night ? BETWEEN : EVENING) : DONE; this.today.eve = this.today.stage === BETWEEN || this.today.stage === EVENING; if (this.today.stage === DONE || this.today.stage === BETWEEN) { if (this.today.stage === BETWEEN) this.ready = this.open; this.open = []; } this.today.counted = true; }
   }

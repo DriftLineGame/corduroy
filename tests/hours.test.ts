@@ -69,6 +69,14 @@ describe('night skiing', () => {
   });
 });
 
+describe('money', () => {
+  it('starts with enough to choose, and gives worlds from before that one grant, once', () => {
+    const { R } = ready(); expect(hill().resort.cash).toBe(250000); R.until(6 * 24 + 7);
+    const d = JSON.parse(JSON.stringify(R.save())); delete d.s.grant; const cash = R.cash, b = hill().resort; b.load(d); expect(b.cash).toBe(cash + 200000); expect(b.book.balanced).toBe(true);
+    const c = hill().resort; c.load(JSON.parse(JSON.stringify(b.save()))); expect(c.cash).toBe(b.cash); // and not again
+  });
+});
+
 describe('weather and temperature agree', () => {
   it('never rains below -1, never snows above 2, and the forecast says the same', () => {
     for (let seed = 1; seed < 40; seed++) {

@@ -1,5 +1,5 @@
-export type Heading = 'Day passes' | 'Evening passes' | 'Food and rentals' | 'Prizes' | 'Contracts' | 'Loan' | 'Interest' | 'Staff' | 'Crew jobs' | 'Fuel' | 'Snowmaking' | 'Lights' | 'Repairs' | 'Machine rentals' | 'Machines' | 'Building' | 'Insurance' | 'Fees' | 'Overheads' | 'Sales';
-export const HEADINGS: Heading[] = ['Day passes', 'Evening passes', 'Food and rentals', 'Prizes', 'Contracts', 'Sales', 'Staff', 'Overheads', 'Crew jobs', 'Fuel', 'Snowmaking', 'Lights', 'Repairs', 'Machine rentals', 'Fees', 'Insurance', 'Machines', 'Building', 'Interest', 'Loan'];
+export type Heading = 'Day passes' | 'Evening passes' | 'Food and rentals' | 'Prizes' | 'Contracts' | 'Loan' | 'Interest' | 'Staff' | 'Crew jobs' | 'Fuel' | 'Snowmaking' | 'Lights' | 'Repairs' | 'Machine rentals' | 'Machines' | 'Building' | 'Insurance' | 'Fees' | 'Overheads' | 'Sales' | 'Grant';
+export const HEADINGS: Heading[] = ['Day passes', 'Evening passes', 'Food and rentals', 'Prizes', 'Contracts', 'Sales', 'Grant', 'Staff', 'Overheads', 'Crew jobs', 'Fuel', 'Snowmaking', 'Lights', 'Repairs', 'Machine rentals', 'Fees', 'Insurance', 'Machines', 'Building', 'Interest', 'Loan'];
 export type Sums = Partial<Record<Heading, number>>;
 
 /** The one place money moves. Cash is always the opening cash plus everything written here. */
@@ -22,7 +22,7 @@ export class Ledger {
   }
   static sum(s: Sums | undefined): number { let t = 0; for (const k in s) t += s[k as Heading]!; return Math.round(t * 100) / 100; }
   /** Money earned from running the hill, without loans, machines or building. */
-  static running(s: Sums | undefined): number { let t = 0; for (const k in s) if (k !== 'Loan' && k !== 'Machines' && k !== 'Building' && k !== 'Sales') t += s[k as Heading]!; return Math.round(t * 100) / 100; }
+  static running(s: Sums | undefined): number { let t = 0; for (const k in s) if (k !== 'Loan' && k !== 'Machines' && k !== 'Building' && k !== 'Sales' && k !== 'Grant') t += s[k as Heading]!; return Math.round(t * 100) / 100; }
   get balanced(): boolean { return Math.abs(this.opening + Ledger.sum(this.all) - this.cash) < 0.011; }
   newWinter(): void { this.days = {}; this.winter = {}; }
   save(): object { return { cash: this.cash, opening: this.opening, days: this.days, winter: this.winter, all: this.all }; }
