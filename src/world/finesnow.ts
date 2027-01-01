@@ -7,7 +7,11 @@ const MAX_DENSITY = 620;
 export const FINE = 0.25;
 export const TILE = 32;
 const T = TILE, TN = SIZE / (T * FINE), GN = SIZE / FINE, PER = CELL / FINE;
-const MAX_TILES = 1600;
+export const MAX_TILES = 1600;
+/** How many tiles to let go at once when there are too many, so it happens rarely. */
+const BATCH = 24;
+/** Tiles at least this far from the camera's snow are not in the picture's close-up layer, nor are their neighbours. */
+const OUT = 20;
 /** Density of snow that has been cut and rolled. */
 export const WORKED = 340;
 /** State value for "scraped to the ground". */
@@ -37,6 +41,8 @@ export class FineSnow {
   readonly pending = new Set<number>();
   /** Snow moved in or out of each grid point's share since it was last folded, kg per square metre. */
   private readonly owed = new Float32Array(N * N);
+  /** The tile the close-up picture is centred on. */
+  readonly eye = { a: -1e6, b: -1e6 };
   private lastKey = -1;
   private last: Tile | undefined;
 
@@ -52,7 +58,7 @@ export class FineSnow {
   private make(i: number, j: number): Tile {
     let t = this.tile(i, j);
     if (!t) {
-      if (this.tiles.size >= MAX_TILES) this.forget();
+      if (this.tiles.size >= MAX_TILES) this.forget(i >> 5, j >> 5);
       t = { h: new Float32Array(T * T), s: new Float32Array(T * T) };
       this.tiles.set(key(i, j), t);
       this.lastKey = key(i, j); this.last = t;
@@ -61,13 +67,24 @@ export class FineSnow {
   }
   /** Forget a tile whose shape no longer shows. */
   drop(k: number): void { this.tiles.delete(k); this.lastKey = -1; this.last = undefined; this.all = true; }
-  /** Too many tiles: fold the oldest into the grid for good. */
-  private forget(): void {
-    const k = this.tiles.keys().next().value as number, i0 = (k % TN) * T, j0 = Math.floor(k / TN) * T;
-    for (let b = 0; b <= T / PER; b++) for (let a = 0; a <= T / PER; a++) this.fold((j0 / PER + b) * N + i0 / PER + a);
-    this.tiles.delete(k);
-    this.lastKey = -1; this.last = undefined;
-    this.all = true;
+  /**
+   * Too many tiles: fold the oldest into the grid for good, far from the camera and from the work at tile (a, b).
+   * Folding here must never make a tile, or one fold would start the next without end.
+   */
+  private forget(a: number, b: number): void {
+    const E = this.eye, off = (k: number, x: number, y: number) => Math.max(Math.abs((k % TN) - x), Math.abs(Math.floor(k / TN) - y)), D = this.dirty, was = { ...D };
+    const go: number[] = [];
+    let seen = true;
+    for (const k of this.tiles.keys()) { if (off(k, E.a, E.b) >= OUT && off(k, a, b) > 3) { go.push(k); if (go.length === BATCH) break; } }
+    if (!go.length) { seen = false; for (const k of this.tiles.keys()) if (off(k, a, b) > 3) { go.push(k); if (go.length === BATCH) break; } }
+    for (const k of go) {
+      const i0 = ((k % TN) * T) / PER, j0 = (Math.floor(k / TN) * T) / PER;
+      for (let y = 0; y <= T / PER; y++) for (let x = 0; x <= T / PER; x++) this.fold((j0 + y) * N + i0 + x, false);
+      this.tiles.delete(k);
+      this.lastKey = -1; this.last = undefined;
+    }
+    // nothing of it was in the close-up picture, so that need not be drawn again
+    if (seen) Object.assign(D, was); else this.all = true;
   }
 
   static cell(v: number): number { return Math.round((v + HALF) / FINE); }
@@ -117,8 +134,8 @@ export class FineSnow {
     }
   }
 
-  /** Move one grid point's share of the fine layer into the grid. The drawn surface does not move. */
-  fold(k: number): void {
+  /** Move one grid point's share of the fine layer into the grid. The drawn surface does not move. grow: false leaves out tiles that do not exist. */
+  fold(k: number, grow = true): void {
     this.pending.delete(k);
     const ci = (k % N) * PER, cj = Math.floor(k / N) * PER;
     let sum = 0;
@@ -141,8 +158,8 @@ export class FineSnow {
     for (let b = 1 - PER; b < PER; b++) for (let a = 1 - PER; a < PER; a++) {
       const i = ci + a, j = cj + b, w = (1 - Math.abs(a) / PER) * (1 - Math.abs(b) / PER);
       if (i < 0 || j < 0 || i >= GN || j >= GN) continue;
-      const t = this.make(i, j), l = loc(i, j);
-      t.h[l] -= d * w;
+      const t = grow ? this.make(i, j) : this.tile(i, j);
+      if (t) t.h[loc(i, j)] -= d * w;
     }
     const D = this.dirty;
     D.i0 = Math.min(D.i0, Math.max(0, ci - PER)); D.i1 = Math.max(D.i1, Math.min(GN - 1, ci + PER));

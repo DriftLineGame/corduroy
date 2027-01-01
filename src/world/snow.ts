@@ -232,6 +232,24 @@ export function packSnow(g: SnowGrid): Record<string, Uint8Array> {
   }
   return { depth: d, density: den, quality: new Uint8Array(g.quality), dir: new Uint8Array(g.dir), ice: new Uint8Array(g.ice), bumps: new Uint8Array(g.bumps), fine: g.fine.pack() };
 }
+/**
+ * A fault in v2.3 to v13.5 could leave one point of the grid as a tower of snow. Anything standing that far above
+ * all its neighbours is not real snow, so it goes back to their depth. Returns how many were mended.
+ */
+export function mend(g: SnowGrid): number {
+  const D = g.depth, near: number[] = [], den: number[] = [];
+  let n = 0;
+  for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+    const k = j * N + i;
+    if (D[k] < 4) continue;
+    near.length = den.length = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (a || b) { near.push(D[k + b * N + a]); den.push(g.density[k + b * N + a]); }
+    near.sort((p, q) => p - q); den.sort((p, q) => p - q);
+    if (D[k] - near[4] < 4) continue;
+    D[k] = near[4]; g.density[k] = den[4]; g.surface[k] = g.terrain.h[k] + D[k]; n++;
+  }
+  return n;
+}
 export function unpackSnow(g: SnowGrid, b: Record<string, Uint8Array>): void {
   const n = g.depth.length;
   if (b.depth?.length !== n * 2) throw new Error('The snow in this save does not fit this mountain.');
@@ -241,6 +259,7 @@ export function unpackSnow(g: SnowGrid, b: Record<string, Uint8Array>): void {
     g.surface[i] = g.terrain.h[i] + g.depth[i];
   }
   g.quality.set(b.quality); g.dir.set(b.dir); g.ice.set(b.ice); g.bumps.set(b.bumps);
+  mend(g);
   g.fine.unpack(b.fine);
   g.markAll();
 }

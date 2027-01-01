@@ -9,9 +9,9 @@ Chunk 1 (v1.0) and Chunk 2 (v2.0) are built. v2.1 to v2.5 answer the owner's fir
 Both were built in one unattended night session, with the owner's permission to skip the stops for that session only.
 v2.6 to v2.9 fix the owner's later bug reports: a bouncing plow, missing ground, tires that dug, stiff snow, a slow truck and an awkward snowcat.
 Chunk 3 (v3.0) is live: skis, snowboard and walking. The owner then said the game kept crashing, and that skiing is a side quest, not the main game. v3.1 (live) cuts graphics memory by a third.
-Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. v12.0 is the public build, and the owner has played it on an iPad ("so fun", 30 fps).
-v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.0 is the public build.
-v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. They are on the branch and not public yet.
+Chunks 4 to 10 and both expansions (the terrain park and the second mountain) are built as v12.0, at the owner's request to make the whole game without stopping. The version number follows the chunk number. The owner played v12.0 on an iPad ("so fun", 30 fps).
+v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. v13.5 is the public build.
+v13.6 fixes a fault that stopped the game after a long time grooming. It is on the branch and not public yet.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -56,6 +56,7 @@ Models face +Z, and their +X is the machine's **left**.
 ## Decisions
 
 - **Snow** has two layers. A grid of 2 m cells holds depth, density, quality, direction, ice and bumps for the whole hill. Where a machine has worked, 25 cm cells (`finesnow.ts`) add the exact shape: heaps, rows, ruts and scraped ground. Physics, drawing and saves all use the sum of both, so wheels rest on what you see.
+- **Close-up snow has a limit** of 1,600 tiles of 8 m, about one well groomed run. Past it the oldest far tiles are folded into the grid, 24 at a time. Folding for that must never make a tile: up to v13.5 it could, and the game stopped with "Maximum call stack size exceeded". `mend` in `snow.ts` takes out the false tower of snow that left in saves.
 - **Snow mass is conserved.** Moving snow moves kilograms. Old fine tiles fold back into the grid without the surface jumping.
 - **Pushing** (`Blade` in `tools.ts`) works in a small moving window: cut what is above the edge, put it in front of the face, then let it slump with the blade as a wall. Snow gets past only round the ends, or over the top once the heap is that high. `snowKind(temp)` decides wet or dry.
 - **The truck's push is eased.** With real numbers it stalled in half a metre of heavy snow, so its load drag is under half of what it should be.
@@ -119,6 +120,8 @@ Models face +Z, and their +X is the machine's **left**.
 | `node tools/play/haul.cjs OUT load` or `tow` | The trailer: hitch, load, tow, save, unload, and the help page |
 | `node tools/play/guests.cjs OUT base` or `top` | Guests buy tickets, walk the line and sit down; seat height; pictures of both ends of the lift |
 | `node tools/play/limits.cjs OUT high day` | WebGPU errors and textures per shader. Run it for `medium` and `high`, `day` and `night`, after touching any material |
+| `node tools/play/long.cjs` | A hill groomed for hours: full close-up snow, more grooming on top, saving, and mending a hurt save |
+| `node tools/play/soak.cjs 1 40` | 40 minutes of random play, faster than real time: faults, bad numbers and leaks |
 | `node tools/play/heal.cjs OUT once` | The game repairs a missing ground |
 | `node tools/play/resume.cjs` | Keyboard, changing graphics preset mid-game, autosave recovery |
 | `node tools/play/menus.cjs OUT 1` or `2` | Every menu by controller, controller lost and found |
