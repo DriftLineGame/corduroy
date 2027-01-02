@@ -20,6 +20,7 @@ export const MODELS = {
   quad: 'models/quad.glb',
   forklift: 'models/forklift.glb',
   fleet: 'models/fleet.glb',
+  hall: 'models/hall.glb',
   park: 'models/park.glb',
   props: 'models/props.glb',
   crowdSki: 'models/crowd_ski.glb',

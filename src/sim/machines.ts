@@ -843,6 +843,8 @@ export class Forklift extends Machine {
   toggle(): void { this.goal = this.forks > 0.1 ? 0 : 0.28; }
   /** Kilograms on the forks. */
   cargo = 0;
+  /** With a pallet up, its sides are solid too. */
+  hold(on: boolean): void { const o = this.bars[2]; o.fork = !on; o.r = on ? 0.5 : 0.24; o.x0 = on ? -0.14 : 0; o.x1 = on ? 0.14 : 0; o.z0 = on ? 1.76 : 1.3; o.z1 = on ? 1.76 : 2; }
   private cmd = 0;
   private readonly tl = new Trail(0.5); private readonly tr = new Trail(0.5);
   constructor(snow: SnowGrid, id: MachineId = 'forklift') {

@@ -547,6 +547,8 @@ export class Walker {
   gait = 0;
   sunk = 0;
   view = 0;
+  /** Height of the boards underfoot, or null out on the snow. */
+  floor: number | null = null;
   /** Set each time a foot lands: 1 left, -1 right. */
   footfall = 0;
   readonly feel: Feel = { name: 'Packed snow', grip: 1, drag: 0.04, soft: 0, ice: 0, groomed: 0, rough: 0, depth: 0 };
@@ -559,23 +561,23 @@ export class Walker {
 
   place(x: number, z: number, heading: number): void {
     this.p.set(x, 0, z); this.v.set(0, 0, 0); this.heading = heading; this.gait = 0; this.phase = 0; this.footfall = 0;
-    this.sunk = this.deep(x, z);
-    this.p.y = this.snow.height(x, z) - this.sunk;
+    this.sunk = this.floor === null ? this.deep(x, z) : 0;
+    this.p.y = this.floor ?? this.snow.height(x, z) - this.sunk;
   }
   /** Boots go through loose snow until it packs under them. */
   private deep(x: number, z: number): number { return Math.min(0.34, this.feel.soft * this.snow.depthAt(x, z) * 0.5); }
 
   step(dt: number, temp: number): void {
-    const c = this.controls, m = Math.min(1, Math.hypot(c.x, c.z)), s = this.snow, F = feel(s, this.p.x, this.p.z, temp, this.feel);
-    this.sunk = damp(this.sunk, this.deep(this.p.x, this.p.z), 7, dt);
+    const c = this.controls, m = Math.min(1, Math.hypot(c.x, c.z)), s = this.snow, F = feel(s, this.p.x, this.p.z, temp, this.feel), flat = this.floor !== null;
+    this.sunk = flat ? 0 : damp(this.sunk, this.deep(this.p.x, this.p.z), 7, dt);
     // climbing and wading are slow work
     const e = 0.6, dx = m ? c.x / Math.hypot(c.x, c.z) : 0, dz = m ? c.z / Math.hypot(c.x, c.z) : 0;
-    const climb = m ? (s.height(this.p.x + dx * e, this.p.z + dz * e) - s.height(this.p.x - dx * e, this.p.z - dz * e)) / (2 * e) : 0;
-    const pace = m * lerp(1.7, 4.4, c.run) * (1 - Math.min(0.5, this.sunk * 1.5)) * clamp(1 - Math.max(0, climb) * 1.25 - Math.max(0, -climb - 0.35) * 0.6, 0.25, 1);
-    const k = 1 - Math.exp(-dt * (F.ice > 0.5 ? 1.6 : 9));
+    const climb = m && !flat ? (s.height(this.p.x + dx * e, this.p.z + dz * e) - s.height(this.p.x - dx * e, this.p.z - dz * e)) / (2 * e) : 0;
+    const pace = m * lerp(1.7, flat ? 2.6 : 4.4, c.run) * (1 - Math.min(0.5, this.sunk * 1.5)) * clamp(1 - Math.max(0, climb) * 1.25 - Math.max(0, -climb - 0.35) * 0.6, 0.25, 1);
+    const k = 1 - Math.exp(-dt * (F.ice > 0.5 && !flat ? 1.6 : 9));
     this.v.x += (dx * pace - this.v.x) * k; this.v.z += (dz * pace - this.v.z) * k;
     this.p.x = clamp(this.p.x + this.v.x * dt, -HALF + 70, HALF - 70); this.p.z = clamp(this.p.z + this.v.z * dt, -HALF + 70, HALF - 70);
-    this.p.y = damp(this.p.y, s.height(this.p.x, this.p.z) - this.sunk, 18, dt);
+    this.p.y = flat ? this.floor! : damp(this.p.y, s.height(this.p.x, this.p.z) - this.sunk, 18, dt);
     if (m > 0.05) this.heading += angDiff(Math.atan2(c.x, c.z), this.heading) * (1 - Math.exp(-10 * dt));
     const v = this.speed;
     this.gait = damp(this.gait, v < 0.12 ? 0 : 1 + smooth(2.0, 3.4, v), 8, dt);
@@ -586,7 +588,7 @@ export class Walker {
     if (Math.floor(this.phase) !== old) this.footfall = Math.floor(this.phase) % 2 ? 1 : -1;
   }
   work(marks: Marks): void {
-    if (!this.footfall) return;
+    if (!this.footfall || this.floor !== null) return;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading), x = this.p.x + fz * 0.11 * this.footfall, z = this.p.z - fx * 0.11 * this.footfall, w = 0.055, l = 0.15;
     marks.add(x + fz * w - fx * l, z - fx * w - fz * l, x - fz * w - fx * l, z + fx * w - fz * l, x + fz * w + fx * l, z - fx * w + fz * l, x - fz * w + fx * l, z + fx * w + fz * l, Stroke.Ski, 0.9, 0, 0.3);
   }
@@ -601,6 +603,8 @@ export class Walker {
       out(qx * c + qz * s, -qx * s + qz * c, Math.min(ox, oz));
     }
   }
-  save(): PersonState { return { id: 'foot', p: [this.p.x, this.p.z].map((v) => Math.round(v * 100) / 100), heading: Math.round(this.heading * 1e4) / 1e4, view: this.view }; }
+  /** Where to stand when a game saved indoors is opened again. */
+  out: [number, number] = [0, 0];
+  save(): PersonState { return { id: 'foot', p: (this.floor === null ? [this.p.x, this.p.z] : this.out).map((v) => Math.round(v * 100) / 100), heading: Math.round(this.heading * 1e4) / 1e4, view: this.view }; }
   load(s: PersonState): void { this.place(s.p[0], s.p[1], s.heading); this.view = s.view; }
 }

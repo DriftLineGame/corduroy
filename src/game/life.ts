@@ -234,7 +234,7 @@ export class Life {
     }
     this.drive(dt);
     this.aside(dt);
-    this.draw(eye);
+    if (!this.indoors) this.draw(eye);
   }
 
   /** People on their feet get out of the way of machines, and of you. */
@@ -344,7 +344,7 @@ export class Life {
   }
 
   // ------------------------------------------------------------------ drawing
-  private readonly eye = new THREE.Vector3(); private readonly looks = { mask: 0, pattern: 0, size: 1, wide: 1, head: 1, kid: false };
+  readonly eye = new THREE.Vector3(); private readonly looks = { mask: 0, pattern: 0, size: 1, wide: 1, head: 1, kid: false };
   /** Standing about: every few seconds something else to do. */
   private idle(o: One, K: Record<string, number>): void {
     const f = this.fig, w = -o.t * 0.13 + o.seed * 40, k = Math.floor(w), e = ease(clamp((w - k) * 6, 0, 1)), was = IDLES[pick(o.seed, k - 1, IDLES.length)], now = IDLES[pick(o.seed, k, IDLES.length)];
@@ -352,6 +352,8 @@ export class Life {
     // what they hold appears and goes away while the hand is down, and busy hands keep moving
     if (e >= 1) { f.a = K[now[0]]; f.b = K[now[1]]; f.t = 0.5 - 0.5 * Math.cos(((w - k) - 1 / 6) * 6 * Math.PI); f.held = HELD[now[0]] ?? 0; } else f.held = e < 0.5 ? HELD[was[0]] ?? 0 : HELD[now[0]] ?? 0;
   }
+  /** While the player is inside the lodge, the crowd is drawn there and not out here. */
+  indoors = false;
   /** One person, posed from what they are doing. */
   figure(kind: RiderKind, x: number, y: number, z: number, yaw: number, pose: string, seed: number, gx = 0, gz = 0): void {
     const f = this.fig; f.kind = kind; f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.a = f.b = row[kind][pose] ?? 0; f.t = 0; f.seed = seed; f.gx = clamp(gx, -0.8, 0.8); f.gz = clamp(gz, -0.8, 0.8); f.held = HELD[pose] ?? (/^s(\d|kis)/.test(pose) ? SKIS : /^b(\d|oard)/.test(pose) ? BOARD : 0);

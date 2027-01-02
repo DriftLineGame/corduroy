@@ -1,6 +1,7 @@
 import type { World } from './world';
 import { GARAGE } from '../world/layout';
 import type { Post, Wall } from '../world/solids';
+import { HALL, ceiling, hallSolids } from '../world/hallplan';
 
 /** Saplings under this height bend out of the way; anything taller stops a machine. */
 export const BENDS = 3.1;
@@ -13,6 +14,8 @@ export class Obstacles {
   readonly posts: Post[] = [];
   private pool: Post[] = [];
   constructor(private readonly w: World) {}
+  /** People in the way indoors, while the player is inside the lodge. Nothing of the mountain counts there. */
+  hall: Post[] | null = null;
   /** Guns, hydrants and light towers standing about. */
   more: () => Post[] = () => [];
 
@@ -20,6 +23,7 @@ export class Obstacles {
   near(x: number, z: number, r: number): Post[] {
     const out = this.posts, f = this.w.forest;
     out.length = 0;
+    if (this.hall) { out.push(...hallSolids.posts, ...this.hall); return out; }
     let n = 0;
     f.around(x, z, r, (i) => {
       const h = f.height(i);
@@ -40,15 +44,17 @@ export class Obstacles {
 
   /** Every box near a place, added to out: buildings, fences, cabins at both lifts, and cars. */
   boxes(x: number, z: number, out: Wall[]): Wall[] {
+    if (this.hall) { out.push(...hallSolids.walls); return out; }
     for (const b of [this.w.base, this.w.base2]) if (b) for (const w of b.walls) if (Math.hypot(w.x - x, w.z - z) < 26) out.push(w);
     this.cars(x, z, out);
     return out;
   }
 
-  floor(x: number, z: number): number { return this.w.snow.height(x, z); }
+  floor(x: number, z: number): number { return this.hall ? HALL.floor : this.w.snow.height(x, z); }
 
   /** Is this point inside something a camera must not enter? */
   blocked(x: number, y: number, z: number, pad = 0.35): boolean {
+    if (this.hall) return y < HALL.floor + 0.2 || y > ceiling(x) - 0.45 || Math.abs(x - HALL.x) > HALL.w - pad || Math.abs(z - HALL.z) > HALL.d - pad || (x > HALL.x + 6.3 - pad && Math.abs(z - HALL.z - 0.8) < 1.5 + pad);
     if (y < this.w.snow.height(x, z) + pad) return true;
     const base = this.w.terrain.height(x, z);
     if (z > 140 || z < -240) for (const b of this.walls) {

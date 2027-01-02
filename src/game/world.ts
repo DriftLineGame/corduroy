@@ -139,6 +139,8 @@ export class World {
   }
 
   /** Per-frame drawing upkeep. focus is the thing being driven or watched. */
+  /** While nobody looks outside, only the weather goes on. */
+  idle(dt: number): void { this.ease(Math.min(1, dt * 0.35)); this.gustT += dt; this.air.gust = 0.5 + 0.3 * Math.sin(this.gustT * 0.41) + 0.2 * Math.sin(this.gustT * 1.13 + 1); this.flash = 0; }
   update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, dt: number): void {
     this.ease(Math.min(1, dt * 0.35)); this.lightning(dt);
     this.gustT += dt;

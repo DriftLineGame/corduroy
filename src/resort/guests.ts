@@ -3,7 +3,7 @@ import type { Condition, Seg } from './trails';
 import type { Local } from './data';
 
 /** Everything that can please or annoy a guest. Each one is something that really happened to them. */
-export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'heat' | 'freeze' | 'refund' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park' | 'worn';
+export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'heat' | 'freeze' | 'refund' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park' | 'worn' | 'food' | 'foodprice' | 'hungry';
 interface Say { cap: number; text: string[] }
 /** {run} and {place} are filled in. cap is the most a cause can move someone's rating. */
 export const SAY: Record<Cause, Say> = {
@@ -35,6 +35,9 @@ export const SAY: Record<Cause, Say> = {
   choice: { cap: 0.6, text: ['Plenty of runs to choose from', 'Something for everyone in our family'] },
   fall: { cap: 0.6, text: ['Took a bad fall {place} {run}'] },
   lodge: { cap: 0.3, text: ['Hot chocolate in the lodge was lovely', 'Friendly little lodge'] },
+  food: { cap: 0.45, text: ['The food court is excellent', 'Best lunch I have had on a mountain', 'Warm food, kind people, great lodge'] },
+  foodprice: { cap: 0.5, text: ['Lunch cost more than my gloves', 'The food is far too expensive'] },
+  hungry: { cap: 0.4, text: ['The kitchen had run out of food', 'Nothing left to eat by lunch time'] },
   parking: { cap: 0.6, text: ['Took forever to find a parking spot', 'The parking lot was full of snow'] },
   closed: { cap: 0.6, text: ['A run I wanted was closed'] },
   park: { cap: 0.6, text: ['The jumps are so good', 'Best little terrain park around'] },
@@ -46,6 +49,8 @@ export interface Guest {
   skill: number; at: 'queue' | 'lift' | 'ski' | 'lodge'; t: number; waited: number; run: string; laps: number; leave: number; felt: Map<Cause, Felt>; local: string; evening: boolean; pass: number; young: boolean; first: boolean;
   /** Sent home because everything closed: no money spent, nothing to say. */
   quiet?: boolean;
+  /** Has been to the food court. */
+  ate?: boolean;
   /** Riding the lift on the second mountain. */
   up?: boolean;
 }

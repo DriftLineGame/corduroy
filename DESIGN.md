@@ -13,7 +13,7 @@ Chunks 4 to 10 and both expansions (the terrain park and the second mountain) ar
 v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. v13.6 fixes a fault that stopped the game after a long time grooming, and is the public build.
 v13.7 to v14.1 (live) bring proper towing, no detail popping in, lifelike and varied guests, rare wild weather, and nothing sinking into the snow.
 v15.0 is the overnight build and the public one. Its plan, log and critique scores are in `NIGHT-PLAN.md`, and its pictures in `docs/night-build`.
-**v15.1 to v16.0 answer the owner's v15.0 test and are on the branch, not public yet**: smooth snow, grip, new people, falls, opening hours, weather that fits the temperature, more money, a bus, a bigger lot and new machines. Pictures are in `docs/v16`.
+**v15.1 to v17.0 answer the owner's v15.0 test and are on the branch, not public yet**: smooth snow, grip, new people, falls, opening hours, weather that fits the temperature, more money, a bus, a bigger lot, new machines, and a lodge with a food court. Pictures are in `docs/v16`.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -121,6 +121,8 @@ Models face +Z, and their +X is the machine's **left**.
 - **The bus** (`game/shuttle.ts`) follows `ROUTE`. People appear only at its doors or beside a parked car (`come` in `life.ts`), and leave the same way. How many come is still the resort's business.
 - **The lot grows** by `ANNEX` in `layout.ts`. `LOTS` lists what is paved now, and `resort/lot.ts` levels the ground. Never change how the forest is made: trees on new ground are only cut.
 - **The quad** (`Quad` in `machines.ts`) balances with the rider's weight, and eases the gas when it spins. **The forklift** steers with its back wheels. Its forks pass into walls marked `pallet`.
+- **The lodge inside** (`game/hall.ts`) is its own scene, drawn instead of the mountain, so neither costs the other anything. `world/hallplan.ts` holds the plan that the model (`tools/blender/hall.py`), the walls and the people all share. Its light is baked: lamps, daylight and fire are the three channels of one picture, and each is turned up or down live. The room stands where the lodge does, so the map never jumps. A save made inside starts on the porch.
+- **The food court** (`resort/food.ts`) keeps the menu, prices, stock and orders. Guests who eat use up portions, and every sale goes through the ledger. `sim/pallet.ts` decides when the forks may pass into a pallet, lift it and set it down.
 - **Rounds** (`rounds.ts`) time a run or the lot from under 25% to done, and keep personal bests in `corduroy.bests`. `nextLane` picks the next stripe from the snow grid itself.
 - **Hints** (`tips.ts`) wait until a trouble has lasted. Add one there, never as a pop-up on a timer.
 - **The living mountain** is `render/living.ts`: smoke, falling snow and ridge plumes are `Spray`s, and the ravens are one draw.

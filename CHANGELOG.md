@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.0
+
+- **Go into the lodge.** Walk up the front steps and press Triangle. Inside is a timber hall with a fireplace, tables, a food court and a store room. Guests line up, order, sit down and eat.
+- **Run the food court.** On the new Lodge page of the tablet, hire one of three chefs, choose what is on the menu and set every price. The board over the counter shows today's menu. Guests buy less, and grumble, when prices are too high.
+- **The weekly food order.** When the week ends, the chef sends you a list of exactly what the kitchen needs. Order it as it is or change it. Food is used up as guests eat.
+- **Bring in the pallet.** The next morning a pallet stands beside the lodge. Pick it up with the forklift and set it down at the delivery door behind the lodge.
+- **Every world has a forklift now,** including the ones you already have.
+- Long lines on the screen no longer leave one word alone on the last line.
+
 ## 16.0
 
 - **Quad with a plow.** Small, quick and nimble. It fits between parked cars and round the buildings, where the trucks cannot go. Buy or rent it in the garage, take it on the trailer, or let your crew plow with it.

@@ -10,6 +10,7 @@ import { HEADINGS, Ledger, type Sums } from '../resort/ledger';
 import { SKY, WILD, WINTER, skyName, type Guess } from '../resort/weather';
 import { RATING_NAME } from '../resort/trails';
 import type { Review } from '../resort/guests';
+import { CHEFS, DISH, DISHES, DROP, STUFF, STUFFS } from '../resort/food';
 import { Btn } from '../input/input';
 import { h } from './dom';
 import { glyph } from './icons';
@@ -57,6 +58,8 @@ export function alerts(g: Game): Alert[] {
   if (e?.kind === 'race' && e.state === 'on') out.push({ text: `Race on ${RUNS.find((r) => r.id === e.run)?.name} at ${R.clock(e.until)} on ${dateText(Math.floor(e.until / 24))}. Groom it to 95% at grade A the night before` });
   if (e?.kind === 'rescue') out.push({ text: `Someone is hurt on ${RUNS.find((r) => r.id === e.run)?.name}. Reach them on skis or the snowmobile`, tab: 'Map' });
   if (e?.kind === 'tow') out.push({ text: 'A car is stuck on the access road. Tow it with the truck', tab: 'Map' });
+  if (s.food?.list) out.push({ text: `${R.food.chef?.name ?? 'The chef'} sent this week's food list: ${money(R.food.cost(s.food.list.cases))}`, tab: 'Lodge' });
+  if (s.food?.pallets.length) out.push({ text: 'A pallet of food is outside. Bring it to the delivery door behind the lodge with the forklift', tab: 'Lodge' });
   // rare weather: today's, or what is due tomorrow
   const due0 = R.shutDay, W = due0 < 0 ? undefined : R.weather.day(due0).wild;
   if (W && s.phase === 'season') { const q = WILD[W], kept = s.shut === due0, when = due0 === R.day ? 'today' : 'tomorrow'; out.push({ text: `${q.name} ${when}. ${due0 === R.day ? q.now : q.before}${kept ? `. The hill stays closed ${when}` : q.close ? '. Most hills would stay closed, and passes are paid back if the lift cannot run' : ''}`, act: kept ? [`Open ${when} after all`, () => R.keepShut(false)] : [`Stay closed ${when}`, () => R.keepShut(true)] }); }
@@ -188,6 +191,44 @@ export function crewPage(g: Game): HTMLElement {
         h('h2', { style: 'margin-top:1.2rem' }, 'Night plan'), quiet(`These start by themselves when the day ends at ${R.clock(R.hours.shut)}, one after another.`),
         toggle('Run the plan every night', s.planOn, (v) => { s.planOn = v; }),
         ...s.plan.map((p, i) => h('div.jobrow', null, h('p', null, h('b', null, who(p.hand)), ` ${R.jobName(p)}`), button('Remove', () => { s.plan.splice(i, 1); redo(box, ''); }, { key: `rm${i}` }))), s.plan.length ? null : quiet('Empty. Pick a job on the left and add it.')),
+    ];
+  });
+  return box;
+}
+
+// ------------------------------------------------------------------ the lodge and its food court
+export function lodgePage(g: Game): HTMLElement {
+  const R = g.hill.resort, F = R.food, n1 = (v: number, one: string, more = `${one}s`) => `${v} ${v === 1 ? one : more}`;
+  const box: HTMLElement = live(g, 'div.two', () => {
+    const k = F.k, c = F.chef, use = F.use(), W = k.week, L = k.last, held = g.hill.pallets.held;
+    const say = (no: string, key?: string) => { if (no) g.hud.toast(no, 3); redo(box, key); };
+    const list1 = k.list, cost = list1 ? F.cost(list1.cases) : 0, left = (u: (typeof STUFFS)[number]) => (use[u] > 0 ? k.stock[u] / (use[u] / 7) : 99);
+    const chefs = (): HTMLElement[] => [
+        h('h2', { style: 'margin-top:1rem' }, 'Chef'),
+        ...CHEFS.map((o) => h(`div.jobrow${o === c ? '.on' : ''}`, null, h('p', null, h('b', null, o.name), h('small', null, ` ${o.note}. Skill ${Math.round(o.skill * 100)}%, ${money(o.pay)} a week`)),
+          o === c ? button('Let go', () => { F.letGo(); say('', `chef${o.id}`); }, { key: `chef${o.id}` }) : button(c ? 'Hire instead' : 'Hire', () => say(F.hire(o.id), `chef${o.id}`), { key: `chef${o.id}`, first: !c && o === CHEFS[0] }))),
+    ], order = (): HTMLElement[] => [
+        h('h2', { style: 'margin-top:1.2rem' }, 'Food order'),
+        ...(list1 ? [h('p.quiet0', null, `${c?.name ?? 'The chef'} needs this for the week. Change the cases if you want to.`),
+          ...STUFFS.map((u) => h('div.stock', null, h('span', null, STUFF[u].name), h('small', null, `${Math.round(k.stock[u])} portions left`), button('−', () => { F.change(u, -1); say('', `less${u}`); }, { key: `less${u}`, disabled: !list1.cases[u] }), h('output', null, String(list1.cases[u] ?? 0)), button('+', () => { F.change(u, 1); say('', `more${u}`); }, { key: `more${u}` }))),
+          list(button(`Order it all, ${money(cost)}`, () => say(F.order(), 'ask'), { first: true, key: 'order', disabled: !cost }))]
+          : [h('p.quiet0', null, k.coming.length ? `Ordered. A pallet comes ${k.coming[0].day <= R.day + 1 ? 'tomorrow at 7:00' : `on ${dateText(k.coming[0].day)}`}.` : c ? 'The next list comes when the week ends on Saturday.' : 'A chef sends a list of what the kitchen needs every week.'),
+            c ? list(button('Ask for a list now', () => say(F.ask() ? '' : 'The kitchen has enough for the week', 'order'), { key: 'ask' })) : null].filter(Boolean) as HTMLElement[]),
+        ...(k.pallets.length ? [h('p.advice', null, `${n1(k.pallets.length, 'pallet')} waiting outside. Drive the forklift up with the forks down, lift it, and set it down at the delivery door behind the lodge.`),
+          list(held ? null : button('Put it back at the drop-off', () => { k.pallets.forEach((p, i) => { p.x = DROP.x; p.z = DROP.z + i * 2.2; p.yaw = DROP.yaw; }); say('The pallet is back at the drop-off', 'back'); }, { key: 'back', note: 'If it is stuck' }))] : []),
+    ];
+    return [
+      h('div', null, h('h2', null, 'Food court'), h('p.advice', null, `${F.state}.`),
+        ...(c ? [...order(), ...chefs()] : [...chefs(), ...order()])),
+      h('div', null, h('h2', null, 'Menu and prices'), h('p.quiet0', null, 'Guests grumble when a price is well above what they expect. A better chef can ask more.'),
+        ...DISHES.map((d) => { const D = DISH[d], on = k.menu[d].on, can = F.can(d), price = h('output', null, `$${k.menu[d].price.toFixed(2)}`);
+          const step = (v: number, key: string) => { F.price(d, k.menu[d].price + v); say('', key); };
+          return h(`div.dish${on && can ? '' : '.off'}`, null, button(!can ? '–' : on ? 'On' : 'Off', () => { k.menu[d].on = !on; say('', `on${d}`); }, { key: `on${d}`, disabled: !can }), h('div', null, h('b', null, D.name), h('small', null, !can ? 'Needs the better kitchen, on the Build page' : on && !F.ready(d) && c ? `Out of ${D.uses.filter((u) => k.stock[u] <= 0).map((u) => small(STUFF[u].name)).join(', ')}` : `Guests expect about $${D.fair.toFixed(2)}`)),
+            button('−', () => step(-0.5, `dn${d}`), { key: `dn${d}`, disabled: !can }), price, button('+', () => step(0.5, `up${d}`), { key: `up${d}`, disabled: !can })); }),
+        h('h2', { style: 'margin-top:1.2rem' }, 'In the store room'),
+        h('div.larder', null, ...STUFFS.map((u) => { const days = left(u), v = Math.min(1, days / 7); return h('div', null, h('span', null, STUFF[u].name), h('i', null, h('b', { style: `width:${Math.round(v * 100)}%`, class: days < 1 ? 'low' : '' })), h('small', null, k.stock[u] <= 0 ? 'None' : days > 50 ? 'Plenty' : `${days < 1 ? 'Under a day' : n1(Math.round(days), 'day')}`)); })),
+        h('h2', { style: 'margin-top:1.2rem' }, 'This week'),
+        h('p.quiet0', null, `${money(W.took)} from ${n1(W.served, 'guest')}${W.spent ? `, ${money(W.spent)} spent on food` : ''}.${W.empty ? ` ${n1(W.empty, 'guest')} found nothing to eat.` : ''}${L ? ` Last week: ${money(L.took)} in, ${money(L.spent)} on food.` : ''}`)),
     ];
   });
   return box;

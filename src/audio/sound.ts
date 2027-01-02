@@ -125,7 +125,10 @@ export class Sound {
   }
 
   /** One boot in the snow. */
-  step(soft: number, run: number): void {
+  /** Inside the lodge: the weather and the machines are far away. */
+  indoors = false;
+  step(soft: number, run: number, wood = false): void {
+    if (wood) return this.board(run);
     const b = this.steps[soft > 0.35 ? 1 : 0];
     if (!b) return;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
@@ -135,6 +138,13 @@ export class Sound {
     s.start(c.currentTime, this.lastStep * STEP_SLOT, STEP_SLOT);
   }
 
+  /** A boot on floor boards: a dull knock and a little creak of the plank. */
+  private board(run: number): void {
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), k = 0.9 + Math.random() * 0.25;
+    o.type = 'triangle'; o.frequency.setValueAtTime(165 * k, t); o.frequency.exponentialRampToValueAtTime(72 * k, t + 0.07);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.20 + run * 0.1, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    o.connect(g).connect(this.machines); o.start(t); o.stop(t + 0.15);
+  }
   start(): void { const c = this.ctx as AudioContext; if (c.state !== 'running') void c.resume?.().catch(() => {}); }
   get running(): boolean { return this.ctx.state === 'running'; }
 
@@ -209,15 +219,16 @@ export class Sound {
     const gust = 0.5 + 0.28 * Math.sin(this.t * 0.31) + 0.22 * Math.sin(this.t * 0.83 + 1.3);
     // and the rush past your ears when you go fast
     const rush = p ? Math.min(1, p.speed / 24) ** 1.6 : 0;
-    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16 + this.storm * 0.30) * (0.5 + gust * (1 + this.storm * 0.4)) * (m?.inside ? 0.35 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
-    this.to(this.drops.g.gain, this.rain * (m?.inside ? 0.20 : 0.15) * (0.85 + gust * 0.3), 0.6); this.to(this.drops.f.frequency, m?.inside ? 900 : 3400, 0.2);
-    this.hill(dt, m?.inside ? 0.3 : 1);
+    this.to(this.wind.g.gain, (0.05 + Math.min(1, Math.max(0, height) / 220) * 0.16 + this.storm * 0.30) * (0.5 + gust * (1 + this.storm * 0.4)) * (m?.inside ? 0.35 : this.indoors ? 0.22 : 1) + rush * 0.42, rush > 0.02 ? 0.15 : 0.4);
+    this.to(this.drops.g.gain, this.rain * (m?.inside || this.indoors ? 0.20 : 0.15) * (0.85 + gust * 0.3), 0.6); this.to(this.drops.f.frequency, m?.inside || this.indoors ? 900 : 3400, 0.2);
+    this.hill(dt, m?.inside ? 0.3 : this.indoors ? 0.12 : 1);
+    if (this.indoors && (this.spark -= dt) < 0) { this.spark = 0.05 + Math.random() ** 2 * 0.7; this.tick(0, 900 + Math.random() * 2600, 0.02 + Math.random() ** 3 * 0.12); } // the fire
     this.to(this.wind.f.frequency, 280 + gust * 420 + rush * 900 + this.storm * 260, 0.3);
   }
 
   /** How close the chairlift is, 0 to 1, how fast its rope runs, and whether it is a still night. */
   lift = 0; turning = 0; night = false;
-  private hum: GainNode | null = null; private rattle = 2; private owl = 25;
+  private spark = 0; private hum: GainNode | null = null; private rattle = 2; private owl = 25;
   /** The lift's drive humming, chair grips rattling over the tower wheels, and an owl on quiet nights. All made here from tones and noise. */
   private hill(dt: number, open: number): void {
     const c = this.ctx;

@@ -11,7 +11,9 @@ const { Fn, float, luminance, mix, mrt, normalView, output, pass, renderOutput, 
 
 /** Scene render, ambient occlusion, bloom, tone mapping and a light colour grade. */
 export class Pipeline {
-  private readonly rp: any;
+  private readonly rp: any; private readonly pass: any;
+  /** What is drawn: the mountain, or a room. */
+  set scene(s: THREE.Scene) { this.pass.scene = s; }
   readonly fade = uniform(0);
   readonly flash = uniform(0);
   /** Frost and snow on the windscreen, for cab view. */
@@ -35,7 +37,7 @@ export class Pipeline {
     renderer.toneMapping = THREE.AgXToneMapping;
     const rp = (this.rp = new (THREE as any).RenderPipeline(renderer));
     rp.outputColorTransform = false;
-    const sp: any = pass(scene, camera, { samples: q.msaa ? 4 : 0 } as any);
+    const sp: any = this.pass = pass(scene, camera, { samples: q.msaa ? 4 : 0 } as any);
     let c: any;
     if (q.gtao) {
       // see-through materials blend into the normals like they do into the colour, so spray and glass leave no trace

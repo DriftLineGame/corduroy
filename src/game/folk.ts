@@ -71,7 +71,7 @@ export class Person {
     p.gait = s.gait; p.phase = s.phase;
     p.crouch = 0.1 + s.sunk * 0.8;
     p.tip = 0;
-    const k = 1 - Math.exp(-14 * dt), h = (side: number) => clamp(snow.height(s.p.x + fz * 0.12 * side, s.p.z - fx * 0.12 * side) - s.sunk - s.p.y, -0.25, 0.25);
+    const k = 1 - Math.exp(-14 * dt), h = (side: number) => s.floor !== null ? 0 : clamp(snow.height(s.p.x + fz * 0.12 * side, s.p.z - fx * 0.12 * side) - s.sunk - s.p.y, -0.25, 0.25);
     p.left += (h(1) - p.left) * k; p.right += (h(-1) - p.right) * k;
     this.yaw = s.heading;
     this.q.setFromAxisAngle(UP, s.heading);

@@ -4,6 +4,7 @@ import { clamp, lerp } from '../world/noise';
 import type { SnowGrid } from '../world/snow';
 import { gradeOf } from '../world/snow';
 import { Board, type Contracts } from './contracts';
+import { Food, FORKLIFT, type Kitchen } from './food';
 import { SUMMIT_LIFT, CLEARING, DIFFICULTY, EXTRAS, FOOD, FUEL_PRICE, GRANT, GUNS, HANDS, HYDRANT, LIFTMODEL, LIFTS, LOAN, LOCALS, MODEL, RUNNING, SEASON_MAX, TOWER, money, type Difficulty, type Extra, type Hand, type Switch } from './data';
 import { choose, descend, feel, rate, write, type Guest, type OpenRun, type Review, type Scene } from './guests';
 import { Ledger, type Heading, type Sums } from './ledger';
@@ -55,6 +56,7 @@ interface State {
   shut?: number; wildFrom?: number;
   rigs: Rig[]; guns: Gun[]; hydrants: [number, number][]; towers: Tower[]; extras: Partial<Record<string, number>>; orders: { what: string; id: string; day: number }[];
   /** Paid jobs from outside. */ work?: Contracts;
+  /** The food court in the lodge. */ food?: Kitchen;
   /** Free Play: everything costs nothing and arrives at once. The sky can be held, and the clock stopped. */
   free?: boolean; /** It began with the larger purse, or has been given the difference. */ grant?: boolean; sky?: Sky; still?: boolean;
   park?: Park; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; trailer: TrailerState; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
@@ -67,6 +69,8 @@ export const POPULAR: [number, number][] = [[1, 22], [1.5, 40], [2, 120], [3, 30
 
 /** The snowmobile that comes with a hill, for quick trips and rescues. Each mountain has its own. */
 export const GIFT = { home: { uid: 'sled', x: 43.6, z: 213 }, peak: { uid: 'sled-peak', x: -136, z: -326 } };
+/** The forklift stands between the lodge and the garage, for the food that comes on pallets. */
+export const giftLift = (): Rig => ({ ...FORKLIFT, model: 'forklift', cond: 0.85, fuel: 1, gift: true });
 export const giftSled = (at: 'home' | 'peak'): Rig => ({ ...GIFT[at], model: 'sled', cond: 0.8, fuel: 1, gift: true });
 
 /** What every new resort owns for making snow: three guns along the lower half of Lantern, off the edge where they are out of the snowcat's way, each beside its own water. */
@@ -89,6 +93,7 @@ export class Resort {
   readonly sky: SnowSky;
   readonly book = new Ledger();
   readonly board: Board;
+  readonly food = new Food(this);
   s!: State;
   winter!: Winter;
   now: Now;
@@ -154,7 +159,7 @@ export class Resort {
     const D = DIFFICULTY[level];
     this.s = {
       seed, year: 0, level, off, t, phase: 'before', runs: ['green'], limit: 0, price: 45, evePrice: 28, evening: false, openDay: -1, daysOpen: 0, loan: LOAN.start, missed: 0, stars: 1.5, weight: 700, reviews: [],
-      lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }, giftSled('home')],
+      lift: { model: 'double', health: 0.8, fault: null, hold: false }, rigs: [{ uid: 'cat', model: 'cat', cond: 0.72, fuel: 0.82, x: 33.7, z: 214 }, { uid: 'truck', model: 'truck', cond: 0.7, fuel: 0.82, x: 24, z: 214.5 }, giftSled('home'), giftLift()],
       guns: STARTER.guns.map((g) => ({ ...g })), hydrants: STARTER.hydrants.map(([x, z]) => [x, z]), towers: [], extras: {}, orders: [], jobs: [], plan: [], planOn: false, next: 1, hired: [], event: null, quiet: 6, goals: [], picks: [], insured: false, history: [], reports: [], fell: 0, bestDay: [0, 0], total: 0, radio: [], lost: [], own: [], trailer: newTrailer(), ignored: 0, dayFell: 0, starsAm: 1.5,
     };
     this.s.grant = true;
@@ -254,6 +259,7 @@ export class Resort {
     if (this.holiday(day + 3) && !this.holiday(day + 2)) this.tell(`${this.holiday(day + 3)[0].toUpperCase() + this.holiday(day + 3).slice(1)} start in three days. Expect a crowd`, true);
     this.happen();
     this.board.morning();
+    this.food.morning();
     if (s.phase === 'season' && day >= SEASON_MAX) this.endSeason('The last possible day of the season has come');
     if (s.phase === 'season' && day > 60 && !this.offers().some((o) => o.can) && this.weather.gunHours(day, 0) < 4) this.endSeason('There is no longer enough snow to open any run');
   }
@@ -276,6 +282,7 @@ export class Resort {
     if (s.phase === 'season' || s.phase === 'before') {
       if (wk) this.payday();
       if (wk) this.pay('Overheads', -this.weekly());
+      if (wk) this.food.weekEnd();
     }
     s.lift.health = Math.max(0.02, s.lift.health - 0.002);
     this.dawn();
@@ -300,7 +307,7 @@ export class Resort {
   /** Bills in the next days, so trouble is never a surprise. */
   bills(days = 8): { day: number; what: string; amount: number }[] {
     const out: { day: number; what: string; amount: number }[] = [], s = this.s;
-    for (let d = this.day; d < this.day + days; d++) if ((d + 1) % 7 === 6) { if (s.loan > 0) out.push({ day: d, what: 'Loan payment', amount: Math.min(LOAN.weekly, s.loan) }); out.push({ day: d, what: 'Weekly overheads', amount: this.weekly() }); }
+    for (let d = this.day; d < this.day + days; d++) if ((d + 1) % 7 === 6) { if (s.loan > 0) out.push({ day: d, what: 'Loan payment', amount: Math.min(LOAN.weekly, s.loan) }); out.push({ day: d, what: 'Weekly overheads', amount: this.weekly() }); const c = this.food.chef; if (c && s.phase === 'season') out.push({ day: d, what: `${c.name}'s wages`, amount: c.pay }); }
     for (const m of [...s.rigs, ...s.guns, ...s.towers]) if (m.rent && m.rent.until < this.day + days) out.push({ day: m.rent.until, what: `${this.nameOf(m.uid)} due back`, amount: 0 });
     return out.sort((a, b) => a.day - b.day);
   }
@@ -484,6 +491,14 @@ export class Resort {
     this.guests.push(g);
   }
 
+  /** A visit to the food court, and what the guest thinks of it. */
+  private eat(g: Guest): void {
+    g.ate = true; const q = this.food.serve(this.r), k = this.food.chef!.skill;
+    if (!q.got) { if (!this.food.open) feel(g, 'hungry', -0.25); return; }
+    if (q.ratio > 1.3 + k * 0.2) feel(g, 'foodprice', -0.5 * (q.ratio - 1.1 - k * 0.2)); else feel(g, 'food', 0.08 + 0.26 * k + (this.s.extras.cafe ? 0.06 : 0));
+  }
+  /** Guests inside the lodge right now. */
+  get indoors(): number { let n = 0; for (const g of this.guests) if (g.at === 'lodge') n++; return n; }
   private queue = 0;
   get line(): number { return this.queue; }
   /** Why the lift is standing still, if the weather stopped it. */
@@ -512,10 +527,11 @@ export class Resort {
     const crossTime = 430 / L.speed / 3600, peakTime = 605 / SUMMIT_LIFT.speed / 3600, high = this.high; let seats2 = high ? 0 : SUMMIT_LIFT.perHour * H;
     for (const g of this.guests) {
       if (h > g.leave && g.at !== 'lift') { g.t = -9; continue; }
+      if (this.food.chef && !g.ate && g.at === 'queue' && r() < this.food.hunger(h, this.now.temp) * H) { this.eat(g); g.at = 'lodge'; g.t = 0.25 + r() * 0.35; continue; }
       if (g.at === 'queue') {
         if (seats >= 1) { seats--; g.at = 'lift'; g.t = crossTime; const m = g.waited * 60; if (m > 9) feel(g, 'line', -0.07 * (m / 9), '', -1, Math.round(m)); g.waited = 0; } else if (!going) line++; else { g.waited += H; line++; if (stopped && r() < 0.05) feel(g, s.lift.hold ? 'wind' : 'stopped', -0.16); if (g.waited > 0.9 && r() < 0.1) { feel(g, s.lift.fault ? 'stopped' : s.lift.hold ? 'wind' : 'line', -0.4, '', -1, Math.round(g.waited * 60)); g.t = -9; } }
       } else if ((g.t -= H) <= 0) {
-        if (g.at === 'lift') { if (g.up && seats2 < 1) { g.t = 0; if (high) { g.up = false; g.at = 'ski'; g.t = 0.05; feel(g, 'wind', -0.2); } continue; } const o = choose(g, g.up ? { ...S, runs: S.runs.filter((x) => x.peak) } : S, r); if (g.up) seats2--; if (!o) { g.t = -9; continue; } g.run = o.id; g.at = 'ski'; g.t = o.len / (4.2 + g.skill * 2.8) / 3600 * (1 + r() * 0.5) + (o.peak ? g.up ? 0 : peakTime + 0.05 : 0); g.up = o.peak; this.slid[o.id] = (this.slid[o.id] ?? 0) + 1; if (g.young && s.park?.run === o.id && s.park.items.length > 1) { if (this.fun > 0.25) feel(g, 'park', 0.3 * Math.min(1.3, this.fun), o.id); else if (r() < 0.4) feel(g, 'worn', -0.15, o.id); } if (descend(g, o, S, r)) this.hurt(o, g); } else if (g.at === 'ski' && g.up && !high && r() < 0.62) { g.at = 'lift'; g.t = peakTime; } else if (g.at === 'ski' || g.at === 'lodge') { g.up = false; g.at = g.at === 'ski' && r() < 0.13 ? 'lodge' : 'queue'; g.t = g.at === 'lodge' ? 0.3 + r() * 0.4 : 0; if (g.at === 'lodge') this.pay('Food and rentals', FOOD * (s.extras.cafe ? 0.9 : 0.6)); }
+        if (g.at === 'lift') { if (g.up && seats2 < 1) { g.t = 0; if (high) { g.up = false; g.at = 'ski'; g.t = 0.05; feel(g, 'wind', -0.2); } continue; } const o = choose(g, g.up ? { ...S, runs: S.runs.filter((x) => x.peak) } : S, r); if (g.up) seats2--; if (!o) { g.t = -9; continue; } g.run = o.id; g.at = 'ski'; g.t = o.len / (4.2 + g.skill * 2.8) / 3600 * (1 + r() * 0.5) + (o.peak ? g.up ? 0 : peakTime + 0.05 : 0); g.up = o.peak; this.slid[o.id] = (this.slid[o.id] ?? 0) + 1; if (g.young && s.park?.run === o.id && s.park.items.length > 1) { if (this.fun > 0.25) feel(g, 'park', 0.3 * Math.min(1.3, this.fun), o.id); else if (r() < 0.4) feel(g, 'worn', -0.15, o.id); } if (descend(g, o, S, r)) this.hurt(o, g); } else if (g.at === 'ski' && g.up && !high && r() < 0.62) { g.at = 'lift'; g.t = peakTime; } else if (g.at === 'ski' || g.at === 'lodge') { g.up = false; g.at = g.at === 'ski' && r() < 0.13 ? 'lodge' : 'queue'; g.t = g.at === 'lodge' ? 0.3 + r() * 0.4 : 0; if (g.at === 'lodge') { if (!this.food.chef) this.pay('Food and rentals', FOOD * (s.extras.cafe ? 0.9 : 0.6)); else if (!g.ate) this.eat(g); } }
       }
     }
     this.queue = line;
@@ -534,7 +550,8 @@ export class Resort {
   private leave(g: Guest, S: Scene): void {
     const s = this.s, T = this.today;
     if (g.quiet) return;
-    this.pay('Food and rentals', FOOD * (g.first && !g.local ? 0.75 : 0.3) * (s.extras.cafe ? 1.5 : 1));
+    // with a chef the food court earns by itself, and this is only the rentals
+    this.pay('Food and rentals', FOOD * (g.first && !g.local ? 0.75 : 0.3) * (this.food.chef ? 0.6 : s.extras.cafe ? 1.5 : 1));
     const score = rate(g, this.base()), every = Math.max(6, T.sold / 22);
     if (!g.local && this.r() > 1 / every) return;
     const v = write(g, score, this.day, S, this.r, LOCALS.find((l) => l.id === g.local));
@@ -1002,6 +1019,7 @@ export class Resort {
     this.fun = s.park ? parkFun(this.snow, s.park) : 0;
     this.open = []; this.ready = []; this.last = []; if (d.open?.length) this.refresh(d.open.filter((id: string) => PATHS[id]));
     if (d.ready?.length) this.ready = this.list(d.ready.filter((id: string) => PATHS[id]));
+    if (!s.rigs.some((m) => m.uid === FORKLIFT.uid)) { const m = giftLift(); for (const [x, z] of [[m.x, m.z], [-22, 226], [-24, 220], [-8, 220]]) if (!s.rigs.some((o) => Math.hypot(o.x - x, o.z - z) < 4)) { m.x = x; m.z = z; break; } s.rigs.push(m); }
     if (!s.grant) { s.grant = true; if (!s.free && s.phase !== 'lost') { this.write('Grant', GRANT); this.tell(`The province gave your hill a grant of ${money(GRANT)}`, true); } }
     // a save from before the hours could be moved
     if (d.today?.stage === undefined) { const h = this.hour, H = this.hours; this.today.stage = h < H.open - EARLY ? DAWN : h < H.shut ? DAY : s.evening && this.today.eveSold && h < H.end ? (h < H.night ? BETWEEN : EVENING) : DONE; this.today.eve = this.today.stage === BETWEEN || this.today.stage === EVENING; if (this.today.stage === DONE || this.today.stage === BETWEEN) { if (this.today.stage === BETWEEN) this.ready = this.open; this.open = []; } this.today.counted = true; }

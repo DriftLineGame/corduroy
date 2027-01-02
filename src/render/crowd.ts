@@ -13,7 +13,7 @@ const gait = (k: string) => Array.from({ length: STRIDE }, (_, i) => `${k}${i}`)
 export const POSES: Record<RiderKind, string[]> = {
   ski: ['glide', 'left', 'right', 'wedge', 'stand', 'chair', 'tuck', 'look', 'lie', 'back', 'lean'],
   board: ['glide', 'left', 'right', 'wedge', 'stand', 'chair', 'tuck', 'look', 'back', 'lean'],
-  foot: [...gait('w'), ...gait('s'), ...gait('b'), 'stand', 'look', 'lie', 'skis', 'board', 'phone', 'sip', 'drink', 'pockets', 'wave', 'wave2', 'talk', 'talk2', 'hips', 'cold'],
+  foot: [...gait('w'), ...gait('s'), ...gait('b'), 'stand', 'look', 'lie', 'skis', 'board', 'phone', 'sip', 'drink', 'pockets', 'wave', 'wave2', 'talk', 'talk2', 'hips', 'cold', 'table', 'table2', 'table3', 'cup', 'cup2'],
 };
 const ACTS: Record<string, [Act, number]> = { skis: ['skis', 2], board: ['board', 2], phone: ['phone', 3], sip: ['sip', 0], drink: ['sip', 1.57], pockets: ['pockets', 2], wave: ['wave', 1.57], wave2: ['wave', -1.57], talk: ['talk', 0.5], talk2: ['talk', 3.4], hips: ['hips', 5], cold: ['cold', 1] };
 const shape = (kind: RiderKind, name: string): Pose => {
@@ -25,6 +25,8 @@ const shape = (kind: RiderKind, name: string): Pose => {
   if (name === 'right') return S({ lean: kind === 'board' ? 0.5 : 0.52, crouch: 0.42, twist: 0.2 });
   if (name === 'wedge') return S(kind === 'board' ? { lean: -0.3, crouch: 0.4 } : { wedge: 0.9, crouch: 0.3 });
   if (name === 'chair') return S({ sit: 1, time: 2 });
+  if (name.startsWith('table')) return S({ sit: 4, look: name === 'table2' ? 0.55 : name === 'table3' ? -0.5 : 0.05 });
+  if (name.startsWith('cup')) return S({ sit: 4, act: 'sip', time: name === 'cup' ? 0.08 : 1, look: 0.1 });
   if (name === 'tuck') return S({ tuck: 0.8, crouch: 0.6 });
   if (name === 'lie') return S({ fallen: 0.35, crouch: 0.1 });
   if (name === 'look') return S({ look: 0.9, crouch: kind === 'foot' ? 0.03 : 0.2, time: 5 });
@@ -51,15 +53,17 @@ const CREW = { jacket: 0xb3261e, trim: 0xf0ece2, pants: 0x1d2126 };
 const roll = (seed: number, k: number) => { const x = Math.sin(seed * 917.3 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 /** Seeds past this are staff. */
 export const STAFF = 1;
+/** And past this they work in the kitchen, in a plain hat. */
+export const COOK = 2;
 export interface Look { mask: number; pattern: number; size: number; wide: number; head: number; kid: boolean }
 /** What someone wears, worked out from one number, so it stays the same all day. */
 export function outfit(seed: number, out: Look): Look {
   const crew = seed >= STAFF, r = (k: number) => roll(seed, k), kid = (out.kid = !crew && r(1) < 0.13), h = r(2), add = (...p: Part[]) => { out.mask |= parts(...p); };
   out.mask = 1; out.size = kid ? 0.66 + r(3) * 0.17 : 0.90 + r(3) * 0.13; out.wide = kid ? 1.05 : 0.93 + r(4) * 0.19; out.head = kid ? 1.24 : 1 + (1 - out.size) * 0.4; out.pattern = crew ? 2 : Math.floor(r(5) * 9);
-  if (!crew && (kid || h < 0.62)) add('helmet', 'goggles'); else { add('beanie', 'goggles'); if (r(6) < 0.5) add('pom'); }
+  if (seed >= COOK) add('beanie', 'goggles'); else if (!crew && (kid || h < 0.62)) add('helmet', 'goggles'); else { add('beanie', 'goggles'); if (r(6) < 0.5) add('pom'); }
   if (r(7) < 0.36) add('braids');
-  if (!kid && r(9) < 0.32) add('pack');
-  if (!kid && r(10) < 0.27) add('coat');
+  if (!crew && !kid && r(9) < 0.32) add('pack');
+  if (!kid && seed < COOK && r(10) < 0.27) add('coat');
   return out;
 }
 

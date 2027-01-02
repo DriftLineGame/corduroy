@@ -19,6 +19,7 @@ export interface Facts {
   gun: boolean; season: boolean; guests: number; reports: number; crew: boolean; rented: boolean;
   /** Runs without trees on them, how far the best overgrown run is cleared, evening skiing, what is owed, and the rating. */
   runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean; /** Something is on the trailer behind a truck. */ hauled: boolean;
+  /** The kitchen: somebody runs it, food has been brought, a pallet waits outside, and it is on the forks. */ chef: boolean; brought: boolean; pallet: boolean; lifted: boolean;
 }
 export interface Job {
   id: string; title: string;
@@ -85,6 +86,16 @@ export const JOBS: Job[] = [
     id: 'crew', title: 'Give someone a job', machine: 'any',
     how: [[['options'], 'On the Crew page, pick a job, a machine and a person. The night plan repeats it every evening']],
     done: (f) => f.crew, line: () => 'Hire someone on the Crew page',
+  },
+  {
+    id: 'chef', title: 'Hire a chef for the food court', machine: 'any',
+    how: [[['options'], 'On the Lodge page. Then order the food on the list the chef sends. It is the same page you get at the counter inside the lodge']],
+    done: (f) => f.chef, line: () => 'Hire a chef on the Lodge page, or at the counter in the lodge',
+  },
+  {
+    id: 'food', title: 'Bring the food to the lodge', machine: 'any',
+    how: [[[], 'Order the chef’s list. A pallet is set down beside the garage path the next morning at 7:00'], [['r1'], 'Swap to the forklift and drive up to the pallet with the forks all the way down'], [['cross'], 'Lift it, drive round behind the lodge and lower it at the delivery door']],
+    done: (f) => f.brought, line: (f) => (f.pallet ? (f.machine === 'forklift' ? (f.lifted ? 'Set the pallet down at the delivery door behind the lodge' : 'Drive the forks under the pallet, then lift it') : 'A pallet of food is outside. Swap to the forklift') : 'Order the food on the chef’s list. A pallet comes the next morning'),
   },
   {
     id: 'rent', title: 'Rent a machine', machine: 'any',

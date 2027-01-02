@@ -1,5 +1,5 @@
-export type Heading = 'Day passes' | 'Evening passes' | 'Food and rentals' | 'Prizes' | 'Contracts' | 'Loan' | 'Interest' | 'Staff' | 'Crew jobs' | 'Fuel' | 'Snowmaking' | 'Lights' | 'Repairs' | 'Machine rentals' | 'Machines' | 'Building' | 'Insurance' | 'Fees' | 'Overheads' | 'Sales' | 'Grant';
-export const HEADINGS: Heading[] = ['Day passes', 'Evening passes', 'Food and rentals', 'Prizes', 'Contracts', 'Sales', 'Grant', 'Staff', 'Overheads', 'Crew jobs', 'Fuel', 'Snowmaking', 'Lights', 'Repairs', 'Machine rentals', 'Fees', 'Insurance', 'Machines', 'Building', 'Interest', 'Loan'];
+export type Heading = 'Day passes' | 'Evening passes' | 'Food and rentals' | 'Food court' | 'Food supplies' | 'Prizes' | 'Contracts' | 'Loan' | 'Interest' | 'Staff' | 'Crew jobs' | 'Fuel' | 'Snowmaking' | 'Lights' | 'Repairs' | 'Machine rentals' | 'Machines' | 'Building' | 'Insurance' | 'Fees' | 'Overheads' | 'Sales' | 'Grant';
+export const HEADINGS: Heading[] = ['Day passes', 'Evening passes', 'Food and rentals', 'Food court', 'Food supplies', 'Prizes', 'Contracts', 'Sales', 'Grant', 'Staff', 'Overheads', 'Crew jobs', 'Fuel', 'Snowmaking', 'Lights', 'Repairs', 'Machine rentals', 'Fees', 'Insurance', 'Machines', 'Building', 'Interest', 'Loan'];
 export type Sums = Partial<Record<Heading, number>>;
 
 /** The one place money moves. Cash is always the opening cash plus everything written here. */

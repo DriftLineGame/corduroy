@@ -26,6 +26,11 @@ import { GAUGE } from '../world/liftline';
 import { Haul } from './haul';
 import { AHEAD, TOWED, TRAILER, hookOf, type Towed } from '../sim/trailer';
 import { HOOK, Tow, rest } from './tow';
+import { Hall } from './hall';
+import { PORCH } from '../world/hallplan';
+import { PalletWork, PALLET } from '../sim/pallet';
+import { Forklift } from '../sim/machines';
+import { DOCK, type Pallet } from '../resort/food';
 import type { Game } from './game';
 import type { Person } from './folk';
 import type { Chair } from './base';
@@ -51,6 +56,9 @@ export class Hill {
   readonly gear = new Gear();
   life!: Life;
   readonly haul: Haul;
+  hall!: Hall;
+  /** The forklift's work, and which forklift has the pallet. */
+  readonly pallets = new PalletWork(); private lifter: Forklift | null = null;
   mist!: Spray;
   load: Load | null = null;
   act: Act | null = null;
@@ -97,9 +105,12 @@ export class Hill {
     this.life = new Life(w, this.resort, crowd, this.gear, most);
     this.mist = new Spray(w.sky, this.g.q.preset === 'low' ? 260 : 620, 1.15, 0.75, 0.85, 70);
     w.scene.add(this.gear.group, crowd.group, this.mist.mesh);
+    this.hall = await Hall.create(w, this.resort, this.life);
     this.g.ob.more = () => this.posts;
+    const g0 = this.g;
     this.g.ob.cars = (x, z, out) => {
       this.life.solids(x, z, out);
+      const f = g0.machines[g0.at], low = f instanceof Forklift ? f : null; for (const p of this.food) if (p.id !== this.pallets.held && Math.abs(p.x - x) + Math.abs(p.z - z) < 24) out.push(this.pallets.wall(p, low));
       const e = this.resort.s.event; // the one stuck in the snowbank
       if (e?.kind === 'tow' && this.load?.kind !== 'car' && Math.hypot(e.x - x, e.z - z) < 20) out.push({ x: e.x, z: e.z, w: 1.72, d: 3.8, rot: e.yaw ?? 1.9 });
     };
@@ -297,7 +308,7 @@ export class Hill {
     if (this.ride) this.riding(dt);
     this.step = dt;
     this.carry(dt);
-    this.haul.update(dt);
+    this.haul.update(dt); this.forks();
     this.draw(eye);
     this.blow(dt, eye);
     // ---- light towers
@@ -311,6 +322,8 @@ export class Hill {
     G.look(this.g.camera); this.life.crowd.from(this.g.camera);
     // both hands on the bar while rolling something by hand
     const me = this.g.folk.all[0]; if (me) me.pose.act = this.tow && this.g.who === me && this.tow.kind !== 'car' ? 'push' : '';
+    G.put('dock', DOCK.x, w.terrain.height(DOCK.x, 229), 228.4, 0);
+    for (const p of this.food) { const f = this.lifter; if (f && p.id === this.pallets.held) { f.body.at(this.pallets.side, f.forks - PALLET.slot + 0.004, this.pallets.ahead, this.at); this.turn.setFromAxisAngle(UP, p.yaw - f.body.heading).premultiply(f.body.q); } else rest(w.snow, p.x, p.z, p.yaw, 0.6, 0.5, 0, this.at, this.turn); G.set('pallet', this.at, this.turn); }
     const L = this.load, e = s.event, W = this.tow, P = this.at, Q = this.turn, H = this.up, hauled = (uid: string) => !!W && L?.uid === uid;
     for (const o of s.guns) {
       const T = this.haul.has(o.uid) ? this.haul.trailer : null, k = o.model as 'gun' | 'gun2', yaw = o.at ?? o.yaw;
@@ -416,6 +429,17 @@ export class Hill {
   private item(L: Load): { x: number; z: number; yaw?: number } | null { return L.kind === 'gun' ? this.resort.s.guns.find((o) => o.uid === L.uid) ?? null : L.kind === 'tower' ? this.resort.s.towers.find((o) => o.uid === L.uid) ?? null : L; }
   take(kind: 'gun' | 'tower' | 'hydrant' | FeatureKind, uid = ''): void { const p = this.g.focusOn, o = kind in FEATURE ? this.resort.s.park?.items.find((x) => x.uid === uid) ?? p : kind === 'gun' ? this.resort.s.guns.find((x) => x.uid === uid) : kind === 'tower' ? this.resort.s.towers.find((x) => x.uid === uid) : p; if (!o) return; this.load = { kind, uid, x: o.x, z: o.z, yaw: (o as Gun).at ?? (o as Gun).yaw ?? (kind === 'tower' ? this.aim(o as Tower) : 0) }; this.actWait = 0; this.stale = true; if (kind === 'gun' || kind === 'tower') this.rig2(kind === 'gun' ? ((o as Gun).model as Towed) : 'tower'); }
   private rig2(kind: Towed): void { const L = this.load!; this.tow = new Tow(kind, this.g.world.snow, L.x, L.z, L.yaw); }
+  get food(): Pallet[] { return this.resort.s.food?.pallets ?? []; }
+  /** Pallets go up and down with the forks, and the kitchen takes them in at the delivery door. */
+  private forks(): void {
+    const g = this.g, W = this.pallets, m = g.at >= 0 ? g.machines[g.at] : null, f = W.held ? this.lifter : m instanceof Forklift ? m : null;
+    if (!f || !g.machines.includes(f)) { if (W.held) { W.held = ''; this.lifter = null; } return; }
+    const was = W.held, did = W.update(f, this.food, (x, z) => g.world.snow.height(x, z)); this.lifter = W.held ? f : null;
+    if (did === 'up') g.hud.toast('Lifted. Drive it to the delivery door behind the lodge', 3);
+    if (did === 'down') { g.sound?.thump(0.3); if (this.resort.food.take(was)) { g.sound?.chime(4); g.food(); } else if (Math.hypot(f.body.p.x - DOCK.x, f.body.p.z - DOCK.z) < 9) g.hud.toast('A little closer to the delivery door', 2); }
+  }
+  /** Let go of a pallet, so nothing is left hanging when the forklift is moved by other means. */
+  dropPallet(): void { if (this.lifter) this.pallets.drop(this.lifter); this.lifter = null; }
   private readonly nudge = { x: 0, z: 0 };
   /** Things round what is being towed, looked up once a frame. */
   gather(m?: Machine): void {
@@ -431,6 +455,8 @@ export class Hill {
   private carry(dt: number): void {
     const L = this.load, g = this.g, H = this.gear.halos, R = this.resort, floor = (x: number, z: number) => g.world.snow.height(x, z);
     for (const h of H) h.hide();
+    const fork = g.at >= 0 && g.machines[g.at] instanceof Forklift;
+    if (this.pallets.held && fork) H[1].show(DOCK.x, DOCK.z, 1.5, 1.5, 0, floor); else if (fork && this.food.length) { const p = this.food[0]; H[0].show(p.x, p.z, 1.25, 1.25, 0, floor); }
     const c = this.haul.target(); if (c && !L) H[c.ready ? 1 : 0].show(c.x, c.z, 0.62, 0.62, 0, floor);
     const own = g.at >= 0 ? g.machines[g.at] : null; if (own?.blower && own.blower.spin > 0.2) { const B = own.blower, w = 0.7 + B.far / 40; if (B.flow < 15) B.aim(g.world.snow, own.body); H[0].show(B.spot.x, B.spot.z, 2.2 * w, 2.2 * w, 0, floor); }
     for (const c of R.board.s.on) { const q = c.kind === 'tower' || c.kind === 'pile' ? R.board.place(c) : null; if (q && (!L || L.kind === 'tower') && Math.hypot(q.x - g.focus.x, q.z - g.focus.z) < 160) { H[1].show(q.x, q.z, q.r, q.r, 0, floor); break; } }
@@ -480,6 +506,7 @@ export class Hill {
     const g = this.g, R = this.resort, s = R.s, p = g.who, m = g.at >= 0 ? g.machines[g.at] : null, at = g.at === -1 ? null : g.focusOn;
     if (!at) return null;
     const x = at.x, z = at.z, e = s.event, by = (a: number, b: number, r: number) => Math.hypot(a - x, b - z) < r;
+    if (this.hall.on) { const w = p ? this.hall.near(p) : ''; return w === 'door' ? { text: 'Go outside', run: () => g.goOut() } : w === 'counter' ? { text: this.resort.food.chef ? 'Food court: menu, prices and orders' : 'Food court: find a chef', run: () => g.pause('Lodge') } : null; }
     if (this.ride) return this.ride.chair < 0 ? { text: 'Step out of the line', run: () => this.off() } : { text: 'Hold to skip the ride', hold: true, run: () => { g.clock.add((((this.ride?.up ? g.world.base2! : g.world.base).line.len - this.c.d) / (this.ride?.up ? SUMMIT_LIFT.speed : LIFTMODEL[s.lift.model].speed)) * 12 / 3600); g.jumpTo(() => this.top()); } };
     if (this.load) {
       const up = this.load.kind === 'gun' ? this.haul.gunAct(this.item(this.load) as Gun) : null;
@@ -519,6 +546,7 @@ export class Hill {
     if (!p) return null;
     const ride = p.walker ? g.reachable(x, z) : -1;
     if (ride >= 0) return { text: `${g.machines[ride].kind === 'sled' ? 'Get on' : 'Get in'} the ${g.machines[ride].name.toLowerCase()}`, run: () => g.go(ride) };
+    if (p.walker && by(PORCH[0], PORCH[1], 3.2)) return { text: 'Go into the lodge', run: () => g.goIn() };
     const haul = p.walker ? this.haul.act() : null;
     if (haul) return haul;
     if (gun && p.walker) return { text: `Snow gun: ${this.gunState(gun)}`, run: () => g.gunMenu(gun) };

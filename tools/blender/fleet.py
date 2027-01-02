@@ -19,7 +19,7 @@ ink = surface('pink', '#3a2b1e', .8, 0)
 produce = surface('pgreen', '#4e7a35', .6, 0, grime=.2)
 glass = simple('glass', '#10171d', .06, 0)
 lens = simple('lens_head', '#fff1d6', .12, emit=.6); tail = simple('lens_red', '#b01810', .25)
-K = 'bus'; PARTS = {K: ((0, 0, 0), None), 'pallet': ((0, 0, 0), None)}
+K = 'bus'; PARTS = {K: ((0, 0, 0), None), 'pallet': ((0, 0, 0), None), 'dock': ((0, 0, 0), None), 'crate': ((0, 0, 0), None)}
 L0, L1, HW, R = 5.2, -5.2, 1.24, .47
 WF, WR = 2.72, -2.55
 # body: one lofted shell with a raked nose and rounded roof edges, cream above the belt line
@@ -121,11 +121,32 @@ for k, (x, z) in enumerate(((.28, Z + .345), (.30, Z + .48))):
     loft(rows, sack, Q, .004, 50, closed=True)
 text('FLOUR', .085, (.30, .24, Z + .632), (0, 0, 1), (0, 1, 0), ink, Q, .002)
 for x in (-.34, .34): tube([(x, -.50, .13), (x, -.487, Z + .65), (x, .0, Z + .66), (x, .48, Z + .655), (x, .50, .13)], .007, trim, Q, 5, .04)
+# the delivery door on the back of the lodge: it hangs on a wall at f = 0 and faces +f, with the ground at z = 0
+D = 'dock'; lamp = simple('lens_lamp_d', '#fff1d6', .2, emit=.6)
+for i in range(16): box((.136, .05, 2.5), (-1.02 + i * .136, .03, 1.35), wood if i % 3 else card2, D, bevel=.006, seg=1)
+for s in (-1, 1): box((.16, .16, 2.62), (s * .72, .08, 1.36), card2, D, bevel=.014)
+box((1.9, .20, .18), (0, .09, 2.72), card2, D, bevel=.014); box((1.28, .09, 2.36), (0, .09, 1.30), green, D, bevel=.014)
+for z in (.55, 1.25): box((1.0, .03, .5), (0, .14, z), green, D, bevel=.02)
+box((.56, .03, .5), (0, .14, 1.98), glass, D, bevel=.004)
+for s in (-1, 1): box((.05, .05, .58), (s * .30, .145, 1.98), cream, D, bevel=.006)
+for z in (1.70, 2.26): box((.66, .05, .05), (0, .145, z), cream, D, bevel=.006)
+tube([(.48, .135, 1.12), (.48, .22, 1.12), (.48, .22, 1.42), (.48, .135, 1.42)], .014, steel, D, 8, .03); box((1.2, .02, .24), (0, .145, .26), steel, D, bevel=.004)
+plate([(-1.15, .02, 3.36), (1.15, .02, 3.36), (1.15, 1.25, 2.98), (-1.15, 1.25, 2.98)], .05, green, D, .012)
+for s in (-1, 1):
+    tube([(s * .98, .06, 2.45), (s * .98, 1.08, 2.98)], .035, card2, D, 6, 0); box((.07, 1.2, .07), (s * .98, .62, 3.10), card2, D, rot=(17, 0, 0), bevel=.01)
+    for z in (.45, .75): box((.16, .14, .24), (s * 1.02, .10, z), rubber, D, bevel=.02)
+box((1.34, .05, .28), (0, .21, 2.74), cream, D, bevel=.01); text('DELIVERIES', .17, (0, .24, 2.74), (0, 1, 0), (0, 0, 1), green, D, .005, spacing=1.05)
+lathe([(.02, .10), (.05, .09), (.13, .0), (.12, .0), (.03, .06)], (.9, .22, 2.36), (0, 0, 1), trim, D, 18); lathe([(0, -.04), (.035, -.02), (.045, .01), (0, .05)], (.9, .22, 2.37), (0, 0, 1), lamp, D, 12); tube([(.9, .05, 2.44), (.9, .22, 2.52), (.9, .22, 2.46)], .013, trim, D, 6, .03)
+box((1.9, 1.5, .10), (0, .85, .03), wood, D, bevel=.01)
+# a case of food, as it stands on the kitchen shelves
+C = 'crate'
+box((.40, .32, .27), (0, 0, .135), card, C, bevel=.008); box((.404, .05, .002), (0, 0, .271), cream, C, bevel=0); box((.05, .002, .06), (0, .161, .24), cream, C, bevel=0)
+box((.16, .004, .10), (-.08, .161, .13), cream, C, bevel=0); box((.10, .005, .016), (-.09, .162, .15), ink, C, bevel=0); box((.06, .005, .012), (-.11, .162, .115), ink, C, bevel=0); box((.05, .005, .05), (.12, .161, .10), orange, C, bevel=0)
 made = assemble(PARTS)
 print('TRIS', {k: tris([v]) for k, v in made.items() if v.type == 'MESH'}, tris())
 if 'review' in A:
-    d = A[A.index('review') + 1]; made['pallet'].location = P(4.5, 4.0, 0); studio()
-    V = {'bus': ((-8.6, 9.4, 3.0), (0, .4, 1.35), 42), 'busback': ((8.0, -10.5, 3.2), (0, -.4, 1.35), 42), 'pallet': ((6.3, 6.4, 1.5), (4.5, 4.0, .42), 50)}
+    d = A[A.index('review') + 1]; made['pallet'].location = P(4.5, 4.0, 0); made['dock'].location = P(-5, 0, 0); made['crate'].location = P(-4.2, 2.2, 0); studio()
+    V = {'bus': ((-8.6, 9.4, 3.0), (0, .4, 1.35), 42), 'busback': ((8.0, -10.5, 3.2), (0, -.4, 1.35), 42), 'pallet': ((6.3, 6.4, 1.5), (4.5, 4.0, .42), 50), 'dock': ((-8.0, 5.4, 2.0), (-5, .3, 1.55), 40)}
     for v in [v for v in V if v in A] or list(V): shot(f'{d}/fleet_{v}.jpg', *V[v][:2], lens=V[v][2], samples=10)
 elif 'bake' in A:
     bake('fleet', [o for o in made.values() if o.type == 'MESH'], int(A[A.index('size') + 1]) if 'size' in A else 2048, apart=True); export('fleet')

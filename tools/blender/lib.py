@@ -561,7 +561,7 @@ def bake(name, obs, size=2048, passes=('color', 'orm', 'normal'), samples=4, mar
     b = t.nodes['Principled BSDF']
     ci = t.nodes.new('ShaderNodeTexImage'); ci.image = images.get('color')
     oi = t.nodes.new('ShaderNodeTexImage'); oi.image = images['orm']
-    ni = t.nodes.new('ShaderNodeTexImage'); ni.image = images['normal']
+    ni = t.nodes.new('ShaderNodeTexImage'); ni.image = images.get('normal')
     sp = t.nodes.new('ShaderNodeSeparateColor')
     nm = t.nodes.new('ShaderNodeNormalMap')
     if 'color' in images:
@@ -569,8 +569,9 @@ def bake(name, obs, size=2048, passes=('color', 'orm', 'normal'), samples=4, mar
     t.links.new(oi.outputs[0], sp.inputs[0])
     t.links.new(sp.outputs[1], b.inputs['Roughness'])
     t.links.new(sp.outputs[2], b.inputs['Metallic'])
-    t.links.new(ni.outputs[0], nm.inputs['Color'])
-    t.links.new(nm.outputs[0], b.inputs['Normal'])
+    if 'normal' in images:
+        t.links.new(ni.outputs[0], nm.inputs['Color'])
+        t.links.new(nm.outputs[0], b.inputs['Normal'])
     # glTF reads occlusion from a specially named group
     grp = bpy.data.node_groups.get('glTF Material Output')
     if not grp:

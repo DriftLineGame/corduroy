@@ -63,7 +63,7 @@ export const EXTRAS = {
   lot: { name: 'Bigger parking lot', buy: 26000, note: 'Paves 20 m more on the north side, with room for 40 more cars. It is more to plow, too' },
   bus: { name: 'More buses from town', buy: 42000, note: 'The bus runs twice as often and brings up to 260 more guests a day' },
   bay: { name: 'Another garage bay', buy: 18000, note: 'Shelter for one more machine' },
-  cafe: { name: 'Better lodge kitchen', buy: 34000, note: 'Guests spend more and leave happier' },
+  cafe: { name: 'Better lodge kitchen', buy: 34000, note: 'Pizza and poutine for the food court, and happier guests' },
   sign: { name: 'New trail signs', buy: 6000, note: 'Fewer lost and unhappy beginners' },
 } as const;
 export type Extra = keyof typeof EXTRAS;
