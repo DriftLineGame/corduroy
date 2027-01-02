@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { glassLook, type MachineLook } from '../render/materials';
-import { shadowStandIns } from '../render/casters';
+import { joinStandIns, shadowStandIns } from '../render/casters';
 import { BLOWERS } from '../sim/blower';
 import { SQUASH_LOADER, type Loader, type Machine } from '../sim/machines';
 import { Rams, Whip } from './rams';
@@ -56,7 +56,7 @@ export class LoaderModel implements MachineView {
   }
   static async create(id = 'blower'): Promise<LoaderModel> {
     const t = new LoaderModel((await model('loader')).scene, id);
-    await shadowStandIns(t.root, true);
+    await shadowStandIns(t.root, true);  joinStandIns(t.root);
     return t;
   }
   find(n: string): THREE.Object3D { const o = this.node.get(n); if (!o) throw new Error(`loader model has no part called ${n}`); return o; }

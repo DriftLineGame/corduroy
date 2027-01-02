@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { glassLook, type MachineLook } from '../render/materials';
-import { shadowStandIns } from '../render/casters';
+import { joinStandIns, shadowStandIns } from '../render/casters';
 import { Rider, stand } from '../game/rider';
 import type { Machine, Sled } from '../sim/machines';
 import { dress, lamps } from './snowcatmodel';
@@ -40,7 +40,7 @@ export class SledModel implements MachineView {
   }
   static async create(): Promise<SledModel> {
     const s = new SledModel((await model('sled')).scene, await Rider.create('foot', { jacketA: 0x35524a, jacketB: 0xb98a4a, pants: 0x3a3632, helmet: 0x2b3a36, lens: 0x4a3a20, boot: 0x2a2826, bootB: 0x6a4a2c }));
-    await shadowStandIns(s.root, true); await shadowStandIns(s.toboggan);
+    await shadowStandIns(s.root, true);  joinStandIns(s.root); await shadowStandIns(s.toboggan); joinStandIns(s.toboggan);
     return s;
   }
   find(n: string): THREE.Object3D {

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { glassLook, type MachineLook } from '../render/materials';
-import { shadowStandIns } from '../render/casters';
+import { joinStandIns, shadowStandIns } from '../render/casters';
 import { SQUASH_TRUCK, TRUCKS, type Machine, type Truck } from '../sim/machines';
 import { Rams, Whip } from './rams';
 import { Weathering, dress, lamps, turnBeacon, turnWiper } from './snowcatmodel';
@@ -60,7 +60,7 @@ export class TruckModel implements MachineView {
 
   static async create(id = 'truck'): Promise<TruckModel> {
     const t = new TruckModel((await model('truck')).scene, id);
-    await shadowStandIns(t.root, true);
+    await shadowStandIns(t.root, true);  joinStandIns(t.root);
     return t;
   }
 

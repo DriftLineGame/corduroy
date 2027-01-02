@@ -1,5 +1,10 @@
 # Changelog
 
+## 18.1
+
+- **Less work for the graphics chip.** Each machine's shadow is now drawn as one shape instead of up to 20, and still follows the blade, mast and wheels. In the busiest view I measured, High went from 350 draws to 281, under the limit of 300, and the picture did not change.
+- The headings on the day's report are no longer squeezed together.
+
 ## 18.0
 
 - **Design your own jumps, boxes and rails.** The new designer on the Build page sets height, length, width, flat top, landing and curve, and draws the result with a person beside it for scale. It shows how hard it is, the speed you need to land it, the snow it takes and the price.

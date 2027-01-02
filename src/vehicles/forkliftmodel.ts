@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { glassLook, type MachineLook } from '../render/materials';
-import { shadowStandIns } from '../render/casters';
+import { joinStandIns, shadowStandIns } from '../render/casters';
 import { Rider, stand } from '../game/rider';
 import { Forklift, SQUASH_LIFT, type Machine } from '../sim/machines';
 import { Rams } from './rams';
@@ -45,7 +45,7 @@ export class ForkliftModel implements MachineView {
   }
   static async create(): Promise<ForkliftModel> {
     const s = new ForkliftModel((await model('forklift')).scene, await Rider.create('foot', { jacketA: 0xc25a1c, jacketB: 0x2f3336, pants: 0x3a3632, helmet: 0xd9b23a, lens: 0x4a3a20, boot: 0x2a2826, bootB: 0x6a4a2c }));
-    await shadowStandIns(s.root, true);
+    await shadowStandIns(s.root, true);  joinStandIns(s.root);
     return s;
   }
   find(n: string): THREE.Object3D { const o = this.node.get(n); if (!o) throw new Error(`forklift model has no part called ${n}`); return o; }
