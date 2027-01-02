@@ -1,4 +1,5 @@
-import { FEATURE, PARK, isJump, shapeOf, type FeatureKind } from '../resort/park';
+import { LINES, PARK, PRESETS, isJump, shapeOf, spec } from '../resort/park';
+import { designScreen } from './designer';
 import type { Game } from '../game/game';
 import { MOST, about, type Contract } from '../resort/contracts';
 import type { Tab } from './screens';
@@ -340,11 +341,12 @@ export function buildPage(g: Game): HTMLElement {
     return [
       h('div', null, h('h2', null, 'New runs'), item('Plan a run', 'Draw it on the map from the top of the lift. You see the slope, the trees and the price before you pay', 'Draw a run', 0, () => { g.map.far = false; g.menus.push(planScreen(g)); }),
         s.peak ? item(`Plan a run on ${PEAK.name}`, 'From the top of the summit lift. It has to end at that lift, or on another run', 'Draw it', 0, () => { g.map.far = true; g.menus.push(planScreen(g)); }) : null,
-        h('h2', { style: 'margin-top:1.2rem' }, 'Terrain park'), ...(!s.park ? [quiet(`Jumps, boxes and rails on one of your runs. It brings younger guests, who want it kept in shape. ${money(PARK.buy)} to mark it out.`), ...RUNS.filter((r) => !R.trails.brush(r.id)).map((r) => item(`Park on ${r.name}`, `${Math.round(PATHS[r.id].len)} m long`, 'Mark it out', PARK.buy, () => say(R.buyPark(r.id), `Park on ${r.name}`)))] : [
-          quiet(`On ${RUNS.find((r) => r.id === s.park!.run)?.name}. ${s.park.items.length} of ${PARK.most} places used.`),
-          ...s.park.items.map((o) => { const v = shapeOf(g.world.snow, o), F = FEATURE[o.kind]; return h('div.kit', null, h('p', null, h('b', null, F.name), h('small', null, `${Math.round(v * 100)}% in shape${v < 0.7 ? isJump(o.kind) ? '. Shape it with the snowcat' : '. Walk to it and reset it' : ''}`)), h('div.acts', null, button('Take it down', () => { R.dropFeature(o.uid); g.hill.stale = true; redo(box, 'Terrain'); }, { key: o.uid, note: isJump(o.kind) ? undefined : `${money(F.buy / 2)} back` }))); }),
-          ...(Object.keys(FEATURE) as FeatureKind[]).map((k) => item(FEATURE[k].name, FEATURE[k].note, 'Place one', FEATURE[k].buy, () => { g.resume(); if (g.at !== -2) g.go(-2); g.hill.take(k); }, !!g.hill.load || s.park!.items.length >= PARK.most)),
-          s.park.items.length ? null : choice('Move it to', RUNS.filter((r) => !R.trails.brush(r.id)).map((r) => [r.id, r.name] as [string, string]), s.park.run, (v) => say(R.buyPark(v), 'Move it to'))]),
+        h('h2', { style: 'margin-top:1.2rem' }, 'Jumps and parks'), ...(!s.park ? [quiet(`Design your own jumps, boxes and rails, or start from a ready-made one, and put them on any run. They bring younger guests, who want them kept in shape.`), item('Start a park', 'Comes once, for the whole mountain. Then you can build as much as you like', 'Start it', PARK.buy, () => say(R.buyPark((R.free()[0] ?? RUNS[0]).id), 'Design something'))] : [
+          item('Design something', `Your own jump, box, rail or banked turn, or one of ${PRESETS.length} ready-made ones. From ${money(Math.min(...PRESETS.map((p) => spec(p).buy)))}`, 'Open the designer', 0, () => g.menus.push(designScreen(g)), !!g.hill.load),
+          item('Ready-made park', 'A whole line at once, from the top of a run to the bottom', 'See the lines', 0, () => g.menus.push(lineScreen(g)), s.park.items.length >= PARK.most),
+          (() => { const q = R.rough(); return q.items.length ? item('Park crew', `Shapes all ${q.items.length} unfinished things now, from the snow beside them. You can also do it yourself with the snowcat`, 'Shape everything', q.cost, () => say(R.buildAll(), 'Park crew')) : null; })(),
+          quiet(`${s.park.items.length} of ${PARK.most} places used. Contests are held on the main park run.`), choice('Main park run', R.free().map((r) => [r.id, r.name] as [string, string]), s.park.run, (v) => { R.buyPark(v); }),
+          ...s.park.items.map((o) => { const v = shapeOf(g.world.snow, o), F = spec(o); return h('div.kit', null, h('p', null, h('b', null, F.name), h('small', null, `${RUNS.find((r) => r.id === (o.run ?? s.park!.run))?.name}. ${Math.round(v * 100)}% in shape`)), h('div.acts', null, button('Change', () => g.menus.push(designScreen(g, o)), { key: `c${o.uid}` }), button('Take it down', () => { R.dropFeature(o.uid); g.hill.stale = true; redo(box, 'Design something'); }, { key: o.uid, note: isJump(o.kind) ? undefined : `${money(Math.round(F.buy / 2))} back` }))); })]),
         h('h2', { style: 'margin-top:1.2rem' }, 'Snowmaking and light'), item('Water hydrant', `Snow guns within ${HYDRANT.reach} m can use it. Carry it to its place, then press Triangle`, 'Place one', HYDRANT.buy, () => { g.resume(); if (g.at !== -2) g.go(-2); g.hill.take('hydrant'); }, !!g.hill.load),
         quiet(`Portable snow guns and light towers are in the garage. The map shows what they reach.`),
         h('h2', { style: 'margin-top:1.2rem' }, 'The base'), ...(Object.keys(EXTRAS) as Extra[]).map((id) => { const E = EXTRAS[id], n = s.extras[id] ?? 0, max = id === 'lot' || id === 'bay' ? 3 : 1; return item(E.name, n >= max ? 'Built' : `${E.note}${n ? `. You have ${n}` : ''}`, n >= max ? 'Built' : 'Build', n >= max ? 0 : E.buy, () => say(R.buy('extra', id), E.name), n >= max); })),
@@ -359,6 +361,13 @@ export function buildPage(g: Game): HTMLElement {
 
 const NAMES = ['Driftwood', 'Kelp Line', 'Heron', 'Barnacle', 'Longshore', 'Riptide', 'Sou’wester', 'Lighthouse', 'Eagle Ledge', 'Fogbound', 'Spindrift', 'Undertow'];
 /** Draw a run on the map with the stick: Cross adds a point, Square takes the last one back. */
+/** Ready-made lines: pick one and a run, and see what it costs there. */
+function lineScreen(g: Game): Screen {
+  const R = g.hill.resort; let run = R.s.park!.run; if (!R.free().some((r) => r.id === run)) run = R.free()[0]?.id ?? run;
+  const box = live(g, 'div', () => [h('h2', null, 'Ready-made parks'), quiet('Everything is marked out at once. You can move, change or take down each thing afterwards.'), choice('Run', R.free().map((r) => [r.id, r.name] as [string, string]), run, (v) => { run = v; redo(box, 'Run'); }),
+    ...LINES.map((l) => { const q = R.lineFor(l.id, run), n = q.items.length; return h('div.kit', null, h('p', null, h('b', null, l.name), h('small', null, `${l.note}. ${l.of.join(', ')}.${n < q.all ? n ? ` Only ${n} of ${q.all} fit here.` : ' There is no room for it here.' : ''}`)), h('div.acts', null, button('Mark it out', () => { const no = R.addLine(l.id, run); if (no) { g.hud.toast(no, 3.5); return; } g.hill.stale = true; g.menus.clear(); g.pause('Build'); g.hud.toast(`${l.name} is marked out`, 3); }, { key: l.id, note: n ? money(q.cost) : undefined, disabled: !n || R.cash < q.cost }))); })]);
+  return frame(g, 'Ready-made parks', h('div.two', null, box, h('div', null, h('h2', null, 'What happens next'), h('p.quiet0', null, 'Boxes and rails are ready at once. Jumps, rollers and banked turns start as marked places, and have to be shaped from real snow.'), h('p.quiet0', { style: 'margin-top:.8rem' }, 'Shape them with the snowcat: park beside one and press Triangle three times. Or pay the park crew on the Build page, and they do it right away.'), h('p.quiet0', { style: 'margin-top:.8rem' }, 'Thin snow makes half a jump. Make or push more snow there first.'))), () => g.menus.pop());
+}
 export function planScreen(g: Game): Screen {
   const R = g.hill.resort, T = R.tops()[g.map.far ? 1 : 0], C = { x: T[0], z: T[1] + 30 }, pts: [number, number][] = [[T[0] + (T[0] < 0 ? -12 : 12), T[1] - 6]];
   let width = 28, dirty = 0;

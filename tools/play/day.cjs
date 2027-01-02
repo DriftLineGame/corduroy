@@ -80,10 +80,10 @@
     const okOld = await g.ev(async () => { game.menus.clear(); game.resume(); const s = game.snapshot('3'); s.head.version = 5; s.head.day = 22; s.head.hour = 13; delete s.head.resort; delete s.blocks.gone; const m = (await import('/src/game/save.ts')).migrate(s); await game.restore(m); return [game.clock.day, game.clock.time, game.hill.resort.s.phase, game.machines.length]; }); ok('a v3 save opens with a fresh business', okOld[0] === 22 && okOld[2] === 'before' && okOld[3] === 3, okOld.join());
   }
   if (part === 'park') {
-    await snow(); await g.ev(() => { game.hill.resort.book.put(0, 'Loan', 9e4); game.pause('Build'); }); ok('a park can be marked out', await press('Mark it out')); await g.frames(3); await g.ev(() => game.menus.clear());
+    await snow(); await g.ev(() => { game.hill.resort.book.put(0, 'Loan', 9e4); game.pause('Build'); }); ok('a park can be started', await press('Start it')); await g.frames(3); await g.ev(() => game.menus.clear());
     const at = (m) => g.ev(async (m) => { const p = (await import('/src/world/layout.ts')).PATHS.green; let i = 0; while (p.s[i] < m) i++; return [p.x[i], p.z[i], Math.atan2(p.x[i + 4] - p.x[i], p.z[i + 4] - p.z[i])]; }, m);
     const place = async (name, m, back) => {
-      await g.ev(() => game.pause('Build')); await g.ev((n) => { const b = [...document.querySelectorAll('.kit')].find((e) => e.querySelector('b')?.textContent === n && /Place one/.test(e.textContent)); b?.querySelector('[data-f]').click(); }, name); await wait(() => game.at === -2 && !game.swap);
+      await g.ev(async (n) => { const D = (await import('/src/resort/park.ts')).PRESETS.find((q) => q.name === n); game.setOut({ ...D, d: { ...D.d } }); }, name); await wait(() => game.at === -2 && !game.swap && !!game.hill.load);
       const [x, z, a] = await at(m); await g.ev(([x, z, a, back]) => { const w = game.folk.all[0]; w.sim.place(x - Math.sin(a) * back, z - Math.cos(a) * back, a); w.settle(); }, [x, z, a, back]); await g.frames(30); const t = await prompt(); await g.tap('triangle'); await g.frames(8); return t;
     };
     const j = await place('Small jump', 120, 4.9); ok('carried a jump there', /Put the small jump/.test(j), j); const b = await place('Box', 160, 4.4); ok('and a box', /box/.test(b), b); const r = await place('Kinked rail', 205, 7.4); ok('and a rail', /rail/.test(r), r);

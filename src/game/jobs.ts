@@ -129,7 +129,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'park', title: 'Build a terrain park', machine: 'any', extra: true,
-    how: [[['options'], 'Mark out a park on the Build page, then place jumps, boxes and rails'], [['triangle'], 'Beside a jump in the snowcat: shape it out of the snow around it']],
+    how: [[['options'], 'On the Build page: start a park, then open the designer or pick a ready-made park'], [['triangle'], 'Beside a jump in the snowcat: shape it out of the snow around it. The park crew can do it for you']],
     done: (f) => f.park >= 3, line: (f) => `Things to ride in the park: ${f.park} of 3 in shape`,
   },
   {

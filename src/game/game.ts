@@ -1,4 +1,4 @@
-import { shapeOf } from '../resort/park';
+import { FEATURE, shapeOf, type Design } from '../resort/park';
 import * as THREE from 'three/webgpu';
 import { door, gap, REACH } from './hop';
 import { Btn, Input } from '../input/input';
@@ -699,6 +699,13 @@ export class Game {
     for (let i = 0; i < 16; i++) this.spray.emit(this.tmp.set(x + (Math.random() - 0.5) * 3, y + 0.2, z + (Math.random() - 0.5) * 3), (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.35, 0.22, 1.3);
   }
 
+  /** Carry a new design, on foot, starting where there is room for it on a run. */
+  setOut(D: Design): void {
+    const put = () => { const p = this.folk.all[0], q = this.hill.room(D, p.sim.p.x, p.sim.p.z, p.sim.facing); if (q) { p.sim.place(q.x, q.z, q.yaw); p.settle(); this.moved(); } this.hill.take(D.kind, '', D); };
+    if (this.at === -2 && !this.hill.hall.on) return this.jumpTo(put);
+    this.go(-2); const s = this.swap; if (!s) return; const first = s.then; s.then = () => { first?.(); this.outside(); put(); this.timeJumped(); };
+  }
+
   // ------------------------------------------------------------------ summer
   private summer: { t: number } | null = null;
   /** Fifteen seconds of melting, sun and turning years, then December 1 again. */
@@ -1378,7 +1385,7 @@ export class Game {
     if (L?.kind === 'car') return e?.paid ? 'Pull the van to the parking lot' : 'Pull the car to the parking lot';
     const J = this.job, m0 = this.me;
     if (L?.kind === 'tower' && J?.kind === 'tower') return `${about(J).title}: ${R.board.state(J).say}`;
-    if (L) return L.kind === 'gun' ? 'Yellow shows where the snow lands. It needs a hydrant inside the blue ring' : L.kind === 'hydrant' ? 'The blue ring is as far as its hoses reach' : 'The yellow ring is how far the light reaches';
+    if (L) return L.kind === 'gun' ? 'Yellow shows where the snow lands. It needs a hydrant inside the blue ring' : L.kind === 'hydrant' ? 'The blue ring is as far as its hoses reach' : L.kind === 'tower' ? 'The yellow ring is how far the light reaches' : L.kind in FEATURE ? 'Carry it to its place. Blue fits, yellow does not' : '';
     if (e?.kind === 'rescue') return `Someone is hurt on ${RUNS.find((r) => r.id === e.run)?.name}. Reach them on skis or the snowmobile, ${left} minutes left`;
     if (R.s.lift.fault && R.onHill) return 'The lift has stopped. Walk to the lower station and look';
     if (e?.kind === 'tow') return `A car is stuck on the access road. Tow it with the truck, ${left} minutes left`;

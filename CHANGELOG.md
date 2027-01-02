@@ -1,5 +1,15 @@
 # Changelog
 
+## 18.0
+
+- **Design your own jumps, boxes and rails.** The new designer on the Build page sets height, length, width, flat top, landing and curve, and draws the result with a person beside it for scale. It shows how hard it is, the speed you need to land it, the snow it takes and the price.
+- **16 ready-made designs** to start from: rollers, tabletops, kickers, banked turns, wide boxes, rainbow boxes, down rails and more. You can keep 12 of your own.
+- **Ready-made parks.** Pick First park, Rail garden, Jump line or Slopestyle, and the whole line is marked out down a run at once.
+- **Much cheaper.** Starting a park costs $1,500, down from $12,000. A small jump is $220, down from $900, and a flat rail is $400, down from $2,800.
+- **Build on any run,** not only one. What already stands can be changed, moved or taken down.
+- **See it before you build it.** A blue outline shows the finished shape while you carry a jump, and while you shape it from the snowcat.
+- **The park crew** can shape everything at once for $60 each.
+
 ## 17.0
 
 - **Go into the lodge.** Walk up the front steps and press Triangle. Inside is a timber hall with a fireplace, tables, a food court and a store room. Guests line up, order, sit down and eat.

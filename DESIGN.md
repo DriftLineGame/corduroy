@@ -13,7 +13,7 @@ Chunks 4 to 10 and both expansions (the terrain park and the second mountain) ar
 v12.1 to v13.0 answer that test: tippy trucks, walking in and out of machines, thicker plowing, jump shaping, in-game help, a trailer, new lift models, a roped line and a ticket booth. v13.1 to v13.5 answer the next one: soft snow spray again, a snowmobile for every mountain, one-button machine swapping, less graphics work and a clean blade edge. v13.6 fixes a fault that stopped the game after a long time grooming, and is the public build.
 v13.7 to v14.1 (live) bring proper towing, no detail popping in, lifelike and varied guests, rare wild weather, and nothing sinking into the snow.
 v15.0 is the overnight build and the public one. Its plan, log and critique scores are in `NIGHT-PLAN.md`, and its pictures in `docs/night-build`.
-**v15.1 to v17.0 answer the owner's v15.0 test and are on the branch, not public yet**: smooth snow, grip, new people, falls, opening hours, weather that fits the temperature, more money, a bus, a bigger lot, new machines, and a lodge with a food court. Pictures are in `docs/v16`.
+**v15.1 to v18.0 answer the owner's v15.0 test and are on the branch, not public yet**: smooth snow, grip, new people, falls, opening hours, weather that fits the temperature, more money, a bus, a bigger lot, new machines, a lodge with a food court, and a designer for jumps and parks. Pictures are in `docs/v16`.
 
 ## 3D tools and asset sources (checked in this environment)
 
@@ -91,6 +91,7 @@ Models face +Z, and their +X is the machine's **left**.
 - **Balance** was set with `npm run winters`, 50 winters a level with a sensible automatic player. On Normal the first winter ended with about $80,000 to $190,000 and no hill lost. On Hard 2 hills of 10 went under in the first winter. Doing nothing loses money on Normal and Hard.
 - **Skiing is a side activity**: its jobs are all marked extra.
 - **The second mountain** (`PEAK` in `layout.ts`) is always in the terrain. Buying it cuts its runs and makes a second `BaseArea` with only a lift.
+- **Designs** (`park.ts`): everything in a park is a kind plus its measures (`Dims`), and `spec()` works out the rest: price, snow, height along the way, how hard it is. `PRESETS` are ready-made designs and `LINES` whole parks. `fit` keeps any design inside what the 2 m snow grid can hold, and is run on every loaded save. `render/built.ts` makes the steel for any size and the see-through outline of a pile. `ui/designer.ts` is the screen. Features saved before v18 have no measures and keep their old shape.
 - **The terrain park** (`park.ts`): a jump is only a marked place, and `shapeOf` compares the snow that is really there with the shape it should be. `shape` moves snow from beside it and makes none. Skiers leave the snow when the ground curves away faster than they fall (`free` and `reach` in `skier.ts`).
 - **Parked machines** are drawn as one merged copy a few steps away (`shell.ts`). Nine machines in one view went from 592 draw calls to 235.
 - **Bake loose things apart.** Models that share one file stand on the same spot, and shaded each other black until `bake(..., apart=True)`.
@@ -140,6 +141,7 @@ Models face +Z, and their +X is the machine's **left**.
 | `node tools/play/ride.cjs OUT foot`, `ski`, `air`, `save` or `sound` | Walking, skiing and riding by controller; jumps, falls and cameras; saves and switching; how each kind of snow sounds |
 | `node tools/play/poses.cjs OUT "name|skier|{lean:.5}"` | Close-ups of any pose, on the look-test page |
 | `npm run winters -- normal 1 5 3` | Plays whole winters automatically: level, first seed, hills, winters each. Prints money, guests and stars |
+| `node tools/play/lodge.cjs OUT inside` or `pallet`, `node tools/play/park.cjs OUT design`, `change` or `line` | The food court and the forklift job; designing, placing, shaping and skiing a park |
 | `node tools/play/day.cjs open`, `crew`, `year`, `peak` or `park` | Running the hill by controller: snowmaking, opening, guests, faults, crew, garage, seasons, the second mountain, the park |
 | `node tools/play/haul.cjs OUT load` or `tow` | The trailer: hitch, load, tow, save, unload, and the help page |
 | `node tools/play/guests.cjs OUT base` or `top` | Guests buy tickets, walk the line and sit down; seat height; pictures of both ends of the lift |

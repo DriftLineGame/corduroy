@@ -1,5 +1,5 @@
 import type { Game } from '../game/game';
-import { FEATURE, isJump, shapeOf } from '../resort/park';
+import { FEATURE, isJump, shapeOf, spec } from '../resort/park';
 import { h } from './dom';
 import { glyph, type Glyph } from './icons';
 import { button } from './menu';
@@ -8,14 +8,14 @@ type Step = [Glyph[], string];
 interface Topic { id: string; title: string; about: string; steps: Step[]; tips?: string[] }
 
 export const TOPICS: Topic[] = [
-  { id: 'jumps', title: 'Building and shaping jumps', about: 'A jump is made of the real snow around it. The four orange poles only mark where it goes.',
+  { id: 'jumps', title: 'Building and shaping jumps', about: 'A jump is made of the real snow around it. The orange poles only mark where it goes, and a blue outline shows the shape it should get.',
     steps: [
-      [['options'], 'On the Build page, mark out a terrain park on a cleared run. Then pick a jump and carry it to its place'],
-      [['triangle'], 'Put it down. The ring is blue where it can stand and yellow where it cannot'],
+      [['options'], 'On the Build page, start a park and open the designer. Pick a ready-made jump or set your own sizes, then place it on a run'],
+      [['triangle'], 'Put it down. The ring is blue where it fits and yellow where it does not'],
       [[], 'Drive the snowcat up beside the jump and stop'],
       [['triangle'], 'Shape it. The prompt shows how finished it is. Three presses take most jumps to 100%'],
     ],
-    tips: ['Each press takes about 7 minutes and uses the snow within about 12 metres of the jump.', 'If it stops short of 100%, there is too little snow beside it. Push more there with the blade, or make some with a snow gun.', 'You can also build it by hand: push snow between the poles with the blade. The percentage follows whatever is really there.', 'Riders wear a jump down. From 80% it counts for a contest, and under 35% nobody enjoys it.', 'Boxes and rails need no snow. Walk to one and press Triangle to reset it.'] },
+    tips: ['In a hurry? The park crew on the Build page shapes everything at once for a small fee.', 'Each press takes about 7 minutes and uses the snow within about 12 metres of the jump.', 'If it stops short of 100%, there is too little snow beside it. Push more there with the blade, or make some with a snow gun.', 'You can also build it by hand: push snow between the poles with the blade. The percentage follows whatever is really there.', 'Riders wear a jump down. From 80% it counts for a contest, and under 35% nobody enjoys it.', 'Boxes and rails need no snow. Walk to one and press Triangle to reset it.'] },
   { id: 'groom', title: 'Grooming a run', about: 'Good corduroy is cold snow, tilled once, slowly, in straight stripes.',
     steps: [[['square'], 'Blade down. It levels the bumps in front'], [['cross'], 'Tiller on. It leaves the stripes'], [['r2'], 'Drive straight at an easy pace. The line under the grade tells you what to fix'], [['r3'], 'The tiller view shows your last stripe, so you can overlap it a little']],
     tips: ['Snow warmer than about 1 °C grooms badly. Night and early morning are best.', 'Groom just before opening. New snow and guests both cover your work.'] },
@@ -69,7 +69,7 @@ export function helpPage(g: Game, first?: string): HTMLElement {
     box.replaceChildren(
       h('div', null, h('h2', null, 'Help'), h('div.list', { style: 'padding-left:.95rem' }, ...TOPICS.map((q) => button(q.title, () => { at = q.id; draw(q.id); }, { key: q.id, first: q.id === at, note: q.id === at ? 'Showing' : undefined })))),
       h('div.help', null, h('h2', null, t.title), h('p', null, t.about), h('ol', null, ...t.steps.map(([gl, text]) => h('li', null, ...gl.map((x) => glyph(x)), h('span', null, text)))),
-        ...(jumps.length ? [h('h3', null, 'Your jumps now'), ...jumps.map((o) => h('p', null, `${FEATURE[o.kind].name}: ${Math.round(shapeOf(g.world.snow, o) * 100)}% in shape`))] : []),
+        ...(jumps.length ? [h('h3', null, 'Your jumps now'), ...jumps.map((o) => h('p', null, `${spec(o).name}: ${Math.round(shapeOf(g.world.snow, o) * 100)}% in shape`))] : []),
         ...(t.tips ? [h('h3', null, 'Good to know'), h('ul', null, ...t.tips.map((x) => h('li', null, x)))] : [])));
     if (focus) g.menus.refocus(focus);
   };

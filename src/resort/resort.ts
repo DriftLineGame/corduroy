@@ -9,7 +9,7 @@ import { SUMMIT_LIFT, CLEARING, DIFFICULTY, EXTRAS, FOOD, FUEL_PRICE, GRANT, GUN
 import { choose, descend, feel, rate, write, type Guest, type OpenRun, type Review, type Scene } from './guests';
 import { Ledger, type Heading, type Sums } from './ledger';
 import { Paving } from './lot';
-import { FEATURE, PARK, isJump, parkFun, placeFor, shape, shapeOf, wearPark, type FeatureKind, type Park } from './park';
+import { LINES, PARK, fit, isJump, parkFun, placeFor, placeLine, shape, shapeOf, spec, wearPark, type Design, type Dims, type Feature, type FeatureKind, type Park } from './park';
 import { rng, roll } from './rng';
 import { SnowSky, traffic } from './snowsky';
 import { MIN_DEPTH, MIN_GAP, type Condition, type Light, type Trails } from './trails';
@@ -59,7 +59,7 @@ interface State {
   /** The food court in the lodge. */ food?: Kitchen;
   /** Free Play: everything costs nothing and arrives at once. The sky can be held, and the clock stopped. */
   free?: boolean; /** It began with the larger purse, or has been given the difference. */ grant?: boolean; sky?: Sky; still?: boolean;
-  park?: Park; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; trailer: TrailerState; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
+  park?: Park; /** Designs the player saved. */ designs?: Design[]; jobs: Job[]; plan: PlanRow[]; planOn: boolean; next: number; hired: string[]; event: Happening | null; quiet: number; goals: Goal[]; picks: Goal[]; insured: boolean; history: Season[]; reports: DayReport[]; fell: number; bestDay: [number, number]; total: number; radio: { t: number; text: string }[]; lost: string[]; photo?: string; last?: WinterType; own: RunDef[]; trailer: TrailerState; /** The second mountain is yours. */ peak?: boolean; ignored: number; dayFell: number; starsAm: number;
 }
 export interface Offer { run: string; name: string; ok: boolean; can: boolean; why: string; c: Condition }
 export interface Forecast { ok: string }
@@ -450,7 +450,7 @@ export class Resort {
   }
   private list(ids: string[], O?: Offer[]): OpenRun[] {
     const L = this.lights(), was = this.open;
-    return ids.map((id) => { const r = RUNS.find((x) => x.id === id)!; return { id, name: r.name, rating: ratingOf(r), len: PATHS[id].len, c: O?.find((o) => o.run === id)?.c ?? this.trails.condition(id, L), riders: was.find((x) => x.id === id)?.riders ?? 0, peak: r.peak, fun: this.s.park?.run === id ? this.fun : 0 }; });
+    return ids.map((id) => { const r = RUNS.find((x) => x.id === id)!; return { id, name: r.name, rating: ratingOf(r), len: PATHS[id].len, c: O?.find((o) => o.run === id)?.c ?? this.trails.condition(id, L), riders: was.find((x) => x.id === id)?.riders ?? 0, peak: r.peak, fun: this.funs[id] ?? 0 }; });
   }
   private refresh(ids: string[], O?: Offer[]): void { this.open = this.list(ids, O); this.look = 1; }
   /** It is too windy for the lift on the second mountain. */
@@ -540,7 +540,7 @@ export class Resort {
     for (const g of this.guests) if (g.t === -9) this.leave(g, S); else stay.push(g);
     this.guests = stay;
   }
-  private wearRuns(): void { for (const id in this.slid) { if (this.slid[id] && this.trails.scores.list(id)) traffic(this.snow, this.trails.scores.list(id), this.slid[id], this.now.temp); if (this.slid[id] && this.s.park?.run === id) { wearPark(this.snow, this.s.park, this.slid[id] * 0.16); this.fun = parkFun(this.snow, this.s.park); } this.slid[id] = 0; } }
+  private wearRuns(): void { for (const id in this.slid) { if (this.slid[id] && this.trails.scores.list(id)) traffic(this.snow, this.trails.scores.list(id), this.slid[id], this.now.temp); if (this.slid[id] && this.funs[id] !== undefined) { wearPark(this.snow, this.s.park!, this.slid[id] * 0.16, id); this.rank(); } this.slid[id] = 0; } }
 
   /** What the place itself is worth to a guest, before the day begins. */
   base(): number {
@@ -748,7 +748,7 @@ export class Resort {
     const g = this.snow, m = this.s.rigs.find((x) => x.uid === j.rig);
     const at = (p: { x: Float64Array; z: Float64Array; n: number }) => { if (!m) return; const u = b * 3 % 2, f = u > 1 ? 2 - u : u, i = Math.min(p.n - 1, Math.round(f * (p.n - 1))); m.x = p.x[i]; m.z = p.z[i]; };
     if (j.task === 'groom') { this.trails.groom(j.target, a, b, j.quality); at(PATHS[j.target]); }
-    if (j.task === 'park') { const I = this.s.park?.items ?? []; for (let i = Math.floor(a * I.length + 1e-6); i < Math.floor(b * I.length + 1e-6); i++) { shape(g, I[i], j.quality); if (m) { m.x = I[i].x; m.z = I[i].z; } } this.fun = this.s.park ? parkFun(g, this.s.park) : 0; }
+    if (j.task === 'park') { const I = this.s.park?.items ?? []; for (let i = Math.floor(a * I.length + 1e-6); i < Math.floor(b * I.length + 1e-6); i++) { shape(g, I[i], j.quality); if (m) { m.x = I[i].x; m.z = I[i].z; } } this.rank(); }
     if (j.task === 'spread') { this.spread(j.target, b); at(PATHS[j.target]); }
     if (j.task === 'plow') { const L = this.lot, i0 = Math.floor(a * L.length), i1 = Math.ceil(b * L.length); let kg = 0; for (let i = i0; i < i1; i++) { const k = L[i], d = g.depth[k]; if (d > 0.05) { kg += (d - 0.04) * g.density[k] * CELL * CELL; g.depth[k] = 0.04; g.touch(k); } } if (kg > 0) this.bank(kg); if (m) { const k = L[Math.min(L.length - 1, i1)]; m.x = (k % N) * CELL - HALF; m.z = Math.floor(k / N) * CELL - HALF; } }
     if (j.task === 'clear') { const T = this.trails.standing(j.target), left = Math.ceil(T.length * (1 - (b - a) / Math.max(1e-6, 1 - a))), ids = T.slice(0, T.length - left); for (const i of ids) this.trails.cut(i); if (ids.length) { this.onCut?.(ids); if (m) { m.x = this.trails.forest.x[ids[ids.length - 1]]; m.z = this.trails.forest.z[ids[ids.length - 1]]; } } }
@@ -859,25 +859,61 @@ export class Resort {
   // ------------------------------------------------------------------ terrain park
   /** How good the park is right now, from the real shape of everything in it. */
   fun = 0;
+  /** The same, for each run that has something on it. */
+  funs: Record<string, number> = {};
+  private rank(): void { const p = this.s.park; this.fun = p ? parkFun(this.snow, p) : 0; this.funs = {}; if (p) for (const o of p.items) { const r = o.run ?? p.run; this.funs[r] ??= parkFun(this.snow, p, r); } }
+  /** Runs that are clear of trees, where things can be built. */
+  free(): RunDef[] { return RUNS.filter((r) => !this.trails.brush(r.id)); }
+  /** Start a park, or make another run its main one. Contests are held there. */
   buyPark(run: string): string {
     const s = this.s, r = RUNS.find((x) => x.id === run);
     if (!r) return 'Pick a run';
-    if (s.park) { if (s.park.items.length) return 'Take the jumps and rails down first'; s.park.run = run; this.tell(`The park is on ${r.name} now`); return ''; }
+    if (s.park) { for (const o of s.park.items) o.run ??= s.park.run; s.park.run = run; this.tell(`${r.name} is the main park run now`); return ''; }
     const no = this.spend('Building', PARK.buy); if (no) return no;
-    s.park = { run, items: [] }; this.tell(`The park is marked out on ${r.name}. Add jumps, boxes and rails`, true); return '';
+    s.park = { run, items: [] }; this.tell(`The park crew is ready. ${r.name} is the main park run. Add jumps, boxes and rails`, true); return '';
   }
-  addFeature(kind: FeatureKind, x: number, z: number): string {
-    const p = this.s.park; if (!p) return 'Mark out a park first';
+  addFeature(what: FeatureKind | { kind: FeatureKind; d?: Dims; name?: string }, x: number, z: number): string {
+    const p = this.s.park; if (!p) return 'Start a park first';
     if (p.items.length >= PARK.most) return `A park holds ${PARK.most} things`;
-    const q = placeFor(p, kind, x, z); if (q.why) return q.why;
-    const no = this.spend('Building', FEATURE[kind].buy); if (no) return no;
-    p.items.push({ uid: `f${this.s.next++}`, kind, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, yaw: q.yaw, set: 1 });
-    this.fun = parkFun(this.snow, p); return '';
+    const D = typeof what === 'string' ? { kind: what } : what, q = placeFor(p, D, x, z, '', this.free()); if (q.why) return q.why;
+    const no = this.spend('Building', spec(D).buy); if (no) return no;
+    p.items.push({ uid: `f${this.s.next++}`, kind: D.kind, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, yaw: q.yaw, set: 1, run: q.run, ...(D.d ? { d: { ...D.d }, name: D.name } : {}) });
+    this.rank(); return '';
   }
-  moveFeature(uid: string, x: number, z: number): string { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone'; const q = placeFor(p, o.kind, x, z, uid); if (q.why) return q.why; o.x = x; o.z = z; o.yaw = q.yaw; o.set = Math.min(o.set, 0.95); return ''; }
+  /** What a whole line would cost here, and how much of it fits. */
+  lineFor(id: string, run: string): { items: Feature[]; cost: number; all: number } { const L = LINES.find((l) => l.id === id)!, R = this.free().find((r) => r.id === run), p = this.s.park, items = R && p ? placeLine(p, R, L.of).slice(0, PARK.most - p.items.length) : []; return { items, cost: items.reduce((a, o) => a + spec(o).buy, 0), all: L.of.length }; }
+  addLine(id: string, run: string): string {
+    const p = this.s.park; if (!p) return 'Start a park first';
+    const { items, cost } = this.lineFor(id, run); if (!items.length) return 'There is no room for it on that run';
+    const no = this.spend('Building', cost); if (no) return no;
+    for (const o of items) p.items.push({ ...o, d: { ...o.d! }, uid: `f${this.s.next++}` });
+    this.rank(); this.tell(`${LINES.find((l) => l.id === id)!.name}: ${items.length} things are marked out on ${RUNS.find((r) => r.id === run)!.name}`); return '';
+  }
+  /** Change something that already stands. A dearer design costs the difference. */
+  editFeature(uid: string, D: Design): string {
+    const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone';
+    const q = placeFor(p, D, o.x, o.z, uid, this.free()); if (q.why) return q.why;
+    const more = spec(D).buy - spec(o).buy, no = more > 0 ? this.spend('Building', more) : ''; if (no) return no;
+    o.kind = D.kind; o.d = { ...D.d }; o.name = D.name; o.set = 1; this.rank(); return '';
+  }
+  moveFeature(uid: string, x: number, z: number): string { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone'; const q = placeFor(p, o, x, z, uid, this.free()); if (q.why) return q.why; o.x = x; o.z = z; o.yaw = q.yaw; o.run = q.run; o.set = Math.min(o.set, 0.95); this.rank(); return ''; }
   /** Half its price comes back for steel; a jump is only snow. */
-  dropFeature(uid: string): void { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return; p.items = p.items.filter((q) => q !== o); if (!isJump(o.kind)) this.pay('Sales', Math.round(FEATURE[o.kind].buy / 2)); this.fun = parkFun(this.snow, p); }
-  reshape(uid: string, by = 1): string { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone'; const f = shape(this.snow, o, by); this.fun = parkFun(this.snow, p); return f < 0.9 ? `There is too little snow beside it to go past ${Math.round(shapeOf(this.snow, o) * 100)}%. Push more here with the blade, or make some` : ''; }
+  dropFeature(uid: string): void { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return; p.items = p.items.filter((q) => q !== o); if (!isJump(o.kind)) this.pay('Sales', Math.round(spec(o).buy / 2)); this.rank(); }
+  /** Things that are not in shape yet, and what the park crew asks to finish them all. */
+  rough(): { items: Feature[]; cost: number } { const items = (this.s.park?.items ?? []).filter((o) => shapeOf(this.snow, o) < 0.93); return { items, cost: items.length * PARK.build }; }
+  /** The park crew shapes everything at once. They use the snow that is there, like you would. */
+  buildAll(): string {
+    const { items, cost } = this.rough(); if (!items.length) return 'Everything is in shape';
+    const no = this.spend('Crew jobs', cost); if (no) return no;
+    // one jump may take a little snow from the next, so go round until all of them stand
+    const all = this.s.park!.items; for (let n = 0; n < 4; n++) for (const o of all) for (let i = 0; i < 3 && shapeOf(this.snow, o) < 0.97; i++) shape(this.snow, o);
+    const short = items.filter((o) => shapeOf(this.snow, o) < 0.9).length; this.rank();
+    return short ? `${short} of ${items.length} need more snow near them before they can be finished` : '';
+  }
+  /** Keep a design for later. Returns why not, if it cannot be kept. */
+  saveDesign(D: Design): string { const L = (this.s.designs ??= []), at = L.findIndex((q) => q.name === D.name); if (at < 0 && L.length >= PARK.saved) return `You can keep ${PARK.saved} designs. Delete one first`; const o = { name: D.name, kind: D.kind, d: { ...D.d } }; if (at < 0) L.push(o); else L[at] = o; return ''; }
+  dropDesign(name: string): void { this.s.designs = this.s.designs?.filter((q) => q.name !== name); }
+  reshape(uid: string, by = 1): string { const p = this.s.park, o = p?.items.find((q) => q.uid === uid); if (!p || !o) return 'It is gone'; const f = shape(this.snow, o, by); this.rank(); return f < 0.9 ? `There is too little snow beside it to go past ${Math.round(shapeOf(this.snow, o) * 100)}%. Push more here with the blade, or make some` : ''; }
 
   buyPeak(): string {
     const s = this.s;
@@ -1016,7 +1052,8 @@ export class Resort {
     this.sky.reset(); this.sky.soaked = d.soaked ?? 0;
     this.today = { ...this.today, ...d.today }; this.slid = d.slid ?? {}; this.queue = d.queue ?? 0;
     this.guests = (d.guests ?? []).map((g: any) => ({ ...g, felt: new Map(g.felt) }));
-    this.fun = s.park ? parkFun(this.snow, s.park) : 0;
+    for (const o of s.park?.items ?? []) if (o.d) o.d = fit(o.kind, o.d); s.designs = s.designs?.map((q) => ({ ...q, d: fit(q.kind, q.d) }));
+    this.rank();
     this.open = []; this.ready = []; this.last = []; if (d.open?.length) this.refresh(d.open.filter((id: string) => PATHS[id]));
     if (d.ready?.length) this.ready = this.list(d.ready.filter((id: string) => PATHS[id]));
     if (!s.rigs.some((m) => m.uid === FORKLIFT.uid)) { const m = giftLift(); for (const [x, z] of [[m.x, m.z], [-22, 226], [-24, 220], [-8, 220]]) if (!s.rigs.some((o) => Math.hypot(o.x - x, o.z - z) < 4)) { m.x = x; m.z = z; break; } s.rigs.push(m); }

@@ -357,3 +357,5 @@ button.job { cursor: pointer; }
 .stock .item, .dish .item { min-width: 0; padding: .32rem .3rem; text-align: center; justify-content: center; } .dish.off > div, .dish.off output { opacity: .5; }
 .larder div { display: grid; grid-template-columns: 11rem 1fr 6.5rem; gap: .8rem; align-items: center; padding: .16rem 0; } .larder i { height: .5rem; border-radius: .25rem; background: rgba(255, 255, 255, .1); overflow: hidden; }
 .larder i b { display: block; height: 100%; background: var(--lamp); } .larder i b.low { background: #e0664a; } .larder small { color: var(--mist); text-align: right; }
+.design { width: 100%; height: auto; border-radius: .7rem; display: block; margin-bottom: .8rem; }
+.designer .row { padding-block: .12rem; }

@@ -1,4 +1,4 @@
-import { FEATURE, deckAt, isJump } from '../resort/park';
+import { deckAt, isJump, spec } from '../resort/park';
 import * as THREE from 'three/webgpu';
 import { CELL, HALF, N, PATHS, PEAK, ROAD_PATH, RUNS, nearest, ratingOf, type Path as RunPath } from '../world/layout';
 import { GAUGE, ropeAt } from '../world/liftline';
@@ -362,12 +362,13 @@ export class Life {
   /** Riders slide along boxes and rails, and fly a little off jumps that are in shape. */
   private hop(o: One): number {
     const P = this.r.s.park;
-    if (!P || o.run !== P.run || o.state !== 'ski') return 0;
+    if (!P || o.state !== 'ski') return 0;
     for (const q of P.items) {
-      const F = FEATURE[q.kind], a = Math.sin(q.yaw), b = Math.cos(q.yaw), dx = o.x - q.x, dz = o.z - q.z, s = dx * a + dz * b, w = Math.abs(dx * b - dz * a), fly = isJump(q.kind) ? 9 : 0;
-      if (s < -F.up - 1 || s > F.down + 1 + fly) continue;
+      if ((q.run ?? P.run) !== o.run) continue;
+      const F = spec(q), a = Math.sin(q.yaw), b = Math.cos(q.yaw), dx = o.x - q.x, dz = o.z - q.z, s = dx * a + dz * b, w = Math.abs(dx * b - dz * a), fly = !isJump(q.kind) ? 0 : q.kind === 'bank' || q.kind === 'roller' ? 0.01 : 9 + F.top;
+      if (s < -F.up - 1 || s > (fly ? fly : F.down) + 1) continue;
       const g = this.w.snow;
-      if (!fly) { if (w > F.wide / 2 + 0.5) continue; const l = (F.up + F.down) / 2, y0 = g.height(q.x - a * l, q.z - b * l), y1 = g.height(q.x + a * l, q.z + b * l), t = clamp((s + l) / (2 * l), 0, 1), edge = Math.min(1, s + F.up + 1, F.down + 1 - s); return Math.max(0, (y0 + (y1 - y0) * t + deckAt(q.kind, t) - g.height(o.x, o.z)) * edge); }
+      if (!fly) { if (w > F.wide / 2 + 0.5) continue; const l = (F.up + F.down) / 2, y0 = g.height(q.x - a * l, q.z - b * l), y1 = g.height(q.x + a * l, q.z + b * l), t = clamp((s + l) / (2 * l), 0, 1), edge = Math.min(1, s + F.up + 1, F.down + 1 - s); return Math.max(0, (y0 + (y1 - y0) * t + deckAt(F, t) - g.height(o.x, o.z)) * edge); }
       if (w > F.wide / 2 || s < 0 || s > fly || o.v < 5) continue;
       const u = s / fly, y0 = g.height(q.x, q.z), y1 = g.height(q.x + a * fly, q.z + b * fly);
       return Math.max(0, y0 + (y1 - y0) * u + 2.6 * u * (1 - u) - g.height(o.x, o.z));
