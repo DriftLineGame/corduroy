@@ -59,6 +59,6 @@ describe('opening or staying closed', () => {
     expect(R.today.guests).toBeGreaterThan(0); expect(R.today.held).toBeGreaterThan(2); expect(R.s.stars).toBeLessThan(s); expect(R.book.balanced).toBe(true); expect(R.today.notes.join()).toMatch(/paid back/);
   });
   it('ice keeps the lift still until someone knocks it off', () => {
-    const { R, d } = on('ice'); Object.assign(R.weather.days[d], { t: -2, to: 9 }); R.until(d * 24 + 9.5); expect(R.s.lift.hold).toBe(true); expect(R.holdText).toMatch(/ice/); R.deice(); R.until(d * 24 + 10.5); expect(R.s.lift.hold).toBe(false);
+    const { R, d } = on('ice'); Object.assign(R.weather.days[d], { t: -0.3, to: 9 }); R.until(d * 24 + 9.5); expect(R.s.lift.hold).toBe(true); expect(R.holdText).toMatch(/ice/); R.deice(); R.until(d * 24 + 10.5); expect(R.s.lift.hold).toBe(false);
   });
 });

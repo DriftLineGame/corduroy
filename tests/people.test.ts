@@ -6,12 +6,12 @@ const fresh = (): Look => ({ mask: 0, pattern: 0, size: 1, wide: 1, head: 1, kid
 describe('what people wear', () => {
   const all = Array.from({ length: 1000 }, (_, i) => outfit((i + 0.5) / 1000, fresh())), has = (l: Look, ...p: (typeof PARTS)[number][]) => (l.mask & parts(...p)) !== 0;
   it('is the same every time you see them', () => { for (const s of [0.1, 0.5, 0.913]) expect(outfit(s, fresh())).toEqual(outfit(s, fresh())); });
-  it('covers every head once, and every pair of eyes once', () => {
-    for (const l of all) { expect(has(l, 'helmet', 'beanie', 'hair')).toBe(true); expect(has(l, 'helmet') && has(l, 'beanie', 'hair')).toBe(false); expect(has(l, 'goggles')).toBe(!has(l, 'shades')); expect(has(l, 'goggles')).toBe(has(l, 'helmet')); }
+  it('gives everyone one thing on the head and goggles, so nobody has a bare face', () => {
+    for (const l of all) { expect(has(l, 'helmet') !== has(l, 'beanie')).toBe(true); expect(has(l, 'goggles')).toBe(true); expect(has(l, 'hair', 'shades')).toBe(false); }
   });
   it('differs from one person to the next', () => {
     expect(new Set(all.slice(0, 100).map((l) => `${l.mask},${l.pattern}`)).size).toBeGreaterThan(55);
-    for (const p of ['helmet', 'beanie', 'pom', 'braids', 'scarf', 'pack', 'coat'] as const) { const n = all.filter((l) => has(l, p)).length; expect(n).toBeGreaterThan(40); expect(n).toBeLessThan(800); }
+    for (const p of ['helmet', 'beanie', 'pom', 'braids', 'pack', 'coat'] as const) { const n = all.filter((l) => has(l, p)).length; expect(n).toBeGreaterThan(40); expect(n).toBeLessThan(800); }
   });
   it('has children, who are smaller, with bigger heads, and wear helmets', () => {
     const kids = all.filter((l) => l.kid); expect(kids.length).toBeGreaterThan(60); expect(kids.length).toBeLessThan(220);

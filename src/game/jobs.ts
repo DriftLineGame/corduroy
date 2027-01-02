@@ -15,9 +15,11 @@ export interface Facts {
   streak: number;
   groomed: number; grade: string; lot: number;
   /** The business. A gun is running, the season has started, guests ever, days reported, crew ever used, something rented. */
+  /** First and last chair, as the clock shows them. */ opens?: string; shuts?: string;
   gun: boolean; season: boolean; guests: number; reports: number; crew: boolean; rented: boolean;
   /** Runs without trees on them, how far the best overgrown run is cleared, evening skiing, what is owed, and the rating. */
   runs: number; clearing: number; evening: boolean; loan: number; stars: number; /** Things in the park that are in shape. */ park: number; peak: boolean; /** Something is on the trailer behind a truck. */ hauled: boolean;
+  /** The kitchen: somebody runs it, food has been brought, a pallet waits outside, and it is on the forks. */ chef: boolean; brought: boolean; pallet: boolean; lifted: boolean;
 }
 export interface Job {
   id: string; title: string;
@@ -77,13 +79,23 @@ export const JOBS: Job[] = [
   },
   {
     id: 'day', title: 'Finish your first open day', machine: 'any',
-    how: [[[], 'Guests arrive at 9:00 and leave at 15:30. Then you get a report with money and reviews']],
-    done: (f) => f.guests > 0 && f.reports > 0, line: (f) => (f.guests ? 'Look after your guests until 15:30' : 'The first guests arrive at 9:00'),
+    how: [[[], 'Guests line up before the first chair at 9:00, and leave after the last one at 15:30. You can move both on the Runs page. Then you get a report with money and reviews']],
+    done: (f) => f.guests > 0 && f.reports > 0, line: (f) => (f.guests ? `Look after your guests until ${f.shuts ?? '15:30'}` : `The first chair leaves at ${f.opens ?? '9:00'}`),
   },
   {
     id: 'crew', title: 'Give someone a job', machine: 'any',
     how: [[['options'], 'On the Crew page, pick a job, a machine and a person. The night plan repeats it every evening']],
     done: (f) => f.crew, line: () => 'Hire someone on the Crew page',
+  },
+  {
+    id: 'chef', title: 'Hire a chef for the food court', machine: 'any',
+    how: [[['options'], 'On the Lodge page. Then order the food on the list the chef sends. It is the same page you get at the counter inside the lodge']],
+    done: (f) => f.chef, line: () => 'Hire a chef on the Lodge page, or at the counter in the lodge',
+  },
+  {
+    id: 'food', title: 'Bring the food to the lodge', machine: 'any',
+    how: [[[], 'Order the chef’s list. A pallet is set down beside the garage path the next morning at 7:00'], [['r1'], 'Swap to the forklift and drive up to the pallet with the forks all the way down'], [['cross'], 'Lift it, drive round behind the lodge and lower it at the delivery door']],
+    done: (f) => f.brought, line: (f) => (f.pallet ? (f.machine === 'forklift' ? (f.lifted ? 'Set the pallet down at the delivery door behind the lodge' : 'Drive the forks under the pallet, then lift it') : 'A pallet of food is outside. Swap to the forklift') : 'Order the food on the chef’s list. A pallet comes the next morning'),
   },
   {
     id: 'rent', title: 'Rent a machine', machine: 'any',
@@ -112,12 +124,12 @@ export const JOBS: Job[] = [
   },
   {
     id: 'evening', title: 'Open for night skiing', machine: 'any', extra: true,
-    how: [[[], 'Light a run from top to bottom with towers, then turn on evening skiing on the Runs page']],
+    how: [[[], 'Light a run from top to bottom with towers, then turn on Night for that run on the Runs page']],
     done: (f) => f.evening, line: () => 'Light a run with towers and open in the evening',
   },
   {
     id: 'park', title: 'Build a terrain park', machine: 'any', extra: true,
-    how: [[['options'], 'Mark out a park on the Build page, then place jumps, boxes and rails'], [['triangle'], 'Beside a jump in the snowcat: shape it out of the snow around it']],
+    how: [[['options'], 'On the Build page: start a park, then open the designer or pick a ready-made park'], [['triangle'], 'Beside a jump in the snowcat: shape it out of the snow around it. The park crew can do it for you']],
     done: (f) => f.park >= 3, line: (f) => `Things to ride in the park: ${f.park} of 3 in shape`,
   },
   {

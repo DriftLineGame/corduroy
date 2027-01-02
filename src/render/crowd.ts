@@ -4,7 +4,7 @@ import { model } from './assets';
 import { lean } from './casters';
 import { PARTS, Rider, parts, piece, stand, type Act, type Part, type Pose, type RiderKind } from '../game/rider';
 
-const { Fn, attribute, cameraViewMatrix, clamp, cos, float, fract, fwidth, hash, int, ivec2, mix, mx_noise_float, normalize, sin, smoothstep, textureLoad, uniformArray, varying, vec3, vec4, vertexIndex } = TSL;
+const { Fn, attribute, cameraViewMatrix, clamp, cos, float, fwidth, hash, int, ivec2, mix, mx_noise_float, normalize, sin, smoothstep, textureLoad, uniformArray, varying, vec3, vec4, vertexIndex } = TSL;
 
 /** Frames in one full stride, left and right. */
 export const STRIDE = 12;
@@ -13,7 +13,7 @@ const gait = (k: string) => Array.from({ length: STRIDE }, (_, i) => `${k}${i}`)
 export const POSES: Record<RiderKind, string[]> = {
   ski: ['glide', 'left', 'right', 'wedge', 'stand', 'chair', 'tuck', 'look', 'lie', 'back', 'lean'],
   board: ['glide', 'left', 'right', 'wedge', 'stand', 'chair', 'tuck', 'look', 'back', 'lean'],
-  foot: [...gait('w'), ...gait('s'), ...gait('b'), 'stand', 'look', 'lie', 'skis', 'board', 'phone', 'sip', 'drink', 'pockets', 'wave', 'wave2', 'talk', 'talk2', 'hips', 'cold'],
+  foot: [...gait('w'), ...gait('s'), ...gait('b'), 'stand', 'look', 'lie', 'skis', 'board', 'phone', 'sip', 'drink', 'pockets', 'wave', 'wave2', 'talk', 'talk2', 'hips', 'cold', 'table', 'table2', 'table3', 'cup', 'cup2'],
 };
 const ACTS: Record<string, [Act, number]> = { skis: ['skis', 2], board: ['board', 2], phone: ['phone', 3], sip: ['sip', 0], drink: ['sip', 1.57], pockets: ['pockets', 2], wave: ['wave', 1.57], wave2: ['wave', -1.57], talk: ['talk', 0.5], talk2: ['talk', 3.4], hips: ['hips', 5], cold: ['cold', 1] };
 const shape = (kind: RiderKind, name: string): Pose => {
@@ -25,6 +25,8 @@ const shape = (kind: RiderKind, name: string): Pose => {
   if (name === 'right') return S({ lean: kind === 'board' ? 0.5 : 0.52, crouch: 0.42, twist: 0.2 });
   if (name === 'wedge') return S(kind === 'board' ? { lean: -0.3, crouch: 0.4 } : { wedge: 0.9, crouch: 0.3 });
   if (name === 'chair') return S({ sit: 1, time: 2 });
+  if (name.startsWith('table')) return S({ sit: 4, look: name === 'table2' ? 0.55 : name === 'table3' ? -0.5 : 0.05 });
+  if (name.startsWith('cup')) return S({ sit: 4, act: 'sip', time: name === 'cup' ? 0.08 : 1, look: 0.1 });
   if (name === 'tuck') return S({ tuck: 0.8, crouch: 0.6 });
   if (name === 'lie') return S({ fallen: 0.35, crouch: 0.1 });
   if (name === 'look') return S({ look: 0.9, crouch: kind === 'foot' ? 0.03 : 0.2, time: 5 });
@@ -37,29 +39,31 @@ const JACKETS = [0x1f6480, 0x96382f, 0x3f7a4c, 0xd08a1e, 0x4a3f78, 0xc9c3b4, 0x2
 const TRIMS = [0xd9a433, 0x2b3642, 0xe2ded2, 0x17191c, 0xc9641f, 0x6d8a9c, 0xb8371f, 0x3f8f86, 0xe7b7c2];
 const PANTS = [0x262b33, 0x857557, 0x3a3f36, 0x51463c, 0x1c2f44, 0x6a2f2a, 0x17181b, 0x6f7a80, 0xb9ae98, 0x7c2b3f];
 const HATS = [0xe4e1da, 0x2c3036, 0xb8371f, 0x28566e, 0xd6a93c, 0x5d7a52, 0x17191c, 0x9a5b8c, 0xd9742f];
-const SKIN = [0xe0b08f, 0xd09a76, 0xb98568, 0x9a6a4a, 0x74492f, 0x4f3122];
+/** Neck warmers, worn up over the nose. */
+const WARMERS = [0x2c3a48, 0x1d2228, 0x7d2f2a, 0xe4e0d6, 0x3f6f6a, 0x2f6f8f, 0x5a4a72, 0x8fa9b5];
 const HAIR = [0x2a1c14, 0x17120f, 0x5a3a22, 0xa87a42, 0x8a4322, 0xc9a66a, 0x8d8a86];
 const GEAR = [0xb8371f, 0x1f4f7a, 0xe0b23a, 0x23262d, 0x2f8f6a, 0xe8e4da, 0x7a3f8a, 0xe06a3a];
 const LENS = [0xc9641f, 0x2f6f8f, 0x3a3326, 0x8a5fa0, 0x6f8f3a];
 const REST = [0xb98568, 0, 0, 0, 0x15171a, 0x24262a, 0, 0xc9641f, 0x17191c, 0x33373d, 0x4a4038, 0xa9adb1, 0xb8371f, 0xe8e4da, 0x141517, 0x1a1b1d, 0, 0, 0, 0xe6e3db];
 /** Every colour in one list, because a graphics chip allows only a few lists in one shader. */
-const LISTS = [REST, JACKETS, TRIMS, PANTS, HATS, SKIN, HAIR, GEAR, LENS], START = LISTS.map((_, i) => LISTS.slice(0, i).reduce((n, l) => n + l.length, 0)), ALL = LISTS.flat().map((c) => new THREE.Color(c));
+const LISTS = [REST, JACKETS, TRIMS, PANTS, HATS, WARMERS, HAIR, GEAR, LENS], START = LISTS.map((_, i) => LISTS.slice(0, i).reduce((n, l) => n + l.length, 0)), ALL = LISTS.flat().map((c) => new THREE.Color(c));
 /** Lift and ticket staff all wear the same. */
 const CREW = { jacket: 0xb3261e, trim: 0xf0ece2, pants: 0x1d2126 };
 
 const roll = (seed: number, k: number) => { const x = Math.sin(seed * 917.3 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 /** Seeds past this are staff. */
 export const STAFF = 1;
+/** And past this they work in the kitchen, in a plain hat. */
+export const COOK = 2;
 export interface Look { mask: number; pattern: number; size: number; wide: number; head: number; kid: boolean }
 /** What someone wears, worked out from one number, so it stays the same all day. */
 export function outfit(seed: number, out: Look): Look {
   const crew = seed >= STAFF, r = (k: number) => roll(seed, k), kid = (out.kid = !crew && r(1) < 0.13), h = r(2), add = (...p: Part[]) => { out.mask |= parts(...p); };
   out.mask = 1; out.size = kid ? 0.66 + r(3) * 0.17 : 0.90 + r(3) * 0.13; out.wide = kid ? 1.05 : 0.93 + r(4) * 0.19; out.head = kid ? 1.24 : 1 + (1 - out.size) * 0.4; out.pattern = crew ? 2 : Math.floor(r(5) * 9);
-  if (!crew && (kid || h < 0.62)) add('helmet', 'goggles'); else if (h < 0.94 || crew) { add('beanie', 'shades', 'hair'); if (r(6) < 0.45) add('pom'); } else add('hair', 'shades');
-  if (r(7) < 0.3) add('braids');
-  if (r(8) < 0.38) add('scarf');
-  if (!kid && r(9) < 0.24) add('pack');
-  if (!kid && r(10) < 0.2) add('coat');
+  if (seed >= COOK) add('beanie', 'goggles'); else if (!crew && (kid || h < 0.62)) add('helmet', 'goggles'); else { add('beanie', 'goggles'); if (r(6) < 0.5) add('pom'); }
+  if (r(7) < 0.36) add('braids');
+  if (!crew && !kid && r(9) < 0.32) add('pack');
+  if (!kid && seed < COOK && r(10) < 0.27) add('coat');
   return out;
 }
 
@@ -122,14 +126,14 @@ class Troop {
     const col = (c: number) => { const q = new THREE.Color(c); return vec3(q.r, q.g, q.b); };
     const jacket = crew.select(col(CREW.jacket), pick(JACKETS, 1)), trim = crew.select(col(CREW.trim), pick(TRIMS, 2)), pants = crew.select(col(CREW.pants), pick(PANTS, 3));
     let c: any = all.element(slot);
-    for (const [k, v] of [[0, pick(SKIN, 7)], [1, jacket], [2, trim], [3, pants], [6, pick(HATS, 4)], [7, pick(LENS, 8)], [12, pick(GEAR, 5)], [13, pick(TRIMS, 6)], [16, pick(HAIR, 9)], [17, pick(JACKETS, 10)], [18, pick(GEAR, 11)]] as [number, any][]) c = is(k).select(v, c);
+    for (const [k, v] of [[0, pick(WARMERS, 7)], [1, jacket], [2, trim], [3, pants], [6, pick(HATS, 4)], [7, pick(LENS, 8)], [12, pick(GEAR, 5)], [13, pick(TRIMS, 6)], [16, pick(HAIR, 9)], [17, pick(JACKETS, 10)], [18, pick(GEAR, 11)]] as [number, any][]) c = is(k).select(v, c);
     const base = varying(c), other = varying(is(3).select(pants.mul(0.55), trim)), up = varying(pick(JACKETS, 12)), P = varying(attribute('position', 'vec3')), pat = varying(C.w), cloth = varying(is(1).select(float(1), is(2).select(float(2), float(0)))), shade = varying(S.x), gloss = varying(is(7).select(float(0.1), is(6).select(float(0.36), is(12).select(float(0.3), is(11).select(float(0.35), float(0.72))))));
     s.colorNode = Fn(() => {
       const n = pat.add(0.5).floor(), body = P.x.abs().lessThan(0.215), edge = (v: any, w = 0) => { const f = fwidth(v).max(0.0008); return smoothstep(f.negate(), f, v.sub(w)); };
       const band = (v: any, a: number, b2: number) => edge(v, a).mul(edge(v, b2).oneMinus());
       const on1 = cloth.greaterThan(0.5).and(cloth.lessThan(1.5)), on2 = cloth.greaterThan(1.5), o = vec3(base).toVar();
-      const zig = fract(P.x.mul(9)).sub(0.5).abs().mul(0.09).add(P.y);
-      const k1 = n.equal(1).select(band(P.y, 1.10, 1.17), n.equal(3).select(edge(P.y, 1.06).oneMinus(), n.equal(4).select(body.select(float(0), float(1)), n.equal(5).select(body.select(edge(P.y.add(P.x.mul(0.55)), 1.12), float(0)), n.equal(6).select(body.select(band(zig, 1.07, 1.11).add(band(zig, 1.15, 1.17)), float(0)), n.equal(7).select(edge(mx_noise_float(P.mul(11)), 0.12), float(0)))))));
+      const zig = P.x.abs().mul(-0.42).add(P.y);
+      const k1 = n.equal(1).select(band(P.y, 1.10, 1.17), n.equal(3).select(edge(P.y, 1.06).oneMinus(), n.equal(4).select(body.select(float(0), float(1)), n.equal(5).select(body.select(edge(P.y.add(P.x.mul(0.55)), 1.12), float(0)), n.equal(6).select(body.select(band(zig, 1.03, 1.08).add(band(zig, 1.11, 1.13)), float(0)), n.equal(7).select(edge(mx_noise_float(P.mul(11)), 0.12), float(0)))))));
       o.assign(on1.select(mix(o, vec3(other), k1), o));
       // some jackets are one colour all over, and some add a third
       const whole = n.equal(0).or(n.equal(7)).or(n.equal(8));

@@ -1,5 +1,85 @@
 # Changelog
 
+## 18.1
+
+- **Less work for the graphics chip.** Each machine's shadow is now drawn as one shape instead of up to 20, and still follows the blade, mast and wheels. In the busiest view I measured, High went from 350 draws to 281, under the limit of 300, and the picture did not change.
+- The headings on the day's report are no longer squeezed together.
+
+## 18.0
+
+- **Design your own jumps, boxes and rails.** The new designer on the Build page sets height, length, width, flat top, landing and curve, and draws the result with a person beside it for scale. It shows how hard it is, the speed you need to land it, the snow it takes and the price.
+- **16 ready-made designs** to start from: rollers, tabletops, kickers, banked turns, wide boxes, rainbow boxes, down rails and more. You can keep 12 of your own.
+- **Ready-made parks.** Pick First park, Rail garden, Jump line or Slopestyle, and the whole line is marked out down a run at once.
+- **Much cheaper.** Starting a park costs $1,500, down from $12,000. A small jump is $220, down from $900, and a flat rail is $400, down from $2,800.
+- **Build on any run,** not only one. What already stands can be changed, moved or taken down.
+- **See it before you build it.** A blue outline shows the finished shape while you carry a jump, and while you shape it from the snowcat.
+- **The park crew** can shape everything at once for $60 each.
+
+## 17.0
+
+- **Go into the lodge.** Walk up the front steps and press Triangle. Inside is a timber hall with a fireplace, tables, a food court and a store room. Guests line up, order, sit down and eat.
+- **Run the food court.** On the new Lodge page of the tablet, hire one of three chefs, choose what is on the menu and set every price. The board over the counter shows today's menu. Guests buy less, and grumble, when prices are too high.
+- **The weekly food order.** When the week ends, the chef sends you a list of exactly what the kitchen needs. Order it as it is or change it. Food is used up as guests eat.
+- **Bring in the pallet.** The next morning a pallet stands beside the lodge. Pick it up with the forklift and set it down at the delivery door behind the lodge.
+- **Every world has a forklift now,** including the ones you already have.
+- Long lines on the screen no longer leave one word alone on the last line.
+
+## 16.0
+
+- **Quad with a plow.** Small, quick and nimble. It fits between parked cars and round the buildings, where the trucks cannot go. Buy or rent it in the garage, take it on the trailer, or let your crew plow with it.
+- **Big rotary blower.** A third bigger than the loader, with more than twice the appetite. It clears deep snow down to the pavement and throws it up to 32 m.
+- **You control the spray of both blowers.** Left and right turn the chute. Up and down set how far it throws. A yellow ring shows where the snow will land, and the real snow piles up there, so you can clear the lot and feed a thin run in one go.
+- **Forklift.** It steers with its back wheels, and its mast lifts 2.4 m.
+- The quad, forklift and big blower each have their own engine sound.
+
+## 15.9
+
+- **Guests arrive by bus and by car.** Nobody appears out of nowhere any more. A resort bus comes up the road, stops beside the lot and lets people off at its doors. Others get out of the cars they came in. They walk to the tickets from there, and go home the same way.
+- The bus keeps to its lane, slows for corners, waits for cars and for you, and is as solid as it looks. If the road is buried or you block it for long, people walk up instead.
+- Cars coming and going now keep to their own side of the road.
+
+## 15.8
+
+- **The parking lot can grow three times.** Each step paves real ground on the north side: trees come down, the slope is leveled, the map changes, and 30 to 40 more cars fit. It is more to plow, too, and plowing jobs and prices count the new part.
+
+## 15.7
+
+- **More money to start with.** New worlds begin with $250,000 on Normal, $350,000 on Relaxed and $180,000 on Hard. Every world you already have gets a grant of $200,000, once, when you load it.
+- Terrain park features last longer under traffic. Guests who give a middling review now name whatever they felt most, good or bad, so a good park gets mentioned.
+
+## 15.6
+
+- **Weather and temperature always agree.** At -1 °C and colder it snows, never rains. Just below freezing, an ice storm is now called freezing rain. The forecast follows the same rule.
+
+## 15.5
+
+- **Open and close each run, by day and at night.** The Runs page has a Day and a Night switch for every run. A change counts right away: nobody new skis a closed run, and nobody writes a review about it. If you close everything, guests go home, and those who had just come get their money back.
+- **You set the hours.** Choose when the first and last chair leave, and when night skiing starts and ends. Guests arrive early and line up, and the lift only takes them from the first chair to the last.
+- If every run is shut while people are on the lift, they ride back down instead of skiing anyway.
+- A run can stay shut by day and open at night.
+
+## 15.4
+
+- **Falls look like falls.** A slow fall tips you onto your uphill hip. A fast one rolls you over once or twice. You slide to a stop with your skis below you, get your knees under you and stand up across the hill. Arms, hips and helmet stay on top of the snow the whole time.
+- The screen says why you fell, such as "Caught an edge" or "Landed sideways".
+
+## 15.3
+
+- **People are rebuilt.** Everyone wears a helmet or hat that fits, big goggles and a neck warmer over the nose, so nobody has a bare, staring face. Jackets and trousers are closed at every end, so you can't see into them, and padded gloves reach over the sleeves.
+- **Looking down in first person** shows a whole jacket, sleeves and gloves instead of a torn collar.
+- Guests wear the same clothes in many more colors, with hats, pom-poms, braids, packs and long coats.
+
+## 15.2
+
+- **Machines dig in instead of sliding.** When the snowcat or a truck starts to slip sideways, it shoves up snow beside its tracks or tires, moves a little, then catches. Across a 25 degree slope the snowcat used to slip 23 m; now it is about 30 cm. Ice still slides.
+- Opening rush allows 10 more seconds for each medal but bronze, because the truck no longer drifts sideways under an angled plow.
+
+## 15.1
+
+- **Snow is smooth up close again.** Banks and ruts are rounded instead of showing flat facets and the lines of the grid.
+- **No more see-through snow.** Piles taller than 3 m could be left out of the picture, and snow beside a deep pile could look like bare ground.
+- Thin snow that a track or tire has packed no longer looks bare. Driving packs snow; it never takes it away.
+
 ## 15.0
 
 The overnight build. Old saves still load.

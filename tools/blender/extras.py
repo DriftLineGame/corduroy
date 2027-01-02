@@ -87,13 +87,15 @@ for KIND, out in (('skier', 'extra_ski'), ('boarder', 'extra_board')):
     def edge(f, s, b):
         """How far down something on the head reaches: front, side, back, degrees from the crown."""
         return lambda th: math.radians(s + (f - s) * max(0, math.cos(th)) ** 1.5 + (b - s) * max(0, -math.cos(th)) ** 1.2)
-    be = edge(70, 103, 112)
+    be = edge(80, 104, 114)
 
     def beanie(u, v):
-        th = u * 2 * math.pi; ph = max(.001, v * be(th)); k = .010 + .010 * (1 - ss(0, .5, v)); cuff = .008 * ss(.66, .69, v)
-        return shell(k + cuff + .0011 * math.sin(th * 14) * ss(.1, .4, v), th, ph)
-    sheet('beanie', beanie, 42, 15, True, 'helmet', 'beanie', 'head', -.006)
-    sheet('cuff', lambda u, v: shell(.0205 + .0016 * math.sin(u * 2 * math.pi * 14), u * 2 * math.pi, be(u * 2 * math.pi) * (.70 + .30 * v)), 42, 3, True, 'jacketB', 'beanie', 'head', .003)
+        th = u * 2 * math.pi; ph = max(.001, v * be(th)); k = .010 + .002 * max(0, math.cos(th)) + .010 * (1 - ss(0, .55, v)) + .004 * ss(-.2, -1, math.cos(th)) * ss(.2, .5, v)
+        return shell(k + .0014 * math.sin(th * 26) * ss(.06, .3, v), th, ph)
+    sheet('beanie', beanie, 104, 15, True, 'helmet', 'beanie', 'head', -.004)
+    def cuff(u, v):
+        th = u * 2 * math.pi; r = .0125 + .003 * max(0, math.cos(th)) + .0055 * math.sin(math.pi * (.08 + .84 * v)) ** .5 + .0014 * math.sin(th * 26); return shell(r, th, be(th) * (.72 + .285 * v))
+    sheet('cuff', cuff, 104, 7, True, 'jacketB', 'beanie', 'head', .0)
     top = shell(.020, 0, 0)
     sheet('pom', lambda u, v: top + Vector((math.sin(math.pi * v) * math.cos(2 * math.pi * u), math.sin(math.pi * v) * math.sin(2 * math.pi * u), math.cos(math.pi * v) + .7)) * (.030 + .003 * math.sin(u * 44 + v * 9) * math.sin(math.pi * v)), 18, 9, True, 'jacketB', 'pom', 'head')
     he = edge(58, 84, 128)
@@ -107,7 +109,7 @@ for KIND, out in (('skier', 'extra_ski'), ('boarder', 'extra_board')):
     def shades(u, v):
         a = (u * 2 - 1); b = (v * 2 - 1); n = 3; k = 1 / max(1e-6, (abs(a) ** n + abs(b) ** n) ** (1 / n)) if (a or b) else 1; m = max(abs(a), abs(b)); a, b = a * k * m, b * k * m
         an = a * .86; drop = .012 * max(0, 1 - abs(a) * 5) * (1 if b < 0 else 0)
-        return Vector((math.sin(an) * .090 * hs, HC.y - .016 - math.cos(an) * .094 * hs - .004 * (1 - b * b), zs + b * .023 + drop))
+        return Vector((math.sin(an) * .092 * hs, HC.y - .016 - math.cos(an) * .108 * hs - .004 * (1 - b * b), zs + .004 + b * .027 + drop))
     sheet('lens', shades, 25, 7, False, 'lens', 'shades', 'head', .0025)
     rim = [shades(.5 + .5 * math.cos(t) / max(abs(math.cos(t)), abs(math.sin(t))), .5 + .5 * math.sin(t) / max(abs(math.cos(t)), abs(math.sin(t)))) + Vector((0, -.001, 0)) for t in [math.pi * i / 16 for i in range(17)]]
     tube('rim', rim, .0032, 'frame', 'shades', 'head', 5)
@@ -120,10 +122,11 @@ for KIND, out in (('skier', 'extra_ski'), ('boarder', 'extra_board')):
         tube('braid', pts, lambda t: (.0155 + .0035 * math.sin(t * 34)) * (1 - .45 * ss(.8, 1, t)), 'hair', 'braids', lambda p: {'head': 1 - ss(HC.z - .22, HC.z - .11, p.z) * 0 - ss(0, 1, (HC.z - .11 - p.z) / .12), 'chest': ss(0, 1, (HC.z - .11 - p.z) / .12)}, 7)
 
     def scarf(u, v):
-        a = 2 * math.pi * u; c = math.cos(a); up = (.052 if c > 0 else .075) + .0 * v
-        z = HC.z - .190 + v * (.190 - (.046 + .036 * ss(.5, -.6, c))); bul = math.sin(math.pi * v)
-        return Vector((math.sin(a) * (.082 + .010 * (1 - v)) * hs, HC.y + .010 - c * (.100 + .006 * bul) * hs - (.010 * c if c > 0 else 0), z + .004 * math.sin(a * 5 + v * 7)))
-    sheet('scarf', scarf, 30, 8, True, 'scarf', 'scarf', lambda p: {'head': ss(HC.z - .19, HC.z - .12, p.z), 'neck': 1 - ss(HC.z - .19, HC.z - .12, p.z)}, .006)
+        a = 2 * math.pi * u; c = math.cos(a); w = v + .05 * math.sin(a * 2 + .6)
+        z = HC.z - .176 + v * (.088 + .012 * max(0, -c)) - .022 * max(0, c) * (1 - v) * 1.2
+        roll = abs(math.sin(math.pi * (w * 2.6 + .12))) ** .7; r = .010 + .011 * roll - .010 * ss(.86, 1, v) - .012 * ss(.10, 0, v)
+        return Vector((math.sin(a) * (.079 + r) * hs, HC.y + .014 - c * (.082 + .012 * max(0, c) * v + r) * hs, z))
+    sheet('scarf', scarf, 40, 15, True, 'scarf', 'scarf', lambda p: {'head': .6 * ss(HC.z - .15, HC.z - .09, p.z), 'neck': 1 - .6 * ss(HC.z - .15, HC.z - .09, p.z)}, -.004)
 
     # ------------------------------------------------------------ body
     def back(x, z, d=1):
@@ -148,9 +151,13 @@ for KIND, out in (('skier', 'extra_ski'), ('boarder', 'extra_board')):
         fs = [(i * 4 + k, i * 4 + k + 1, i * 4 + k + 5, i * 4 + k + 4) for i in range(14) for k in range(3)]
         put('strap', vs, fs, 'dark', 'pack', 'chest')
 
+    def hull(a, z):
+        d = Vector((math.sin(a), -math.cos(a), 0)); h = cloth.ray_cast(Vector((0, 0, z)) + d * .6, -d); return (h[0] - Vector((0, 0, z))).length if h[0] else .2
+    base = [hull(2 * math.pi * i / 40, .80 * kz + LZ) for i in range(40)]; base = [(base[i - 1] + 2 * base[i] + base[(i + 1) % 40]) / 4 for i in range(40)]
+
     def coat(u, v):
-        a = 2 * math.pi * u; c, s = math.cos(a), math.sin(a); z = (.90 - .29 * v) * kz + LZ
-        return Vector((s * (.195 + .050 * v) * kx, -.004 - c * (.150 + .045 * v) + .0, z)) * 1 + Vector((s, -c, 0)) * (.005 * math.sin(a * 7 + 1) * v)
+        a = 2 * math.pi * u; z = (.86 - .27 * v) * kz + LZ; r = base[round(u * 40) % 40] + .007 + .022 * v + .005 * math.sin(a * 7 + 1) * v
+        return Vector((math.sin(a) * r, -math.cos(a) * r, z))
     def legs(p):
         k = .62 * ss(.80, .62, p.z - LZ); q = ss(-.07, .07, p.x); return {'hips': 1 - k, 'thigh.L': k * q, 'thigh.R': k * (1 - q)}
     sheet('coat', coat, 40, 8, True, 'jacketA', 'coat', legs, .006)

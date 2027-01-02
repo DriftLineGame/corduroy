@@ -14,7 +14,7 @@ export interface Challenge {
 }
 export const CHALLENGES: Challenge[] = [
   { id: 'strip', name: 'First tracks', use: 'cat', task: 'Groom 90% of a 120 m strip at first light', how: 'Turn the tiller on, keep to a walking pace, and let each pass just touch the last one', hour: 7.9, sky: 'clear', temp: -9, times: [150, 200, 280] },
-  { id: 'lot', name: 'Opening rush', use: 'truck', task: 'Clear 85% of the marked corner of the lot', how: 'Angle the plow and push each lane past the flags, not into the next lane', hour: 7.4, sky: 'flurries', temp: -5, times: [180, 230, 320] },
+  { id: 'lot', name: 'Opening rush', use: 'truck', task: 'Clear 85% of the marked corner of the lot', how: 'Angle the plow and push each lane past the flags, not into the next lane', hour: 7.4, sky: 'flurries', temp: -5, times: [190, 240, 320] },
   { id: 'climb', name: 'Milk run', use: 'sled', task: 'Ride through every gate to the top of Lantern', how: 'Hold R2 and look two gates ahead. A missed gate adds 3 seconds', hour: 15.3, sky: 'clear', temp: -7, times: [72, 88, 115] },
   { id: 'drift', name: 'Cut through', use: 'blower', task: 'Clear 90% of the drift on the access road', how: 'Lower the head, turn the blower on, aim the chute off the road and go slowly', hour: 9.4, sky: 'cloudy', temp: -8, times: [150, 200, 280] },
   { id: 'bay', name: 'Back it in', use: 'truck', task: 'Back the trailer into the bay between the flags and stop', how: 'Turn the wheel the wrong way first: steer left to send the trailer right', hour: 12.5, sky: 'clear', temp: -4, times: [40, 60, 100] },

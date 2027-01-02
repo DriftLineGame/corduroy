@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
-import { shadowStandIns } from '../render/casters';
+import { joinStandIns, shadowStandIns } from '../render/casters';
 import { machineMaterial, type MachineLook } from '../render/materials';
 import type { Trailer } from '../sim/trailer';
 
@@ -25,7 +25,7 @@ export class TrailerModel {
     t.root.add(body);
     t.ramp = body.getObjectByName('ramp')!;
     t.bar = take('hitch'); t.bar.position.set(0, 0, 0);
-    await shadowStandIns(t.root);
+    await shadowStandIns(t.root);  joinStandIns(t.root);
     return t;
   }
   private material(m: THREE.MeshStandardMaterial): THREE.Material {

@@ -59,7 +59,17 @@ export const PEAK = {
       pts: [[-652, -682], [-692, -652], [-706, -604], [-676, -558], [-614, -526], [-540, -500], [-455, -474], [-380, -447], [-308, -416], [-235, -384], [-168, -344]] },
   ] as RunDef[],
 };
-export const LOT = { x: 96, z: 252, w: 66, d: 38 };
+export interface Box { x: number; z: number; w: number; d: number }
+export const LOT: Box = { x: 96, z: 252, w: 66, d: 38 };
+/** Ground north of the lot that can be paved, nearest first. The last is narrower, to stay clear of Saltwind. */
+export const ANNEX: readonly Box[] = [{ x: 96, z: 223, w: 66, d: 20 }, { x: 96, z: 203, w: 66, d: 20 }, { x: 103, z: 183.5, w: 52, d: 19 }];
+/** Every part of the parking lot there is now. Kept up to date by the resort. */
+export const LOTS: Box[] = [LOT];
+/** Metres outside the parking lot, or less than nothing on it. */
+export const lotGap = (x: number, z: number): number => { let d = 1e9; for (const b of LOTS) d = Math.min(d, Math.max(Math.abs(x - b.x) - b.w / 2, Math.abs(z - b.z) - b.d / 2)); return d; };
+/** Where the lot ends, to the north. */
+export const lotTop = (): number => Math.min(...LOTS.map((b) => b.z - b.d / 2));
+export const lotArea = (): number => LOTS.reduce((n, b) => n + b.w * b.d, 0);
 export const GARAGE = { x: 28, z: 236, w: 22, d: 14, rot: 0 };
 /** Everything built at the base. rot turns the model's front (its +Z side) to face that way, in radians. */
 export interface Building { part: string; model: 'garage' | 'lodge' | 'signs' | 'yard'; x: number; z: number; rot: number; w: number; d: number; solid: boolean }
@@ -84,7 +94,7 @@ export const BUILDINGS: Building[] = [
 /** The workshop bay is a lean-to on the garage; it needs its own box for collisions. */
 export const WORKSHOP = { x: 42.2, z: 237.2, w: 6.8, d: 10 };
 /** Kept clear of deep snow at the start so doors open and machines can roll out: x, z, half width, half depth. */
-export const APRONS: [number, number, number, number][] = [[31, 215, 16, 15], [-13, 207, 5, 5], [56, 238, 14, 9], [-38, 205, 9, 6], [9.5, 224, 3.2, 7.5]];
+export const APRONS: [number, number, number, number][] = [[31, 215, 16, 15], [-13, 207, 5, 5], [56, 238, 14, 9], [-38, 205, 9, 6], [9.5, 224, 3.2, 7.5], [-18, 223, 9, 7], [-31, 232.5, 20, 3.6]];
 /** Where machines start: x, z, heading. */
 export const PARKING: Record<string, [number, number, number]> = { cat: [33.7, 214, Math.PI], truck: [24, 214.5, Math.PI] };
 

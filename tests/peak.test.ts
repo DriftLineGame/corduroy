@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { LINK_PATH, PATHS, PEAK, RUNS, nearest } from '../src/world/layout';
 import { liftLine } from '../src/world/liftline';
+import { SUMMIT_LIFT } from '../src/resort/data';
 import { begin, hill } from './helpers';
 
 const H = hill(), R = H.resort;
@@ -9,8 +10,8 @@ const grades = (p: { n: number; x: Float64Array; z: Float64Array; s: Float64Arra
 it('lets you buy the second mountain once, with money', () => {
   begin(H, 5, 'normal');
   expect(R.buyPeak()).not.toBe(''); expect(RUNS.length).toBe(3);
-  R.book.put(0, 'Loan', 800000); expect(R.buyPeak()).toBe(''); expect(R.buyPeak()).not.toBe('');
-  expect(RUNS.length).toBe(5); expect(R.book.balanced).toBe(true); expect(R.cash).toBe(160000);
+  const had = R.cash; R.book.put(0, 'Loan', 800000); expect(R.buyPeak()).toBe(''); expect(R.buyPeak()).not.toBe('');
+  expect(RUNS.length).toBe(5); expect(R.book.balanced).toBe(true); expect(R.cash).toBe(had + 800000 - SUMMIT_LIFT.buy);
 });
 it('has runs that always fall, without cliffs, and no trees in the way', () => {
   for (const [name, p, most] of [['Skyline', PATHS.peak1, 0.55], ['Gale', PATHS.peak2, 0.8], ['the way across', LINK_PATH, 0.4]] as const) {

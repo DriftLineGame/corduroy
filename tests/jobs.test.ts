@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JOBS, JobList, LATER, type Facts } from '../src/game/jobs';
 import { Perf } from '../src/game/perf';
 
-const start: Facts = { machine: 'cat', away: 0, tiller: false, blade: false, onLantern: false, streak: 0, groomed: 0, grade: '-', lot: 0, ran: 0, onTop: false, trick: 0, gun: false, season: false, park: 0, peak: false, hauled: false, guests: 0, reports: 0, crew: false, rented: false, runs: 1, clearing: 0, evening: false, loan: 180000, stars: 1.5 };
+const start: Facts = { machine: 'cat', away: 0, tiller: false, blade: false, onLantern: false, streak: 0, groomed: 0, grade: '-', lot: 0, ran: 0, onTop: false, trick: 0, gun: false, season: false, park: 0, peak: false, hauled: false, chef: false, brought: false, pallet: false, lifted: false, guests: 0, reports: 0, crew: false, rented: false, runs: 1, clearing: 0, evening: false, loan: 180000, stars: 1.5 };
 
 describe('to-do list', () => {
   it('walks a new player through the jobs in order', () => {
@@ -21,9 +21,9 @@ describe('to-do list', () => {
     go({ lot: 86 }); expect(seen).toEqual(['drive', 'tools', 'pass', 'groom', 'lot']);
     expect(l.current('cat')!.id).toBe('gun'); go({ gun: true }); expect(l.line(f)).toMatch(/30 cm of snow/);
     go({ season: true }); expect(l.line(f)).toMatch(/9:00/); go({ guests: 40 }); expect(l.line(f)).toMatch(/15:30/); go({ reports: 1 });
-    go({ crew: true }); go({ rented: true }); expect(l.current('cat')!.id).toBe('clear');
+    go({ crew: true }); expect(l.line(f)).toMatch(/chef/); go({ chef: true }); expect(l.line(f)).toMatch(/Order/); go({ pallet: true, machine: 'forklift' }); expect(l.line(f)).toMatch(/under the pallet/); go({ lifted: true }); expect(l.line(f)).toMatch(/behind the lodge/); go({ pallet: false, lifted: false, brought: true, machine: 'cat' }); go({ rented: true }); expect(l.current('cat')!.id).toBe('clear');
     go({ clearing: 41 }); expect(l.line({ ...f, machine: 'mulcher' })).toBe('Clear Saltwind or Widowmaker: 41%');
-    go({ runs: 2, stars: 3.1 }); expect(seen).toEqual(['drive', 'tools', 'pass', 'groom', 'lot', 'gun', 'open', 'day', 'crew', 'rent', 'clear', 'three-stars']);
+    go({ runs: 2, stars: 3.1 }); expect(seen).toEqual(['drive', 'tools', 'pass', 'groom', 'lot', 'gun', 'open', 'day', 'crew', 'chef', 'food', 'rent', 'clear', 'three-stars']);
     // skiing and snowboarding are for fun, so they never hold up the hill
     for (const j of JOBS.filter((q) => q.machine === 'ski')) expect(j.extra, j.id).toBe(true);
     expect(l.current('cat')!.extra).toBe(true); expect(l.line({ ...f, machine: 'ski', onTop: true })).toBe('Ride to the bottom of the run');

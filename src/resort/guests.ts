@@ -3,7 +3,7 @@ import type { Condition, Seg } from './trails';
 import type { Local } from './data';
 
 /** Everything that can please or annoy a guest. Each one is something that really happened to them. */
-export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'heat' | 'freeze' | 'refund' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park' | 'worn';
+export type Cause = 'groomed' | 'rough' | 'bare' | 'thin' | 'ice' | 'bumps' | 'powder' | 'dark' | 'lit' | 'line' | 'quick' | 'crowd' | 'price' | 'bargain' | 'stopped' | 'wind' | 'cold' | 'sun' | 'heat' | 'freeze' | 'refund' | 'storm' | 'rain' | 'hard' | 'dull' | 'choice' | 'fall' | 'lodge' | 'parking' | 'closed' | 'park' | 'worn' | 'food' | 'foodprice' | 'hungry';
 interface Say { cap: number; text: string[] }
 /** {run} and {place} are filled in. cap is the most a cause can move someone's rating. */
 export const SAY: Record<Cause, Say> = {
@@ -35,6 +35,9 @@ export const SAY: Record<Cause, Say> = {
   choice: { cap: 0.6, text: ['Plenty of runs to choose from', 'Something for everyone in our family'] },
   fall: { cap: 0.6, text: ['Took a bad fall {place} {run}'] },
   lodge: { cap: 0.3, text: ['Hot chocolate in the lodge was lovely', 'Friendly little lodge'] },
+  food: { cap: 0.45, text: ['The food court is excellent', 'Best lunch I have had on a mountain', 'Warm food, kind people, great lodge'] },
+  foodprice: { cap: 0.5, text: ['Lunch cost more than my gloves', 'The food is far too expensive'] },
+  hungry: { cap: 0.4, text: ['The kitchen had run out of food', 'Nothing left to eat by lunch time'] },
   parking: { cap: 0.6, text: ['Took forever to find a parking spot', 'The parking lot was full of snow'] },
   closed: { cap: 0.6, text: ['A run I wanted was closed'] },
   park: { cap: 0.6, text: ['The jumps are so good', 'Best little terrain park around'] },
@@ -44,6 +47,10 @@ export const SAY: Record<Cause, Say> = {
 export interface Felt { v: number; run: string; seg: number; n: number }
 export interface Guest {
   skill: number; at: 'queue' | 'lift' | 'ski' | 'lodge'; t: number; waited: number; run: string; laps: number; leave: number; felt: Map<Cause, Felt>; local: string; evening: boolean; pass: number; young: boolean; first: boolean;
+  /** Sent home because everything closed: no money spent, nothing to say. */
+  quiet?: boolean;
+  /** Has been to the food court. */
+  ate?: boolean;
   /** Riding the lift on the second mountain. */
   up?: boolean;
 }
@@ -105,10 +112,13 @@ export function rate(g: Guest, base: number): number { let v = base; for (const 
 
 /** One short sentence about the thing that mattered most. */
 export function write(g: Guest, score: number, day: number, S: Scene, r: () => number, local?: Local): Review {
-  const good = score >= 3.4;
+  // a happy guest praises, an unhappy one complains, and one in between names whatever they felt most
+  const good = score >= 3.4, mixed = !good && score >= 2;
   let pick: Cause | null = null, big = 0;
-  for (const [c, f] of g.felt) { const w = (f.v > 0) === good ? Math.abs(f.v) * (0.75 + r() * 0.5) : 0; if (w > big) { big = w; pick = c; } }
-  if (!pick) for (const [c, f] of g.felt) if (Math.abs(f.v) > big) { big = Math.abs(f.v); pick = c; }
+  // nobody writes about a run that is closed
+  const shut = (f: Felt) => !!f.run && !S.runs.some((o) => o.id === f.run);
+  for (const [c, f] of g.felt) { if (shut(f)) continue; const w = mixed || (f.v > 0) === good ? Math.abs(f.v) * (0.75 + r() * 0.5) : 0; if (w > big) { big = w; pick = c; } }
+  if (!pick) for (const [c, f] of g.felt) if (!shut(f) && Math.abs(f.v) > big) { big = Math.abs(f.v); pick = c; }
   const c: Cause = pick ?? (S.runs.length > 2 ? 'choice' : 'lodge'), f = g.felt.get(c), o = S.runs.find((x) => x.id === f?.run) ?? S.runs[0], T = SAY[c].text;
   const seg = f && f.seg >= 0 && o ? o.c.segs[Math.min(f.seg, o.c.segs.length - 1)] : o?.c.segs[(o.c.segs.length / 2) | 0];
   let text = T[Math.floor(r() * T.length)].replace('{place}', place(o, f?.seg ?? -1)).replace('{run}', o?.name ?? 'the hill').replace('{n}', String(Math.round(c === 'price' ? S.runs.length : f?.n ?? 0))).replace('{s}', S.runs.length === 1 ? '' : 's');

@@ -12,7 +12,7 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
     await g.btn('r2'); await wait(4500); const v = await m('kmh'); ok(v > 15 && v < 22, 'R2 drives, km/h', v.toFixed(1));
     const h0 = await m('h'); await g.axes(0.9, 0, 0, 0); await wait(900); const h1 = await m('h'); ok(Math.sin(h1 - h0) < -0.1, 'stick right turns right', (h1 - h0).toFixed(2)); await g.axes(0, 0, 0, 0);
     await g.btn('r2', 0); await g.btn('l2'); await wait(4000); ok((await m('kmh')) < -3, 'L2 stops, then reverses', (await m('kmh')).toFixed(1)); await g.btn('l2', 0);
-    await g.tap('circle'); ok(await m('hand'), 'Circle tap sets the handbrake'); await wait(1500); ok(Math.abs(await m('kmh')) < 0.2, 'and it holds');
+    await g.tap('circle'); ok(await m('hand'), 'Circle tap sets the handbrake'); await wait(1500); { const at = () => g.ev('game.machines[0].body.p.toArray()'), a = await at(); await wait(1500); const b = await at(), d = Math.hypot(b[0] - a[0], b[2] - a[2]); ok(d < 0.02 && Math.abs(await m('kmh')) < 0.2, 'and it holds: cm moved', (d * 100).toFixed(1), 'km/h', (await m('kmh')).toFixed(3)); }
     await g.tap('cross'); ok(await m('on'), 'Cross starts the tiller'); await g.tap('cross'); ok(!(await m('on')), 'and stops it');
     const b0 = await m('goal'); await g.tap('square'); const b1 = await m('goal'); ok(b1 < b0, 'Square lowers the blade', b0, b1);
     await g.btn('up'); await wait(400); await g.btn('up', 0); ok((await m('goal')) > b1 + 0.08, 'D-pad raises it', (await m('goal')).toFixed(2));

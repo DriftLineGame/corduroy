@@ -41,7 +41,7 @@ export class Shell {
     this.parts = [];
     root.traverseVisible((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material) || o.layers.mask === 0) return;
+      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material) || o.layers.mask === 0 || o.userData.joined) return;
       // shapes that only cast a shadow are all alike, whatever their material
       const g = m.geometry, key = (o.layers.mask & 1) === 0 ? `shadow${o.layers.mask}` : [m.material.uuid, m.castShadow, m.layers.mask, m.renderOrder, Object.keys(g.attributes).sort().map((n) => n + g.attributes[n].itemSize).join()].join('|');
       let s = sets.get(key);

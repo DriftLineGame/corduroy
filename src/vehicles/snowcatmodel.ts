@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { TSL } from '../render/tsl';
 import { model } from '../render/assets';
 import { type Paint, glassLook, glassMaterial, lampMaterial, machineMaterial, type GlassLook, type MachineLook } from '../render/materials';
-import { shadowStandIns } from '../render/casters';
+import { joinStandIns, shadowStandIns } from '../render/casters';
 import { TrackBelts } from './tracks';
 import { Rams, Whip } from './rams';
 import type { CamView, MachineView } from './view';
@@ -170,7 +170,7 @@ export class SnowcatModel implements MachineView {
 
   static async create(id = 'cat'): Promise<SnowcatModel> {
     const c = new SnowcatModel((await model('snowcat')).scene, id, DRESS[id].part ? (await model('props')).scene : undefined);
-    await shadowStandIns(c.root, true);
+    await shadowStandIns(c.root, true);  joinStandIns(c.root);
     return c;
   }
 

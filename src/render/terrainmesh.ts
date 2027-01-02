@@ -48,6 +48,13 @@ export class Ground {
   private readonly box = new THREE.Box3();
   patches = 0;
 
+  /** Snow piled up at a grid point: the part of the hill it stands on has to count as that tall, or it is left out of the picture. */
+  raise(i: number, j: number, y: number): void {
+    const bn = this.bn, k = Math.min(bn - 1, j >> 3) * bn + Math.min(bn - 1, i >> 3);
+    if (y > this.hi[k]) this.hi[k] = y;
+    if (y - 2.6 < this.lo[k]) this.lo[k] = y - 2.6; // ground that was dug out
+  }
+
   constructor(terrain: Terrain, tex: GridTextures, stamps: Stamps, fine: FineTexture, detail: THREE.Texture, noise: THREE.Texture, sky: Sky, private readonly opt: GroundOptions) {
     // height bounds
     const bn = this.bn;
@@ -102,6 +109,17 @@ export class Ground {
       const move = a.greaterThan(FACE + 0.01).or(front.greaterThan(0.12).and(a.greaterThan(-0.5))).select(max(float(0.34).sub(a), 0), a.greaterThan(-0.44).select(float(-0.44).sub(a), 0));
       return xz.add(n.mul(move).mul(step(u, fine.bladeHalf)));
     };
+    /**
+     * The same snow through a soft cubic filter. Straight lines between 25 cm cells show as facets on a bank;
+     * this rounds them. The 2 m grid goes through it too, so what the two share still cancels.
+     */
+    const soft = (xz: Node, shown: Node): Node => {
+      const g = xz.add(HALF).div(0.25), i = floor(g), t = g.sub(i), t2 = t.mul(t), t3 = t2.mul(t);
+      const w0 = float(1).sub(t).pow(3).div(6), w1 = t3.mul(3).sub(t2.mul(6)).add(4).div(6), w3 = t3.div(6), w2 = float(1).sub(w0).sub(w1).sub(w3);
+      const ga = w0.add(w1).toVar(), gb = w2.add(w3).toVar(), pa = i.sub(1).add(w1.div(ga)).mul(0.25).sub(HALF).toVar(), pb = i.add(1).add(w3.div(gb)).mul(0.25).sub(HALF).toVar();
+      const at = (x: Node, z: Node) => { const q = vec2(x, z), hh = heightAt(q); return vec3(hh.x, texture(fine.tex, pUV(q)).level(0).rg.mul(shown)); };
+      return mix(mix(at(pb.x, pb.y), at(pa.x, pb.y), ga.x), mix(at(pb.x, pa.y), at(pa.x, pa.y), ga.x), ga.y);
+    };
     // 1 on the heap in front of the blade, 0 behind it
     const heapSide = varyingProperty('float', 'vHeapSide');
     // slope of the piles further off, where they are drawn from the 2 m average
@@ -128,13 +146,19 @@ export class Ground {
       const pull = step(bu, fine.bladeHalf).mul(step(ba.abs(), wide.mul(0.72))).mul(step(wide, 0.6)).toVar();
       const w = w1.sub(bn_.mul(ba.mul(pull))).toVar();
       heapSide.assign(max(pull, step(0, ba)));
-      const hm = heightAt(w).toVar(), h = hm.x;
+      const hm = heightAt(w).toVar(), h = hm.x.toVar();
       banks.assign(hm.zw);
       const uv = nUV(w);
       // detail fades with how far this vertex has morphed, so it matches the coarser patch next door exactly and no crack opens
       const d = texture(nearT, uv).level(0).r.mul(inside(uv, 0.03)).mul(smoothstep(1.2, 0.3, wide));
       const shown = close(w).mul(smoothstep(4.2, 1.6, wide)).toVar();
       const f = texture(fine.tex, pUV(beside(w, heapSide))).level(0).rg.mul(shown).toVar();
+      // rounded everywhere but right beside a blade, whose clean edge must stay
+      const clearOf = max(smoothstep(0.7, 1.1, ba.abs()), smoothstep(0.1, 0.5, bu.sub(fine.bladeHalf))).mul(smoothstep(0.9, 0.5, wide)).toVar();
+      If(shown.mul(clearOf).greaterThan(0.01), () => {
+        const o = soft(w, shown);
+        h.assign(mix(h, o.x, clearOf)); f.assign(mix(f, o.yz, clearOf));
+      });
       // turned snow is soft, with only a little unevenness
       const lump = texture(detail, w.mul(LUMP)).level(1).b.sub(0.45).mul(smoothstep(0.05, 0.35, f.g)).mul(0.07);
       return vec3(w.x, h.add(d.mul(smoothstep(0.12, 0.02, f.g))).add(f.r).add(hm.y.mul(float(1).sub(shown))).add(lump), w.y);
@@ -153,8 +177,12 @@ export class Ground {
     const shut = close(xz);
     const near = beside(xz, heapSide);
     const f1 = texture(fine.tex, pUV(near)).rg.mul(shut);
-    const loose = smoothstep(0.015, 0.12, f1.g), scraped = smoothstep(-0.55, -0.9, f1.g);
-    const depth = max(surf.a.mul(2).add(f1.r), 0);
+    const loose = smoothstep(0.015, 0.12, f1.g), scraped = smoothstep(-0.45, -0.95, f1.g.add(texture(detail, xz.mul(1 / 1.7)).b.sub(0.5).mul(0.9)));
+    // the map only counts to 2 m, so beside a tall pile there is no telling: call it snow unless it was scraped
+    const deep = smoothstep(0.94, 0.99, surf.a);
+    // pressing only packs snow, so a thin layer under a track still covers the ground
+    const pressed = f1.g.negate().clamp(0, 0.3).mul(float(1).sub(scraped));
+    const depth = max(surf.a.mul(2).add(f1.r).add(pressed), deep.mul(0.5));
     const uv = nUV(xz);
     const nearIn = inside(uv, 0.03);
     const s0 = texture(nearT, uv);
@@ -175,18 +203,26 @@ export class Ground {
 
     // shape of piles and ruts, and the chunks they are made of
     const fx = vec2(1 / fine.res, 0), fz = vec2(0, 1 / fine.res), fu = pUV(near);
-    const fd = vec2(texture(fine.tex, fu.add(fx)).r.sub(texture(fine.tex, fu.sub(fx)).r), texture(fine.tex, fu.add(fz)).r.sub(texture(fine.tex, fu.sub(fz)).r)).div(0.5).mul(shut);
+    const pp = texture(fine.tex, fu.add(fx).add(fz)).r, pm = texture(fine.tex, fu.add(fx).sub(fz)).r, mp = texture(fine.tex, fu.sub(fx).add(fz)).r, mm = texture(fine.tex, fu.sub(fx).sub(fz)).r;
+    const fd = vec2(pp.add(pm).sub(mp).sub(mm), pp.add(mp).sub(pm).sub(mm)).mul(shut);
     // A heap is drawn as the 2 m grid plus the close-up layer, so it has to be lit by the slope of those two together.
     // The smoothed slope used for open snow would leave triangles of light and shade on it.
-    const heaped = smoothstep(0.012, 0.07, f1.r.abs().add(fd.length().mul(0.2))).mul(smoothstep(110, 80, dist));
+    const heaped = smoothstep(0.002, 0.02, f1.r.abs().add(fd.length().mul(0.2))).mul(smoothstep(110, 80, dist));
     sl = sl.add(Fn(() => {
       const add = vec2(0).toVar();
       If(heaped.greaterThan(0.01), () => {
-        const gp = clamp(xz.add(HALF).div(2), 0, N - 1.001), c = floor(gp), t = gp.sub(c), ix = int(c.x), iz = int(c.y);
-        // read from the slope map, not the height map: this shader is already at the limit of 16 textures
+        // Measured over the same half metre as the close-up layer. Measured at a point, it would jump at every grid line and draw the grid.
+        // Read from the slope map, not the height map: this shader is already at the limit of 16 textures.
+        const gp = clamp(xz.add(HALF).div(2), 0.13, N - 2.13), c = floor(gp.sub(0.125)), ix = int(c.x), iz = int(c.y);
         const L = (a: number, b: number) => textureLoad(tex.slope, ivec2(ix.add(a), iz.add(b)), int(0)).ba;
-        const o = L(0, 0).toVar();
-        add.assign(vec2(mix(o.x, L(0, 1).x, t.y), mix(o.y, L(1, 0).y, t.x)).mul(0.5).sub(slope).mul(heaped));
+        const a0 = L(0, 0).toVar(), a1 = L(0, 1).toVar(), x10 = L(1, 0).x, x11 = L(1, 1).x, x02 = L(0, 2).x.toVar(), x12 = L(1, 2).x;
+        const row = (o: Node, p: Node, q2: Node) => vec3(o, o.add(p), o.add(p).add(q2));
+        const r0 = row(float(0), a0.x, x10).toVar(), r1 = row(a0.y, a1.x, x11).toVar(), r2 = row(a0.y.add(a1.y), x02, x12).toVar();
+        const tent = (v: Node) => vec3(float(1).sub(v).max(0), float(1).sub(v.sub(1).abs()).max(0), v.sub(1).max(0));
+        const t = gp.sub(c), xa = tent(t.x.sub(0.125)).toVar(), xb = tent(t.x.add(0.125)).toVar(), za = tent(t.y.sub(0.125)).toVar(), zb = tent(t.y.add(0.125)).toVar();
+        const h = (x: Node, z: Node) => dot(z, vec3(dot(r0, x), dot(r1, x), dot(r2, x)));
+        const naa = h(xa, za).toVar(), nba = h(xb, za).toVar(), nab = h(xa, zb).toVar(), nbb = h(xb, zb).toVar();
+        add.assign(vec2(nba.add(nbb).sub(naa).sub(nab), nab.add(nbb).sub(naa).sub(nba)).sub(slope).mul(heaped));
       });
       return add;
     })());
@@ -236,7 +272,7 @@ export class Ground {
 
     // ---- bare ground where snow is thin, broken up by the fine texture
     const lip = d2.b.mul(0.10).add(d1.b.mul(0.06));
-    const bare = max(smoothstep(0.09, 0.02, depth.add(lip).sub(0.085)), scraped.mul(smoothstep(0.10, 0.05, depth)));
+    const bare = max(smoothstep(0.09, 0.02, depth.add(lip).sub(0.085)), scraped.mul(max(smoothstep(0.10, 0.05, depth), deep.mul(smoothstep(-1.6, -1.9, f1.r)))));
     col = mix(col, pow(under.rgb, vec3(2.2)).mul(d2.b.mul(0.8).add(0.6)), bare);
 
     let rough = mix(mix(float(0.86), float(0.60), groomed), 0.18, ice.mul(0.8));

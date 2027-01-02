@@ -1,3 +1,4 @@
+import { PAVED } from '../resort/lot';
 import * as THREE from 'three/webgpu';
 import { ShadowTurns } from '../render/shadows';
 import { CSMShadowNode } from 'three/examples/jsm/csm/CSMShadowNode.js';
@@ -56,6 +57,7 @@ export class World {
     this.fine = new FineTexture(this.snow.fine);
     this.stamps = new Stamps(this.log, q.stampRes, q.stampSpan, q.farRes);
     this.ground = new Ground(this.terrain, this.tex, this.stamps, this.fine, detail, noise, this.sky, { minLevel: q.minLevel, sparkle: q.sparkle, micro: true });
+    this.tex.tall = (a, b, y) => this.ground.raise(a, b, y);
     this.trees = await ForestMesh.create(this.forest, this.tex, q.treeNear, q.treeMesh, q.msaa, this.ground.farShadow, this.sky.lightDir);
     this.flakes = new Snowfall(this.sky, q.preset === 'low' ? 1400 : q.preset === 'medium' ? 3200 : 6000);
     const sun = this.sky.light;
@@ -88,6 +90,8 @@ export class World {
     if (on && !this.base2) { this.making ??= (async () => { const b = new BaseArea(this.terrain, PEAK.lift, true); await b.build(); this.scene.add(b.group); this.base2 = b; })(); await this.making; }
     if (this.base2) this.base2.group.visible = on;
   }
+  /** The parking lot was made bigger, or put back. */
+  repave(): void { this.tex.repave(PAVED.i0, PAVED.j0, PAVED.i1, PAVED.j1); }
   /** Forget every tool mark, for a new game or before loading one. */
   clearMarks(): void { this.log.clear(); this.stamps.invalidate(); }
 
@@ -135,6 +139,8 @@ export class World {
   }
 
   /** Per-frame drawing upkeep. focus is the thing being driven or watched. */
+  /** While nobody looks outside, only the weather goes on. */
+  idle(dt: number): void { this.ease(Math.min(1, dt * 0.35)); this.gustT += dt; this.air.gust = 0.5 + 0.3 * Math.sin(this.gustT * 0.41) + 0.2 * Math.sin(this.gustT * 1.13 + 1); this.flash = 0; }
   update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, dt: number): void {
     this.ease(Math.min(1, dt * 0.35)); this.lightning(dt);
     this.gustT += dt;

@@ -1,4 +1,4 @@
-import { shapeOf } from '../resort/park';
+import { FEATURE, shapeOf, type Design } from '../resort/park';
 import * as THREE from 'three/webgpu';
 import { door, gap, REACH } from './hop';
 import { Btn, Input } from '../input/input';
@@ -7,7 +7,7 @@ import { Pipeline } from '../render/pipeline';
 import { Guard } from '../render/guard';
 import { QUALITY, type Preset, type Quality } from '../render/quality';
 import type { Wall } from '../world/solids';
-import { LIFT, LOT, PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
+import { LIFT, LOT, lotGap, PARKING, PATHS, RUNS, nearest, type Near } from '../world/layout';
 import { RunScorer, packSnow, unpackSnow } from '../world/snow';
 import { BlackBox, faultText } from './blackbox';
 import { Clock } from './clock';
@@ -34,7 +34,7 @@ import { gunScreen, liftScreen, reportScreen, seasonScreen } from '../ui/resortp
 import { money, type Difficulty, type Switch } from '../resort/data';
 import type { DayReport, Gun, Season } from '../resort/resort';
 import { GROOM_DONE, JobList, LOT_DONE, type Facts } from './jobs';
-import { Snowcat, lotCleared, type Machine } from '../sim/machines';
+import { Forklift, Snowcat, lotCleared, type Machine } from '../sim/machines';
 import { LampRig, glow } from '../vehicles/lamprig';
 import { Shell } from '../vehicles/shell';
 import type { MachineView } from '../vehicles/view';
@@ -51,6 +51,9 @@ import { beat, best, minutes, nextLane, type Round } from './rounds';
 import { DRIFTED, HURT, MEDALS, Trial, bests, challengeOf, clockText, keepBest, medalFor, type ChallengeId } from './challenges';
 import { challengesScreen, purse, resultScreen, trialMenu } from '../ui/modes';
 import { PICKS } from '../resort/weather';
+import { HALL, PORCH } from '../world/hallplan';
+import { DOCK } from '../resort/food';
+const NO_WALLS: Wall[] = [];
 
 /** Places kept open, for when nowhere nearby is. */
 const KEPT: [number, number][] = [[33, 200], [-34, 196], [24, 214.5], [33.7, 214], [60, 245], [95, 251], [...['green', 'blue', 'black'].map((r) => PATHS[r]).map((p) => [p.x[10], p.z[10]])][0] as [number, number]];
@@ -59,7 +62,6 @@ export const RELOAD = 'corduroy.reload';
 /** Where Lantern opens out, past the ropes of the ski line. */
 const FOOT = { x: -72, z: 181 };
 /** Metres outside the parking lot, or 0 and less inside it. */
-const lotGap = (x: number, z: number): number => Math.max(Math.abs(x - LOT.x) - LOT.w / 2, Math.abs(z - LOT.z) - LOT.d / 2);
 export class Game {
   readonly world = new World();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.12, 60000);
@@ -202,7 +204,15 @@ export class Game {
     for (const v of this.views) { this.shells.get(v)!.show(false); v.root.traverse((o) => { o.frustumCulled = true; }); }
     for (const [o, , f] of was) o.frustumCulled = f;
     this.world.shadows?.all();
+    await this.warmHall();
     this.warming = this.world.sky.warming = false;
+  }
+  /** The room in the lodge once, with somebody at every table. */
+  private async warmHall(): Promise<void> {
+    const H = this.hill.hall, p = this.folk.all[0], c = this.camera, at = c.position.clone(), q = c.quaternion.clone(), s = p.sim.save();
+    H.enter(p); this.indoors(); p.rider.root.visible = true; c.position.set(HALL.x + 1, HALL.floor + 2, HALL.z - 4.2); c.lookAt(HALL.x, HALL.floor + 1, HALL.z + 2); H.full();
+    this.draw(0.016); await this.gpu(); this.draw(0.016); await this.gpu();
+    H.leave(p); this.indoors(); p.sim.load(s as any); p.settle(); c.position.copy(at); c.quaternion.copy(q);
   }
 
   private async addMachines(): Promise<void> {
@@ -213,7 +223,7 @@ export class Game {
     this.rig = new LampRig(this.q);
     w.scene.add(this.rig.group);
     this.spray = new Spray(w.sky);
-    this.plume = new Spray(w.sky, this.q.preset === 'low' ? 170 : 460, 0.5, 7, 0.35, 16); w.scene.add(this.plume.mesh);
+    this.plume = new Spray(w.sky, this.q.preset === 'low' ? 170 : 720, 0.5, 7, 0.35, 16); w.scene.add(this.plume.mesh);
     this.smoke = new Spray(w.sky, this.q.preset === 'low' ? 90 : 220, 0.5, -0.32, 1.15, 14); w.scene.add(this.smoke.mesh);
     this.living = new Living(w.sky, w.forest, w.snow, this.q.preset === 'low'); w.scene.add(...this.living.meshes);
     this.living.onFall = (x, y, z) => { const c = this.camera.position, d = Math.hypot(x - c.x, y - c.y, z - c.z); if (d < 45) this.sound?.flump(1 - d / 45); };
@@ -288,12 +298,23 @@ export class Game {
     this.camera.updateMatrixWorld();
     this.envWait -= dt;
     if (this.envWait <= 0 || Math.abs(w.hour - this.lens.hour(this.clock.hour)) > 0.2 || w.day !== this.clock.day) { this.envWait = 0.25; w.setTime(this.lens.hour(this.clock.hour), this.clock.day); }
+    const H = this.hill.hall;
+    if (H?.on) { this.renderer.toneMappingExposure = H.light() * this.settings.bright; w.idle(dt); H.frame(dt, this.camera, this.folk.all[0].sim.p); H.shine(this.renderer); this.pipe.render(); return; }
     w.calmFlash = this.settings.reduceMotion; w.sky.year = this.hill.resort.s.year;
     this.renderer.toneMappingExposure = w.sky.exposure * (1 - w.gloom * Math.min(1, Math.max(0, (w.sky.elevation + 2) / 8))) * (1 + w.flash) * this.settings.bright;
     w.update(this.renderer, this.camera, this.focus, dt);
     if (this.living && !this.warming) { const A = w.air, n = this.me; this.living.update(dt, this.camera, { wind: A.wind * 14, snow: A.snow, rain: A.rain, temp: this.temp, day: w.sky.elevation > -2 }, n ? { x: n.body.p.x, z: n.body.p.z, speed: n.speed } : null); }
     this.pipe.render();
   }
+  /** Into the lodge through its front door, and out again. */
+  goIn(): void { const p = this.who; if (!p?.walker || this.swap) return; this.sound?.thump(0.12); this.swap = { t: 0, to: this.at, then: () => { this.hill.hall.enter(p); this.indoors(); } }; }
+  goOut(): void { const p = this.who; if (!p?.walker || this.swap) return; this.sound?.thump(0.12); this.swap = { t: 0, to: this.at, then: () => { this.hill.hall.leave(p, PORCH); this.indoors(); } }; }
+  /** Point everything at the room or at the mountain. */
+  private indoors(): void { const H = this.hill.hall; this.ob.hall = H.on ? H.posts : null; this.pipe.scene = H.on ? H.scene : this.world.scene; if (this.sound) this.sound.indoors = H.on; this.rcam.reset(); this.hints(); }
+  /** Out of the lodge at once, before anything else moves the player. */
+  private outside(): void { const H = this.hill.hall; if (!H?.on) return; H.leave(this.folk.all[0], PORCH); this.indoors(); }
+  /** A delivery has reached the kitchen. */
+  food(): void { if (this.settings.rumble) this.input.rumble(0.3, 0.5, 160); this.tick(); }
 
   private film: Film | null = null;
   /** Come up from black. */
@@ -362,6 +383,7 @@ export class Game {
   /** Dress the mountain for the title: a fresh corduroy strip with the cat at work on it. */
   private stage(): void {
     const w = this.world;
+    this.outside(); this.hill.dropPallet();
     this.hill.stage();
     w.snow.reset(); w.clearMarks();
     this.clock.day = 14; this.clock.hour = 8.75;
@@ -385,6 +407,7 @@ export class Game {
     this.slot = id;
     this.name = free ? `Free Play ${id}` : `Tideline ${id}`;
     this.playSeconds = 0;
+    this.outside(); this.hill.dropPallet();
     this.hill.begin(seed, level, off, free);
     if (cut) { const T = this.hill.trails; for (const r of RUNS) for (const i of T.standing(r.id)) T.cut(i); this.world.trees.recut(); }
     this.world.snow.reset();
@@ -416,6 +439,7 @@ export class Game {
     const def = challengeOf(id)!, w = this.world, R = this.hill.resort, day = 14;
     await this.during(def.name, async (step) => {
     this.playing = false; this.trial = null; this.ended = 0;
+    this.outside(); this.hill.dropPallet();
     this.hill.begin(7, 'normal', { breakdowns: true, fuel: true, windHold: true, wild: true, climate: true }, true, day * 24 + def.hour);
     R.holdSky(def.sky); if (R.weather.hold) R.weather.hold = { ...PICKS[def.sky]!, t: def.temp }; R.weather.at(R.day, R.hour, R.now);
     w.snow.reset(); w.clearMarks();
@@ -485,9 +509,10 @@ export class Game {
   protected hints(): void {
     this.hud.fixed = !!this.trial;
     const m = this.me, p = this.who;
+    if (p?.walker && this.hill.hall.on) return this.hud.hints([[['lstick'], 'Walk'], [['r2'], 'Run'], [['rstick'], 'Look'], [['r3'], 'View'], [['triangle'], 'Use'], [['l1', 'r1'], 'Machines'], [['circle'], 'Hold for more, help']]);
     if (p?.walker) return this.hud.hints([[['lstick'], 'Walk'], [['r2'], 'Run'], [['rstick'], 'Look'], [['r3'], 'View'], [['triangle'], 'Get in, use things'], [['l3'], 'Put on skis'], [['l1', 'r1'], 'Machines'], [['circle'], 'Hold for more, help']]);
     if (p) return this.hud.hints([[['lstick'], 'Turn'], [['r2'], 'Push off, tuck'], [['l2'], 'Brake'], [['cross'], 'Hold, then let go to jump'], [['square'], 'Grab in the air'], [['circle'], 'Quick stop, hold for more'], [['r3'], 'View'], [['l3'], p.id === 'ski' ? 'Snowboard' : 'Take off snowboard'], [['l1', 'r1'], 'Machines']]);
-    if (m) return this.hud.hints([[['r2'], 'Go'], [['l2'], 'Brake, reverse'], ...(m.tiller ? [[['cross'], 'Tiller'], [['square'], 'Blade'], [['dpadv'], 'Raise, lower']] : m.kind === 'mulcher' ? [[['cross'], 'Cutting drum']] : m.blower ? [[['cross'], 'Blower'], [['square'], 'Lift, lower'], [['dpadh'], 'Aim the chute']] : m.kind === 'truck' ? [[['cross'], 'Plow'], [['dpadv'], 'Raise, lower']] : []) as any, [['r3'], 'View'], [['l3'], m.kind === 'sled' ? 'Get off' : 'Get out'], [['l1', 'r1'], 'Swap machine'], [['circle'], 'Hold for more, help']]);
+    if (m) return this.hud.hints([[['r2'], 'Go'], [['l2'], 'Brake, reverse'], ...(m.tiller ? [[['cross'], 'Tiller'], [['square'], 'Blade'], [['dpadv'], 'Raise, lower']] : m.kind === 'mulcher' ? [[['cross'], 'Cutting drum']] : m.blower ? [[['cross'], 'Blower'], [['square'], 'Lift, lower'], [['dpadh'], 'Aim the chute'], [['dpadv'], 'Throw farther, closer']] : m.kind === 'forklift' ? [[['dpadv'], 'Forks up, down'], [['cross'], 'Lift or set down']] : m.kind === 'truck' || m.kind === 'quad' ? [[['cross'], 'Plow'], [['dpadv'], 'Raise, lower']] : []) as any, [['r3'], 'View'], [['l3'], m.kind === 'sled' || m.kind === 'quad' ? 'Get off' : 'Get out'], [['l1', 'r1'], 'Swap machine'], [['circle'], 'Hold for more, help']]);
     if (this.photo) return this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['dpadv'], 'Focus'], [['dpadh'], 'Time of day'], [['square'], 'Logo'], [['cross'], 'Take the picture'], [['r1'], 'Done']]);
     this.hud.hints([[['lstick'], 'Move'], [['rstick'], 'Look'], [['r2', 'l2'], 'Rise and sink'], [['r1'], 'Back to where you were']]);
   }
@@ -554,6 +579,7 @@ export class Game {
   async restore(s: SaveData): Promise<void> {
     this.trial = null;
     const hd = s.head, w = this.world;
+    this.outside(); this.hill.dropPallet();
     this.hill.restore(s);
     await this.hill.match();
     if (s.blocks.depth) unpackSnow(w.snow, s.blocks); else w.snow.reset();
@@ -671,6 +697,13 @@ export class Game {
     const d = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
     this.sound?.thump(Math.min(1.2, (tall / 12) * Math.max(0, 1 - d / 120)));
     for (let i = 0; i < 16; i++) this.spray.emit(this.tmp.set(x + (Math.random() - 0.5) * 3, y + 0.2, z + (Math.random() - 0.5) * 3), (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.35, 0.22, 1.3);
+  }
+
+  /** Carry a new design, on foot, starting where there is room for it on a run. */
+  setOut(D: Design): void {
+    const put = () => { const p = this.folk.all[0], q = this.hill.room(D, p.sim.p.x, p.sim.p.z, p.sim.facing); if (q) { p.sim.place(q.x, q.z, q.yaw); p.settle(); this.moved(); } this.hill.take(D.kind, '', D); };
+    if (this.at === -2 && !this.hill.hall.on) return this.jumpTo(put);
+    this.go(-2); const s = this.swap; if (!s) return; const first = s.then; s.then = () => { first?.(); this.outside(); put(); this.timeJumped(); };
   }
 
   // ------------------------------------------------------------------ summer
@@ -854,6 +887,8 @@ export class Game {
     this.stuckTries = again ? this.stuckTries + 1 : 0; this.stuckAt = now;
     if (this.swap) { this.swap.then?.(); if (this.swap.to !== this.at) this.at = this.swap.to; this.swap = null; }
     if (this.hill.ride) this.hill.off();
+    if (this.hill.hall.on) { this.outside(); return; }
+    if (this.me instanceof Forklift) this.hill.dropPallet();
     if (this.at === -1) { this.go(this.before); return; }
     const m = this.me, p = this.who, n = this.stuckTries, H = this.hill.haul;
     const at = m ? m.body.p : p!.sim.p, r = m ? Math.max(3.4 * m.size, (m.tiller?.half ?? 0) + 0.3) : 0.6;
@@ -879,15 +914,16 @@ export class Game {
     if (job) { this.hud.toast(`${this.machines[to].name}: ${this.hill.resort.hand(job.hand).name} has it until about ${this.hill.resort.clock(this.hill.resort.s.t + job.hours - job.done)}`, 3.5); return; }
     if (this.hill.load) this.hill.drop2();
     if (this.hill.ride) this.hill.off();
+    const in_ = this.hill.hall.on;
     this.photo = false;
     const m = this.me;
     if (m) { m.hand = true; Object.assign(m.controls, { throttle: 0, brake: 0, steer: 0, lift: 0, angle: 0 }); }
     if (this.who) this.folk.still(this.who);
     if (to === -1) {
       const c = this.camera, e = new THREE.Euler().setFromQuaternion(c.quaternion, 'YXZ');
-      this.fly.set([c.position.x, c.position.y + 0.6, c.position.z, e.y, e.x]);
+      this.fly.set(in_ ? [PORCH[0] + 6, this.world.snow.height(PORCH[0], PORCH[1] - 14) + 3, PORCH[1] - 14, Math.PI - 0.4, -0.02] : [c.position.x, c.position.y + 0.6, c.position.z, e.y, e.x]);
     }
-    this.swap = { t: 0, to, then: put ? () => { const p = this.folk.all[-2 - to]; p.sim.place(put.x, put.z, to < -2 && from === -2 ? this.downhill(put.x, put.z, put.yaw) : put.yaw); p.settle(); this.lap.run = ''; } : undefined };
+    this.swap = { t: 0, to, then: put || in_ ? () => { this.outside(); if (!put) return; const p = this.folk.all[-2 - to]; p.sim.place(put.x, put.z, to < -2 && from === -2 ? this.downhill(put.x, put.z, put.yaw) : put.yaw); p.settle(); this.lap.run = ''; } : undefined };
   }
   /** Where someone stands after leaving a machine or changing what is on their feet: right there. */
   private spotFrom(k: number): { x: number; z: number; yaw: number } | null {
@@ -917,7 +953,7 @@ export class Game {
     this.go(-2);
   }
   /** Put on skis or the snowboard, right here. */
-  putOn(id: 'ski' | 'board'): void { if (!this.swap && !this.hill.ride) this.go(id === 'ski' ? -3 : -4); }
+  putOn(id: 'ski' | 'board'): void { if (this.hill.hall.on) return this.gear(); if (!this.swap && !this.hill.ride) this.go(id === 'ski' ? -3 : -4); }
   /** The closest machine within reach of someone on foot. */
   reachable(x: number, z: number): number {
     let best = -1, d = REACH;
@@ -944,6 +980,7 @@ export class Game {
   /** L3: out of the machine, then boots, skis, snowboard and back to boots. */
   gear(): void {
     if (this.swap || this.hill.ride) return;
+    if (this.hill.hall.on) { this.hud.toast('Put your skis on outside', 1.8); return; }
     const m = this.me, p = this.who;
     // a stick pushed over while moving is steering: the click was an accident
     if ((m ? Math.abs(m.speed) > 1.2 : (p?.ski?.speed ?? 0) > 2.5) && Math.hypot(this.input.left.x, this.input.left.y) > 0.5) return;
@@ -1077,7 +1114,7 @@ export class Game {
     if (m.hand && (c.throttle > 0.1 || (c.brake > 0.1 && !this.leaving))) { m.hand = false; this.leaving = false; }
     if (this.leaving && Math.abs(m.speed) < 0.8) { this.leaving = false; this.hopOff(); return; }
     if (i.tapped(Btn.Circle)) { m.hand = !m.hand; }
-    if (i.pressed(Btn.Cross)) { if (m.tiller) m.tiller.on = !m.tiller.on; else if (m.blower) m.blower.on = !m.blower.on; else if (m instanceof Snowcat) m.drum = !m.drum; else if (m.kind === 'truck') m.blade.toggle(); }
+    if (i.pressed(Btn.Cross)) { if (m.tiller) m.tiller.on = !m.tiller.on; else if (m.blower) m.blower.on = !m.blower.on; else if (m instanceof Snowcat) m.drum = !m.drum; else if (m instanceof Forklift) m.toggle(); else if (m.kind === 'truck' || m.kind === 'quad') m.blade.toggle(); }
     if (i.pressed(Btn.Square) && (m.tiller || m.blower)) m.blade.toggle();
     if (i.pressed(Btn.R3)) { m.view = (m.view + 1) % this.views[this.at].views.length; this.mcam.reset(); }
   }
@@ -1113,6 +1150,7 @@ export class Game {
   private parked(x: number, z: number, r: number): Wall[] {
     this.boxes.length = 0;
     this.ob.boxes(x, z, this.boxes);
+    if (this.ob.hall) return this.boxes;
     for (const o of this.machines) if (Math.hypot(o.body.p.x - x, o.body.p.z - z) < r) this.boxes.push(...o.solids());
     if (this.hill.haul.near(x, z) < r) this.boxes.push(...this.hill.haul.solids());
     return this.boxes;
@@ -1131,7 +1169,7 @@ export class Game {
         s.step(h, this.temp);
         s.collide(posts, walls);
         s.work(log);
-        if (now && p.walker?.footfall) this.sound?.step(p.walker.feel.soft, Math.max(0, p.walker.gait - 1));
+        if (now && p.walker?.footfall) this.sound?.step(p.walker.feel.soft, Math.max(0, p.walker.gait - 1), p.walker.floor !== null);
       }
       if (p.ski) { for (const e of p.ski.events) if (now) this.felt(p, e); p.ski.events.length = 0; }
       if (now && p.ski) this.carve(p, h * n);
@@ -1142,7 +1180,7 @@ export class Game {
     const s = p.ski!, buzz = (a: number, b: number, ms: number) => { if (this.settings.rumble) this.input.rumble(Math.min(1, a), Math.min(1, b), ms); };
     if (e.type === 'land') { this.sound?.thump(e.force * 0.7); buzz(e.force * 0.8, e.force * 0.5, 140); this.puff(s.p, 6 + e.force * 26, 0.6 + e.force * 1.6, s.v); }
     if (e.type === 'bump' && e.force > 0.35) { this.sound?.thump(e.force * 0.35); buzz(e.force * 0.4, 0.2, 90); }
-    if (e.type === 'crash') { this.sound?.thump(0.8 + e.force * 0.4); buzz(0.9, 0.7, 320); this.puff(s.p, 46, 2.2, s.v); this.lap.run = ''; }
+    if (e.type === 'crash') { this.sound?.thump(0.8 + e.force * 0.4); buzz(0.9, 0.7, 320); this.puff(s.p, 46, 2.2, s.v); this.lap.run = ''; if (e.why) this.hud.toast(e.why, 2.2); }
     if (e.type === 'trick' && e.trick) {
       const t = e.trick;
       this.hud.toast(`${t.name}, ${t.points} points${t.clean ? ', clean landing' : ''}`, 3.2);
@@ -1214,7 +1252,7 @@ export class Game {
     const P = this.tmp; m.body.at(at[0], at[1], at[2], P);
     if (P.distanceToSquared(this.camera.position) > 70 * 70) return;
     const cold = Math.min(1, Math.max(0.12, (5 - this.temp) / 15)), pull = Math.min(1, m.rpm * 0.6 + m.strain * 0.5), f = m.body.forward, A = this.world.air, up = at[1] > 1.5 ? 1 : 0.15;
-    let k = (7 + 20 * pull) * dt * (m.kind === 'sled' ? 0.6 : 1);
+    let k = (7 + 20 * pull) * dt * (m.kind === 'sled' || m.kind === 'quad' ? 0.6 : 1);
     while (Math.random() < k--) this.smoke.emit(P, -f.x * (1 - up) * 1.2 + A.wind * 1.6, (0.55 + 1.7 * pull) * up + 0.25, -f.z * (1 - up) * 1.2 + A.wind * 0.9, 0.07 + 0.06 * pull, (0.10 + 0.15 * pull) * (0.25 + 0.75 * cold), 0.9 + 1.5 * cold, 0.06);
   }
   private chewT = 0;
@@ -1253,12 +1291,14 @@ export class Game {
       // with the tiller down, what the tracks throw lands under it
       if (m.tiller.drop < 0.5) make(v * 4 * deep, () => { b.at((Math.random() < 0.5 ? 1.4 : -1.4) * m.size, 0.35, -2.4 * m.size, P); this.spray.emit(P, -f.x * v * 0.5, 1.3, -f.z * v * 0.5, 0.22, 0.24, 0.8); });
     } else if (m.kind === 'sled') make(v * 5 * deep, () => { b.at((Math.random() - 0.5) * 0.4, 0.12, -1.3, P); this.spray.emit(P, -f.x * v * 0.35, 1.2 + v * 0.12, -f.z * v * 0.35, 0.18, 0.26, 0.9); });
-    else make(v * 3 * deep, () => { b.at((Math.random() < 0.5 ? 0.85 : -0.85) * m.size, 0.15, -2.0 * m.size, P); this.spray.emit(P, -f.x * v * 0.3, 0.9 + v * 0.08, -f.z * v * 0.3, 0.22, 0.22, 0.8); });
+    else make(v * 3 * deep, () => { const small = m.kind === 'quad' || m.kind === 'forklift'; b.at((Math.random() < 0.5 ? 0.85 : -0.85) * (small ? 0.55 : m.size), 0.15, small ? -0.85 : -2.0 * m.size, P); this.spray.emit(P, -f.x * v * 0.3, 0.9 + v * 0.08, -f.z * v * 0.3, 0.22, 0.22, 0.8); });
     if (m.blower && m.blower.flow > 15) {
       // a heavy arc of snow from the spout to where it lands, with powder drifting off the wind side
-      const B = m.blower, a = b.heading + B.chute, s = Math.sin(a), c = Math.cos(a), full = Math.min(1, B.flow / 500), A = this.world.air, n = this.q.preset === 'low' ? 0.4 : 1;
+      const B = m.blower, a = b.heading + B.chute, s = Math.sin(a), c = Math.cos(a), full = Math.min(1, B.flow / (B.spec.swallow * 0.52)), A = this.world.air, n = this.q.preset === 'low' ? 0.4 : 1;
       const S = this.views[this.at].find('chute').localToWorld(this.spout.set(0, 1.0, 0.44));
-      make((60 + 190 * full) * n, () => { const q = 0.93 + Math.random() * 0.14, t = Math.random() * 0.03; P.copy(S).addScaledVector(f, v * t); this.plume.emit(P, s * 11.2 * q + f.x * v * 0.5, 5.3 * q, c * 11.2 * q + f.z * v * 0.5, 0.13 + 0.08 * full, 0.26 + 0.30 * full, 1.9, 0.14); });
+      // thrown at the speed that carries it to where it lands
+      const far = Math.max(2, B.far * (0.55 + 0.45 * B.spin) - 0.5), up = 5.3 * Math.sqrt(far / 15), high = Math.max(0.5, S.y - B.spot.y), air = (up + Math.sqrt(up * up + 14 * high)) / 7, out = (far * 1.28) / air, thick = Math.min(1.5, Math.sqrt(B.spec.swallow / 950));
+      make((60 + 190 * full) * n * Math.min(1.5, out / 11.2), () => { const q = 0.93 + Math.random() * 0.14, t = Math.random() * 0.03; P.copy(S).addScaledVector(f, v * t); this.plume.emit(P, s * out * q + f.x * v * 0.5, up * q, c * out * q + f.z * v * 0.5, (0.13 + 0.08 * full) * thick, 0.26 + 0.30 * full, air * 1.05, 0.14); });
       make((10 + 24 * full) * n, () => { const q = Math.random() * 0.8; P.copy(S).addScaledVector(this.edgeAt.set(s, 0.35 - q * 0.4, c), 1 + q * 7); this.spray.emit(P, s * 3 + A.wind * 2.5, 0.5, c * 3 + A.wind * 1.4, 0.5, 0.09 + 0.07 * full, 1.5, 0.7); });
       make((8 + 30 * full) * n, () => { P.copy(B.spot); P.x += (Math.random() - 0.5) * 5; P.z += (Math.random() - 0.5) * 5; P.y += 0.1; this.spray.emit(P, s * 2, 0.9, c * 2, 0.4, 0.20, 0.9, 0.6); });
     }
@@ -1283,7 +1323,7 @@ export class Game {
     if (!m) return;
     if ((this.gearWait -= dt) <= 0) this.hud.setGear({
       name: m.name, speed: m.speed * 3.6,
-      tools: [...(this.cruise ? [['Holding speed', true] as [string, boolean]] : []), ...(m.tiller ? [['Tiller', m.tiller.on] as [string, boolean]] : []), ...(m.kind === 'sled' ? [] : m.kind === 'mulcher' ? [['Drum', (m as Snowcat).drum] as [string, boolean]] : m.blower ? [['Blower', m.blower.on], ['Lowered', m.blade.isDown]] as [string, boolean][] : [[m.tiller ? 'Blade' : 'Plow', m.blade.isDown] as [string, boolean]]), ...(m.limp ? [[m.fuel <= 0 ? 'Out of fuel' : 'Broken down', true] as [string, boolean]] : []), ...(m.hand ? [['Handbrake', true] as [string, boolean]] : []), ...(m.lights ? [['Lights', true] as [string, boolean]] : [])],
+      tools: [...(this.cruise ? [['Holding speed', true] as [string, boolean]] : []), ...(m.tiller ? [['Tiller', m.tiller.on] as [string, boolean]] : []), ...(m.kind === 'sled' ? [] : m instanceof Forklift ? [[m.cargo ? 'Carrying a pallet' : 'Forks up', m.forks > 0.05]] as [string, boolean][] : m.kind === 'mulcher' ? [['Drum', (m as Snowcat).drum] as [string, boolean]] : m.blower ? [['Blower', m.blower.on], ['Lowered', m.blade.isDown], [`Throws ${Math.round(m.blower.far)} m`, m.blower.on]] as [string, boolean][] : [[m.tiller ? 'Blade' : 'Plow', m.blade.isDown] as [string, boolean]]), ...(m.limp ? [[m.fuel <= 0 ? 'Out of fuel' : 'Broken down', true] as [string, boolean]] : []), ...(m.hand ? [['Handbrake', true] as [string, boolean]] : []), ...(m.lights ? [['Lights', true] as [string, boolean]] : [])],
       extra: this.hill.resort.s.off.fuel ? '' : `Fuel ${Math.round(m.fuel * 100)}%`,
     });
     if (this.gearWait <= 0) this.gearWait = 0.1;
@@ -1300,7 +1340,7 @@ export class Game {
       const pass = !t.on ? '' : t.fault === 'fast' ? (Math.abs(m.speed) > t.best ? 'Slow down for a better finish' : 'Rough snow, go over it again') : t.fault === 'thin' ? 'Snow is thin here, raise the blade' : t.fault === 'weave' ? 'Hold a straighter line' : t.fault === 'gap' ? 'Leaving a gap between passes' : t.fault === 'overlap' ? 'Overlapping too much' : t.tidy > 12 ? 'Clean so far' : '';
       this.hud.setScore(this.trial ? { run: 'The strip', percent: this.trial.part * 90, grade: '', pass } : { run: r.name, percent: s.percent, grade: s.grade, pass });
     }
-    if (m.kind === 'truck' && !this.trial && lotGap(p.x, p.z) <= 0) this.tally('lot', 'The parking lot', lotCleared(this.world.snow), LOT_DONE, '', 0.5, m.blade.working);
+    if ((m.kind === 'truck' || m.kind === 'quad') && !this.trial && lotGap(p.x, p.z) <= 0) this.tally('lot', 'The parking lot', lotCleared(this.world.snow), LOT_DONE, '', 0.5, m.blade.working);
     if (m.kind === 'mulcher' && r && (this.hill.trails.brush(r.id) || this.scored.id === r.id)) { const left = this.hill.trails.brush(r.id); this.scored = { id: r.id, percent: 0, grade: '-' }; this.hud.setScore({ run: r.name, percent: this.hill.trails.cleared(r.id) * 100, grade: '-', pass: left ? `${left} trees and bushes left` : 'Every tree is gone', what: 'cleared' }); }
     this.tick();
     this.hud.setTask(this.taskLine());
@@ -1321,7 +1361,7 @@ export class Game {
         }
       }
     }
-    if ((this.gearWait -= dt) <= 0) { this.gearWait = 0.12; this.hud.setGear({ name: PERSON_NAME[p.id], speed: s.speed * 3.6, tools: this.torch ? [['Headlamp', true]] : [], extra: s.feel.name }); }
+    if ((this.gearWait -= dt) <= 0) { this.gearWait = 0.12; this.hud.setGear({ name: PERSON_NAME[p.id], speed: s.speed * 3.6, tools: this.torch && !this.hill.hall.on ? [['Headlamp', true]] : [], extra: this.hill.hall.on ? 'In the lodge' : s.feel.name }); }
     if ((this.scoreWait -= dt) > 0) return;
     this.scoreWait = 0.5;
     this.tick();
@@ -1343,12 +1383,13 @@ export class Game {
     const R = this.hill.resort, e = R.s.event, left = e ? Math.max(0, Math.round((e.until - R.s.t) * 60)) : 0, L = this.hill.load;
     if (L?.kind === 'patient') return `Take the skier to the lodge, ${left} minutes left`;
     if (L?.kind === 'car') return e?.paid ? 'Pull the van to the parking lot' : 'Pull the car to the parking lot';
-    const J = this.job;
+    const J = this.job, m0 = this.me;
     if (L?.kind === 'tower' && J?.kind === 'tower') return `${about(J).title}: ${R.board.state(J).say}`;
-    if (L) return L.kind === 'gun' ? 'Yellow shows where the snow lands. It needs a hydrant inside the blue ring' : L.kind === 'hydrant' ? 'The blue ring is as far as its hoses reach' : 'The yellow ring is how far the light reaches';
+    if (L) return L.kind === 'gun' ? 'Yellow shows where the snow lands. It needs a hydrant inside the blue ring' : L.kind === 'hydrant' ? 'The blue ring is as far as its hoses reach' : L.kind === 'tower' ? 'The yellow ring is how far the light reaches' : L.kind in FEATURE ? 'Carry it to its place. Blue fits, yellow does not' : '';
     if (e?.kind === 'rescue') return `Someone is hurt on ${RUNS.find((r) => r.id === e.run)?.name}. Reach them on skis or the snowmobile, ${left} minutes left`;
     if (R.s.lift.fault && R.onHill) return 'The lift has stopped. Walk to the lower station and look';
     if (e?.kind === 'tow') return `A car is stuck on the access road. Tow it with the truck, ${left} minutes left`;
+    if (m0 instanceof Forklift && R.s.food?.pallets.length) return this.hill.pallets.held ? 'Set the pallet down at the delivery door behind the lodge' : 'Forks all the way down, drive under the pallet, then lift it';
     if (J) return `${about(J).title}: ${R.board.state(J).say}`;
     return this.jobs.line(this.facts());
   }
@@ -1359,12 +1400,13 @@ export class Game {
   private wayTo(): void {
     const R = this.hill.resort, e = R.s.event, J = this.job, L = this.hill.load, now = this.jobs.current(this.me?.kind ?? null)?.id;
     let q: { x: number; z: number; label: string } | null = null;
-    if (L?.kind === 'patient') q = { x: -40, z: 207, label: 'Lodge' }; else if (L?.kind === 'car') q = { x: 96, z: 252, label: 'Parking lot' }; else if (e?.kind === 'rescue') q = { x: e.x, z: e.z, label: 'Hurt skier' }; else if (this.trial) q = this.trial.goal; else if (e?.kind === 'tow') q = { x: e.x, z: e.z, label: e.paid ? 'Van' : 'Stuck car' }; else if (J) { q = R.board.place(J); if (J.kind === 'tower' && L?.uid !== J.uid) { const o = R.s.towers.find((w) => w.uid === J.uid); if (o && Math.hypot(o.x - J.x!, o.z - J.z!) > 11) q = { x: o.x, z: o.z, label: 'Light tower' }; } }
+    const food = this.me instanceof Forklift ? R.s.food?.pallets : undefined;
+    if (food?.length) q = this.hill.pallets.held ? { x: DOCK.x, z: DOCK.z, label: 'Delivery door' } : { x: food[0].x, z: food[0].z, label: 'Food pallet' }; else if (L?.kind === 'patient') q = { x: -40, z: 207, label: 'Lodge' }; else if (L?.kind === 'car') q = { x: 96, z: 252, label: 'Parking lot' }; else if (e?.kind === 'rescue') q = { x: e.x, z: e.z, label: 'Hurt skier' }; else if (this.trial) q = this.trial.goal; else if (e?.kind === 'tow') q = { x: e.x, z: e.z, label: e.paid ? 'Van' : 'Stuck car' }; else if (J) { q = R.board.place(J); if (J.kind === 'tower' && L?.uid !== J.uid) { const o = R.s.towers.find((w) => w.uid === J.uid); if (o && Math.hypot(o.x - J.x!, o.z - J.z!) > 11) q = { x: o.x, z: o.z, label: 'Light tower' }; } }
     // in the first jobs the way to Lantern and to the lot is pointed out too, until the player is there
     if (!q && !this.trial && this.me) {
       const { x, z } = this.me.body.p;
       if ((now === 'drive' || now === 'tools' || now === 'pass' || now === 'groom') && this.me.tiller && this.runAt(x, z)?.id !== 'green') q = { ...FOOT, label: 'Lantern' };
-      else if (now === 'lot' && this.me.kind === 'truck' && lotGap(x, z) > 0) q = { x: LOT.x, z: LOT.z, label: 'Parking lot' };
+      else if (now === 'lot' && (this.me.kind === 'truck' || this.me.kind === 'quad') && lotGap(x, z) > 0) q = { x: LOT.x, z: LOT.z, label: 'Parking lot' };
     }
     const at = this.at === -1 ? this.camera.position : this.focusOn, far = q ? Math.hypot(q.x - at.x, q.z - at.z) : 0;
     if (!q || far < 7 || this.photo || (!this.settings.markers && !this.trial)) { this.hud.point(null); return; }
@@ -1379,7 +1421,7 @@ export class Game {
   facts(): Facts {
     const m = this.me, cat = m?.tiller ? m : this.machines[0], R = this.hill.resort, S = R.s, s = this.scores.score('green'), p = cat.body.p;
     return {
-      machine: m ? m.kind : (this.who?.id ?? null), gun: S.guns.some((g) => (g.on || g.auto) && !!R.hydrantFor(g.x, g.z)), season: S.phase !== 'before' || S.year > 0, park: S.park?.items.filter((o) => shapeOf(this.world.snow, o) > 0.8).length ?? 0, peak: !!S.peak, hauled: !!S.trailer.on && S.trailer.deck.length > 0, guests: S.total, reports: S.reports.length + S.history.length, crew: S.hired.length > 0, rented: S.rigs.some((g) => !!g.rent) || S.guns.some((g) => !!g.rent) || S.towers.some((g) => !!g.rent), runs: Math.max(S.runs.filter((id) => !this.hill.trails.brush(id)).length, 1), clearing: Math.max(this.hill.trails.cleared('blue'), this.hill.trails.cleared('black')) * 100, evening: S.evening, loan: S.loan, stars: S.stars, ran: this.ran.size, onTop: this.lap.run !== '', trick: this.landed, away: Math.hypot(p.x - PARKING.cat[0], p.z - PARKING.cat[1]), tiller: !!m?.tiller?.on, blade: !!m?.blade.isDown,
+      machine: m ? m.kind : (this.who?.id ?? null), gun: S.guns.some((g) => (g.on || g.auto) && !!R.hydrantFor(g.x, g.z)), season: S.phase !== 'before' || S.year > 0, opens: R.clock(R.hours.open), shuts: R.clock(R.hours.shut), park: S.park?.items.filter((o) => shapeOf(this.world.snow, o) > 0.8).length ?? 0, peak: !!S.peak, hauled: !!S.trailer.on && S.trailer.deck.length > 0, chef: !!S.food?.chef, brought: (S.food?.brought ?? 0) > 0, pallet: !!S.food?.pallets.length, lifted: !!this.hill.pallets.held, guests: S.total, reports: S.reports.length + S.history.length, crew: S.hired.length > 0, rented: S.rigs.some((g) => !!g.rent) || S.guns.some((g) => !!g.rent) || S.towers.some((g) => !!g.rent), runs: Math.max(S.runs.filter((id) => !this.hill.trails.brush(id)).length, 1), clearing: Math.max(this.hill.trails.cleared('blue'), this.hill.trails.cleared('black')) * 100, evening: S.evening, loan: S.loan, stars: S.stars, ran: this.ran.size, onTop: this.lap.run !== '', trick: this.landed, away: Math.hypot(p.x - PARKING.cat[0], p.z - PARKING.cat[1]), tiller: !!m?.tiller?.on, blade: !!m?.blade.isDown,
       onLantern: !!m && this.runAt(m.body.p.x, m.body.p.z)?.id === 'green', streak: cat.tiller?.streak ?? 0, groomed: s.percent, grade: s.grade, lot: lotCleared(this.world.snow),
     };
   }
@@ -1409,7 +1451,7 @@ export class Game {
       if (!far) c.show(false);
       else { const thin = d > (c.thin ? 62 * 62 : 68 * 68), cold = c.cold(thin); if (!cold || !merged) { merged ||= cold; c.show(true, thin); } }
       const roll = k === this.at ? this.rolls[0] : k === this.before ? this.rolls[1] : null;
-      if (roll && m.kind !== 'sled' && m.kind !== 'mulcher' && m.kind !== 'blower') { roll.mesh.visible = true; roll.update(dt, b, m.body, edge); }
+      if (roll && m.kind !== 'sled' && m.kind !== 'mulcher' && m.kind !== 'forklift' && m.kind !== 'blower') { roll.mesh.visible = true; roll.update(dt, b, m.body, edge); }
       glow(v, m.lights && (k === this.at || !!this.hill.taken(k)));
       if (k !== this.at && d < close) { close = d; other = k; }
       if (k === this.at || (this.at < 0 && !k)) {
@@ -1453,7 +1495,7 @@ export class Game {
       this.focus.copy(m.body.p);
     } else if (this.who) {
       const p = this.who, s = p.sim.p;
-      if (live) this.rcam.update(dt, this.camera, p, this.input, this.settings, this.parked(s.x, s.z, 24));
+      if (live) this.rcam.update(dt, this.camera, p, this.input, this.settings, this.ob.hall ? NO_WALLS : this.parked(s.x, s.z, 24));
       this.focus.copy(s);
     } else {
       this.fly.apply(this.camera);
@@ -1471,19 +1513,19 @@ export class Game {
     if (this.sound) { const A = this.world.air; this.sound.storm = this.playing ? A.wind * (0.5 + A.gust * 0.5) + A.snow * 0.35 : 0; this.sound.rain = this.playing ? A.rain : 0; this.sound.hiss = this.playing ? this.hill.hiss : 0; this.sound.lift = this.playing ? this.nearLift() : 0; this.sound.turning = this.world.base.ropeSpeed; this.sound.night = this.playing && this.world.sky.elevation < -8 && A.wind < 0.4 && A.snow < 0.1 && A.rain < 0.1; this.sound.calm = 1 - Math.min(1, A.snow * 0.9 + A.wind * 0.5); }
     const m = this.playing ? this.me : null, n = this.noise;
     if (m) {
-      n.kind = m.kind === 'mulcher' ? 'cat' : m.kind; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;
-      n.fan = m.blower ? m.blower.spin : 0; n.flow = m.blower ? Math.min(1, m.blower.flow / 700) * m.blower.spin : 0;
+      n.kind = m.kind === 'mulcher' ? 'cat' : m.kind; n.big = m.kind === 'blower' ? m.size : 1; n.rpm = m.rpm; n.strain = m.strain; n.speed = m.speed;
+      n.fan = m.blower ? m.blower.spin : 0; n.flow = m.blower ? Math.min(1, m.blower.flow / (m.blower.spec.swallow * 0.74)) * m.blower.spin : 0;
       n.tiller = m instanceof Snowcat && m.kind === 'mulcher' ? m.spin * 0.9 : m.tiller ? m.tiller.drop * (m.tiller.on ? 1 : 0) : 0;
       n.blade = m.blade.working ? Math.min(1, Math.abs(m.speed) / 3) * (0.45 + 0.55 * Math.min(1, m.blade.heap / m.blade.spec.height)) : 0;
       // cylinders are moving when the blade or tiller is on its way somewhere
-      const b = m.blade, at = b.set + b.yaw + (m.tiller?.drop ?? 0), moved = dt > 0 && !Number.isNaN(this.held) ? Math.abs(at - this.held) / dt : 0;
+      const b = m.blade, at = b.set + b.yaw + (m.tiller?.drop ?? 0) + (m instanceof Forklift ? m.forks : 0), moved = dt > 0 && !Number.isNaN(this.held) ? Math.abs(at - this.held) / dt : 0;
       this.held = at;
       n.hydraulic += (Math.min(1, moved * 5) - n.hydraulic) * Math.min(1, dt * 14);
       let slip = 0;
       for (const s of m.body.slip) slip = Math.max(slip, Math.abs(s));
       n.slip = Math.min(1, Math.max(0, slip - 0.6) / 3);
       n.inside = this.views[this.at].views[m.view].kind === 'cab' ? 1 : 0;
-      n.reverse = this.settings.beeper && m.kind !== 'sled' && m.speed < -0.25;
+      n.reverse = this.settings.beeper && m.kind !== 'sled' && m.kind !== 'quad' && m.speed < -0.25;
     }
     const p = this.playing ? this.who : null, r = this.rush;
     if (p) {

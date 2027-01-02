@@ -8,7 +8,7 @@ const SIGN: Record<string, number> = { sign_line: 2.3, sign_wait: 0.86, sign_loa
 /** Something solid to bump into: a circle at x, z. */
 export interface Post { x: number; z: number; r: number; /** Part of a box or rail, which riders may be on top of. */ low?: boolean }
 /** A solid box standing on the ground, turned by rot about its middle. */
-export interface Wall { x: number; z: number; w: number; d: number; rot: number }
+export interface Wall { x: number; z: number; w: number; d: number; rot: number; /** Forks can go in. */ pallet?: boolean }
 
 /** Everything built that a machine must not pass through. Sizes were measured from the models at bumper height. */
 export function baseSolids(line: LiftLine, alone = false): { posts: Post[]; walls: Wall[] } {

@@ -76,6 +76,46 @@ export async function shadowStandIns(root: THREE.Object3D, leaner = false): Prom
   }
 }
 
+/** Bones that copy where the parts of a model are. A hidden part shrinks to nothing. */
+class Parts extends THREE.Skeleton {
+  constructor(private readonly root: THREE.Object3D, private readonly from: THREE.Object3D[]) { super(from.map(() => new THREE.Bone()), from.map(() => new THREE.Matrix4())); }
+  override update(): void {
+    if (!this.from) return; // the parent class calls this while it is being made
+    for (let i = 0; i < this.from.length; i++) {
+      let o: THREE.Object3D | null = this.from[i], seen = true;
+      while (o && o !== this.root) { if (!o.visible) { seen = false; break; } o = o.parent; }
+      const m = this.bones[i].matrixWorld; if (seen) m.copy(this.from[i].matrixWorld); else m.makeScale(0, 0, 0);
+    }
+    super.update();
+  }
+}
+
+/** Join the stand-ins of a model with moving parts into one mesh. Every part still goes where the real one does, and its shadow costs one draw instead of twenty. */
+export function joinStandIns(root: THREE.Object3D): void {
+  root.updateWorldMatrix(true, true);
+  const old: THREE.Mesh[] = [];
+  root.traverse((o) => { const c = o as THREE.Mesh; if (c.isMesh && !(c as THREE.SkinnedMesh).isSkinnedMesh && c.name.endsWith('_shadow')) old.push(c); });
+  if (old.length < 2) return;
+  const pos: number[] = [], bone: number[] = [], index: number[] = [], v = new THREE.Vector3(), box = new THREE.Box3(), inv = root.matrixWorld.clone().invert(), m = new THREE.Matrix4();
+  old.forEach((c, k) => {
+    const p = c.geometry.getAttribute('position') as THREE.BufferAttribute, idx = c.geometry.index, at = new Map<number, number>(); m.multiplyMatrices(inv, c.matrixWorld);
+    for (let i = 0, n = idx ? idx.count : p.count; i < n; i++) {
+      const j = idx ? idx.getX(i) : i; let to = at.get(j);
+      if (to === undefined) { at.set(j, (to = pos.length / 3)); v.fromBufferAttribute(p, j); pos.push(v.x, v.y, v.z); bone.push(k, 0, 0, 0); box.expandByPoint(v.applyMatrix4(m)); }
+      index.push(to);
+    }
+  });
+  const g = new THREE.BufferGeometry(), w = new Float32Array(bone.length); for (let i = 0; i < w.length; i += 4) w[i] = 1;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4)); g.setIndex(index);
+  const all = new THREE.SkinnedMesh(g, new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }));
+  all.bind(new Parts(root, old.map((c) => c.parent!)), new THREE.Matrix4());
+  // room for a raised blade or mast, so it is never left out too early
+  all.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); all.boundingSphere.radius += 2.5; g.boundingSphere = all.boundingSphere; g.boundingBox = box;
+  all.name = 'joined_shadow'; all.castShadow = true; all.layers.mask = 0b110; all.userData.joined = true;
+  for (const c of old) c.removeFromParent();
+  root.add(all);
+}
+
 /** Join every stand-in under a group that never moves into one mesh, so shadows cost one draw instead of dozens. */
 export function mergeStandIns(group: THREE.Object3D): void {
   group.updateMatrixWorld(true);

@@ -105,7 +105,7 @@ describe('money', () => {
     expect(R.book.all.Fees).toBe(-1.5 * rate * 2);
     expect(R.book.balanced).toBe(true);
   });
-  it('will not spend money that is not there', () => { expect(R.buy('rig', 'cat3')).toMatch(/costs/); expect(R.s.orders).toHaveLength(0); });
+  it('will not spend money that is not there', () => { R.book.start(60000); expect(R.buy('rig', 'cat3')).toMatch(/costs/); expect(R.s.orders).toHaveLength(0); });
 });
 
 describe('crew', () => {
@@ -160,7 +160,8 @@ describe('the snowmobile that comes with the hill', () => {
   it('is there from the first day, takes no garage place, and stays', () => {
     const sled = R.s.rigs.find((m) => m.gift)!;
     expect(sled.model).toBe('sled');
-    expect(R.parked()).toBe(R.s.rigs.length - 1);
+    expect(R.parked()).toBe(R.s.rigs.length - 2); // nor does the forklift
+    expect(R.sell('forklift')).toMatch(/hill/);
     R.s.rigs.push({ uid: 'sled-9', model: 'sled', cond: 1, fuel: 1, x: 0, z: 0 });
     expect(R.sell(sled.uid)).toMatch(/hill/);
     expect(R.sell('sled-9')).toBe('');
@@ -168,7 +169,7 @@ describe('the snowmobile that comes with the hill', () => {
   it('comes with the second mountain too, once', () => {
     R.book.cash = R.book.opening = 5e6;
     expect(R.buyPeak()).toBe('');
-    expect(R.s.rigs.filter((m) => m.gift).map((m) => m.uid)).toEqual(['sled', 'sled-peak']);
+    expect(R.s.rigs.filter((m) => m.gift).map((m) => m.uid)).toEqual(['sled', 'forklift', 'sled-peak']);
     H.trails.reset();
   });
 });
@@ -178,9 +179,9 @@ describe('saving the resort', () => {
     cover(0.6); R.s.stars = 3; R.startSeason(); R.rent('rig', 'sled', 5); R.assign('plow', '', 'nell', 'truck');
     R.until(2 * 24 + 11);
     const d = JSON.parse(JSON.stringify(R.save()));
-    const cash = R.cash, n = R.guests.length;
+    const cash = R.cash, n = R.guests.length, rigs = R.s.rigs.map((m) => m.uid);
     begin(H, 99, 'hard'); H.trails.reset(); R.load(d);
-    expect(R.cash).toBe(cash); expect(R.guests.length).toBe(n); expect(R.s.rigs).toHaveLength(4);
+    expect(R.cash).toBe(cash); expect(R.guests.length).toBe(n); expect(R.s.rigs.map((m) => m.uid)).toEqual(rigs);
     R.until(4 * 24); expect(R.book.balanced).toBe(true);
   });
 });

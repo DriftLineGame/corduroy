@@ -119,6 +119,16 @@ describe('jumps and crashes', () => {
     run(m, 4, -8, (t) => { if (!up && m.down < 0) up = t; });
     expect(up).toBeGreaterThan(2.4); expect(up).toBeLessThan(3.3); expect(m.speed).toBeLessThan(0.6);
   });
+  it('rolls when it was going fast, and only tips over when it was slow, with the head always uphill', () => {
+    for (const [speed, rolls] of [[3, 0], [10, 1], [18, 2]]) {
+      const m = start(slopes.packed, 'ski', speed); let most = 0; m.crash(0.7);
+      run(m, 4, -8, () => { most = Math.max(most, m.tumble); });
+      expect(Math.round(most / (Math.PI * 2))).toBe(rolls); expect(m.down).toBe(-1);
+      // facing across the slope, the side they lay on is the one the hill rises towards
+      const left = [Math.cos(m.heading), -Math.sin(m.heading)], up = -(m.n.x * left[0] + m.n.z * left[1]);
+      expect(Math.sign(up)).toBe(-m.lies); expect(Math.abs(up)).toBeGreaterThan(0.05);
+    }
+  });
   it('hits trees and walls instead of passing through', () => {
     const tree = [{ x: 0, z: -480, r: 0.4 } as any], m = start(slopes.packed, 'ski', 13); let near = 9;
     for (let i = 0; i < 360; i++) { m.step(H, -8); m.collide(tree, []); near = Math.min(near, Math.hypot(m.p.x, m.p.z + 480)); }

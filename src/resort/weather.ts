@@ -13,6 +13,9 @@ export const WINTER: Record<WinterType, { name: string; hint: string; harsh: boo
 export type Sky = 'clear' | 'cloudy' | 'flurries' | 'snow' | 'blizzard' | 'fog' | 'rain' | 'thaw';
 export const SKY: Record<Sky, string> = { clear: 'Clear', cloudy: 'Cloudy', flurries: 'Flurries', snow: 'Snow', blizzard: 'Blizzard', fog: 'Fog', rain: 'Rain', thaw: 'Thaw' };
 
+/** What to call the sky at this temperature. */
+export const skyName = (w: { sky: Sky; temp: number }): string => (w.sky === 'rain' && w.temp < 0.5 ? 'Freezing rain' : SKY[w.sky]);
+
 /** Weather a hill sees once or twice a winter, if that. */
 export type Wild = 'rainstorm' | 'heat' | 'ice' | 'gale' | 'freeze' | 'bigsnow';
 /** close: most hills would stay shut. demand: how many still want to come. */
@@ -114,7 +117,7 @@ export function addWild(seed: number, year: number, w: Winter, days: Day[], from
       const o = days[d0 + i], edge = i === 0 || i === len - 1 ? 1 : 0;
       Object.assign(o, kind === 'rainstorm' ? { t: 4.2 + q[0] * 1.6, swing: 1.2, fall: 44 + q[1] * 24, from: 3 + q[2] * 3, to: 24, wind: 11 + q[0] * 5, cloud: 1, fog: 0.25, hum: 97, sky: 'rain' }
         : kind === 'heat' ? { t: 8 + q[0] * 3 - edge * 2, swing: 5, fall: 0, wind: 1.5 + q[1] * 2, cloud: 0.04, fog: 0, hum: 42, sky: 'clear' }
-        : kind === 'ice' ? { t: -1.5, swing: 0.6, fall: 16 + q[0] * 10, from: 1, to: 13 + q[1] * 4, wind: 4 + q[2] * 3, cloud: 1, fog: 0.3, hum: 96, sky: 'rain' }
+        : kind === 'ice' ? { t: -0.25, swing: 0.2, fall: 16 + q[0] * 10, from: 4, to: 13 + q[1] * 4, wind: 4 + q[2] * 3, cloud: 1, fog: 0.3, hum: 96, sky: 'rain' }
         : kind === 'gale' ? { t: Math.min(o.t, -2), swing: 2, fall: 0, wind: 25 + q[0] * 6, cloud: 0.55, fog: 0, hum: 68, sky: 'cloudy' }
         : kind === 'freeze' ? { t: -22 - q[0] * 4 + edge * 2, swing: 5, fall: 0, wind: 1.5 + q[1] * 2.5, cloud: 0.06, fog: 0, hum: 58, sky: 'clear' }
         : { t: -6 - q[0] * 2, swing: 1.5, fall: i ? 32 + q[1] * 14 : 62 + q[2] * 26, from: i ? 0 : 5, to: i ? 15 : 24, wind: i ? 15 : 20 + q[0] * 4, cloud: 1, fog: 0, hum: 92, sky: 'blizzard' });
@@ -145,11 +148,12 @@ export class Weather {
     const on = a.fall > 0 && h >= a.from && h < a.to, len = Math.max(1, a.to - a.from), rate = on ? (a.fall / len) * (1 + 0.45 * Math.sin(h * 2.1 + d)) : 0;
     const gust = 1 + 0.25 * Math.sin(h * 3.7 + d * 1.3) + 0.12 * Math.sin(h * 11.3 + d);
     // in an ice storm it falls as rain through warmer air above, and freezes where it lands
-    const cold = a.wild === 'ice' ? 0 : smooth(1.6, 0.2, temp);
+    // below -1 it is always snow, whatever the day was going to bring
+    const cold = a.wild === 'ice' ? smooth(-0.5, -1, temp) : smooth(1.6, 0.2, temp);
     out.temp = temp; out.hum = lerp(a.hum, b.hum, m); out.wet = wetBulb(temp, out.hum);
     out.wind = lerp(a.wind, b.wind, m) * gust; out.cloud = on ? Math.max(0.85, a.cloud) : lerp(a.cloud, b.cloud, m); out.fog = lerp(a.fog, b.fog, m) * smooth(17, 10, h);
     out.snow = rate * cold; out.rain = rate * (1 - cold) * 0.9;
-    out.sky = on ? (out.rain > out.snow * 0.3 ? 'rain' : a.sky === 'rain' ? 'snow' : a.sky) : a.sky === 'blizzard' || a.sky === 'snow' || a.sky === 'flurries' || a.sky === 'rain' ? 'cloudy' : a.sky;
+    out.sky = on ? (out.rain > out.snow ? 'rain' : a.sky === 'rain' ? 'snow' : a.sky) : a.sky === 'blizzard' || a.sky === 'snow' || a.sky === 'flurries' || a.sky === 'rain' ? 'cloudy' : a.sky === 'thaw' && temp < 0.5 ? (out.cloud < 0.5 ? 'clear' : 'cloudy') : a.sky;
     out.wild = a.wild; out.thunder = on && a.wild === 'rainstorm' && Math.sin(h * 1.05 + d * 2.3) > -0.1 ? 1 : 0;
     return out;
   }
@@ -158,8 +162,9 @@ export class Weather {
     const real = this.day(d + k), q = roll(this.seed, this.year, d, k), q2 = roll(this.seed, d, k, 5), sure = [0.97, 0.9, 0.8, 0.68, 0.56, 0.46][k] ?? 0.4;
     const off = (q - 0.5) * 2 * k * 0.8, miss = real.wild ? k > 3 && q2 > 0.5 : k > 2 && real.sky !== 'blizzard' ? q2 > sure + 0.18 : k > 2 && q2 > sure + 0.12;
     const sky: Sky = miss ? (real.fall > 4 ? 'cloudy' : real.t + off < 0 ? 'snow' : 'rain') : real.sky, fall = miss ? (real.fall > 4 ? 0 : 6 + q * 8) : real.fall * (1 + (q - 0.5) * 0.24 * k);
-    const t = real.t + off;
-    return { ...real, wild: miss ? undefined : real.wild, t, sky, fall, sure, lo: t - real.swing, hi: t + real.swing };
+    // the sky and the thermometer always tell the same story
+    const swing = real.swing, u = real.t + off, t = miss || !real.wild ? (sky === 'rain' ? Math.max(u, 1.6) : sky === 'snow' || sky === 'flurries' ? Math.min(u, 0.8) : sky === 'thaw' ? Math.max(u, 2.2) : sky === 'blizzard' ? Math.min(u, -1) : u) : real.wild === 'ice' ? real.t : u;
+    return { ...real, wild: miss ? undefined : real.wild, t, sky, fall, sure, lo: t - swing, hi: t + swing };
   }
   /** Hours cold enough for guns in the coming night (18:00 to 8:00), by the forecast. */
   gunHours(d: number, k: number): number {
