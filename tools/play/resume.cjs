@@ -3,7 +3,9 @@ let bad = 0;
 const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t); };
 (async () => {
   const g = await require('./pad.cjs')({ query: 'webgl&test&lite', size: '640x360' }), k = g.p.keyboard;
-  await g.toTitle(); await g.start(); await g.p.waitForTimeout(300);
+  await g.toTitle(); await g.start();
+  // draw once first, as loading does: the first picture builds every shader, which takes long without a graphics chip
+  await g.lite(1); await g.frames(2); await g.lite(); await g.p.waitForTimeout(300);
   await k.down('w'); await g.p.waitForTimeout(2500); ok((await g.ev(() => game.machines[0].speed)) > 2, 'W drives'); await k.down('d'); await g.p.waitForTimeout(700); ok((await g.ev(() => game.machines[0].controls.steer)) > 0.5, 'D steers right'); await k.up('d'); await k.up('w');
   await k.press('f', { delay: 60 }); ok(await g.ev(() => game.machines[0].tiller.on), 'F starts the tiller');
   await g.p.waitForFunction(() => Math.abs(game.machines[0].speed) < 0.8, null, { timeout: 15000 });
@@ -16,6 +18,7 @@ const ok = (c, ...t) => { if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', ...t);
   await Promise.all([g.p.waitForNavigation({ timeout: 30000 }), g.ev(() => { game.preset = 'medium'; game.settle(); })]).catch((e) => ok(false, 'preset reload', String(e).slice(0, 200)));
   await g.p.waitForFunction('window.game?.playing', null, { timeout: 60000 });
   const b = await s(); ok((await g.ev('game.settings.preset')) === 'medium', 'preset is medium'); ok(JSON.stringify(a) === JSON.stringify(b), 'game carried on', JSON.stringify(a), JSON.stringify(b));
+  await g.lite(1); await g.frames(2); await g.lite(); // the picture in the save draws too
   // autosave cost, and coming back from it after a crash
   const ms = await g.ev(async () => { let worst = 0, last = performance.now(), run = true; const tick = () => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; if (run) setTimeout(tick, 0); }; tick(); const t = performance.now(); await game.save('auto', true); run = false; return [performance.now() - t, worst]; });
   console.log('autosave takes', ms[0].toFixed(0), 'ms; longest pause', ms[1].toFixed(0), 'ms');

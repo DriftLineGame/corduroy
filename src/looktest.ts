@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { setupModels } from './render/assets';
 import { World } from './game/world';
 import { Pipeline } from './render/pipeline';
 import { QUALITY, type Preset } from './render/quality';
@@ -23,7 +24,7 @@ async function main() {
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  await renderer.init();
+  await renderer.init(); setupModels(renderer);
   const w = new World();
   await w.build(renderer, camera, q);
 
